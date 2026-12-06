@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 process.env.KD_DISABLE_AUTO_LISTEN = '1';
 process.env.ADMIN_PAYOUT_SECRET = 'test-admin-secret-detail-meta';
 process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-detail-meta';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 delete process.env.DATABASE_URL;
 process.env.MOLA_API_TOKEN = 'test-mola-token-detail-meta';
 
@@ -122,18 +122,18 @@ function assertCleanDetailHeadAndJsonLd(
   const description = descs[0];
   const canonicalUrl = canonicals[0];
 
-  assert.ok(title.length > 10 && title.includes('| KanoDrama'), `Title invalid: ${title}`);
-  assert.ok(!title.includes('Nonton drama pendek sub indo streaming drama asia Seru! | KanoDrama HD'), 'Must not leak homepage title');
+  assert.ok(title.length > 10 && title.includes('| LayarDrama'), `Title invalid: ${title}`);
+  assert.ok(!title.includes('Nonton drama pendek sub indo streaming drama asia Seru! | LayarDrama HD'), 'Must not leak homepage title');
   assert.ok(description.length >= 20 && description.length <= 160, `Description length out of bounds (${description.length}): ${description}`);
   assert.ok(
-    !/\[Judul Drama\]|\[URL canonical|URL_POSTER_VALID|HouseDrama|kano-drama\.xyz|api\.molatv\.id|episode\s+lengkap|full\s+episode/i.test(
+    !/\[Judul Drama\]|\[URL canonical|URL_POSTER_VALID|LegacyMirror|old-legacy-mirror\.example|api\.molatv\.id|episode\s+lengkap|full\s+episode/i.test(
       headHtml
     ),
     'Head must not contain placeholders, unverified claims, or legacy/API leaks'
   );
 
   assert.equal(canonicalUrl, expected.canonicalUrl);
-  assert.ok(canonicalUrl.startsWith('https://kano-drama.live/'), 'Canonical must use official HTTPS origin');
+  assert.ok(canonicalUrl.startsWith('https://layar-drama.xyz/'), 'Canonical must use official HTTPS origin');
   assert.ok(canonicalUrl.includes('/detail/'), 'Canonical must use /detail/ route');
   assert.ok(!canonicalUrl.includes('/watch/'), 'Canonical must never point to /watch/');
   assert.ok(!canonicalUrl.includes('?') && !canonicalUrl.includes('#'), 'Canonical must strip query/hash');
@@ -152,7 +152,7 @@ function assertCleanDetailHeadAndJsonLd(
   const ogUrls = extractAllMatches(headHtml, /<meta\b[^>]*\bproperty=["']og:url["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi);
 
   assert.deepEqual(ogTypes, ['video.other']);
-  assert.deepEqual(ogSiteNames, ['KanoDrama']);
+  assert.deepEqual(ogSiteNames, ['LayarDrama']);
   assert.deepEqual(ogLocales, ['id_ID']);
   assert.deepEqual(ogTitles, [title]);
   assert.deepEqual(ogDescs, [description]);
@@ -229,26 +229,26 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
       title: 'Pewaris Kedai Kopi',
       slug: 'pewaris-kedai-kopi',
       provider: 'DramaBoxV2',
-      cover: 'https://img.kano-drama.live/posters/pewaris-kopi.jpg',
+      cover: 'https://img.layar-drama.xyz/posters/pewaris-kopi.jpg',
       description: '',
       genres: ['Romansa', 'CEO'],
       subtitle: 'Indonesia',
       hasSubIndo: true,
       chapterCount: 50,
     },
-    'https://kano-drama.live/dramaboxv2/detail/pewaris-kedai-kopi?utm_source=test#top'
+    'https://layar-drama.xyz/dramaboxv2/detail/pewaris-kedai-kopi?utm_source=test#top'
   );
   assert.equal(
     dramaWithVerifiedSub.title,
-    'Pewaris Kedai Kopi | KanoDrama'
+    'Pewaris Kedai Kopi | LayarDrama'
   );
   assert.equal(
     dramaWithVerifiedSub.canonicalUrl,
-    'https://kano-drama.live/dramaboxv2/detail/pewaris-kedai-kopi'
+    'https://layar-drama.xyz/dramaboxv2/detail/pewaris-kedai-kopi'
   );
   assert.equal(
     dramaWithVerifiedSub.imageUrl,
-    'https://img.kano-drama.live/posters/pewaris-kopi.jpg'
+    'https://img.layar-drama.xyz/posters/pewaris-kopi.jpg'
   );
   assert.equal(dramaWithVerifiedSub.imageAlt, 'Poster Pewaris Kedai Kopi');
   assert.equal(dramaWithVerifiedSub.subtitle, 'Indonesia');
@@ -261,7 +261,7 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
     '',
     'null',
     '/og-image.jpg',
-    'https://kano-drama.live/og-image.jpg',
+    'https://layar-drama.xyz/og-image.jpg',
     'https://cdn.example.com/poster.jpg?token=secret123',
     'https://cdn.example.com/poster.jpg?session=abc',
     'https://cdn.example.com/poster.jpg?api_key=k999',
@@ -288,14 +288,14 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
       genres: ['Drama', 'Misteri'],
       chapterCount: 32,
     },
-    'https://kano-drama.live/netshort/watch/rahasia-sang-dokter?ep=4#player'
+    'https://layar-drama.xyz/netshort/watch/rahasia-sang-dokter?ep=4#player'
   );
   assert.equal(dramaInvalidPoster.imageUrl, null);
   assert.equal(dramaInvalidPoster.imageAlt, '');
   assert.equal(dramaInvalidPoster.subtitle, null);
   assert.equal(
     dramaInvalidPoster.canonicalUrl,
-    'https://kano-drama.live/netshort/detail/rahasia-sang-dokter'
+    'https://layar-drama.xyz/netshort/detail/rahasia-sang-dokter'
   );
   assert.doesNotMatch(dramaInvalidPoster.title, /sub\s*indo|subtitle indonesia|episode lengkap/i);
   assert.doesNotMatch(dramaInvalidPoster.description, /sub\s*indo|subtitle indonesia|episode lengkap/i);
@@ -312,7 +312,7 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
       chapterCount: 32,
     },
     [],
-    'https://kano-drama.live'
+    'https://layar-drama.xyz'
   );
   assert.equal(
     invalidPosterJsonLd['@graph'].some((n) => n['@type'] === 'ImageObject'),
@@ -333,13 +333,13 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
       title: 'Menantu Sang Jenderal',
       slug: 'menantu-sang-jenderal-dram-4429',
       provider: 'DramaBox',
-      cover: 'https://img.kano-drama.live/posters/jenderal.jpg',
+      cover: 'https://img.layar-drama.xyz/posters/jenderal.jpg',
     },
-    'https://kano-drama.live/dramabox/watch/menantu-sang-jenderal-dram-4429?ep=2&ref=abc#hero'
+    'https://layar-drama.xyz/dramabox/watch/menantu-sang-jenderal-dram-4429?ep=2&ref=abc#hero'
   );
   assert.equal(
     legacyMeta.canonicalUrl,
-    'https://kano-drama.live/dramaboxv2/detail/menantu-sang-jenderal'
+    'https://layar-drama.xyz/dramaboxv2/detail/menantu-sang-jenderal'
   );
 
   // Scenario D: Clean synopsis sanitization & distinct descriptions
@@ -353,7 +353,7 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
     bookId: 'd1',
     title: 'Sumpah di Bawah Hujan',
     provider: 'AnyReel',
-    cover: 'https://img.kano-drama.live/d1.jpg',
+    cover: 'https://img.layar-drama.xyz/d1.jpg',
     description: dirtyRaw,
     genres: ['Hukum', 'Drama'],
   });
@@ -361,7 +361,7 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
     bookId: 'd2',
     title: 'Janji Musim Dingin',
     provider: 'AnyReel',
-    cover: 'https://img.kano-drama.live/d2.jpg',
+    cover: 'https://img.layar-drama.xyz/d2.jpg',
     description:
       'Dua musisi jalanan bertemu kembali di stasiun tua untuk menyelesaikan lagu terakhir mereka.',
     genres: ['Musik', 'Romansa'],
@@ -374,7 +374,7 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
     bookId: 'e1',
     title: 'Sang Penjaga Lentera Malam Yang Terlupakan Oleh Waktu Dan Kerajaan',
     provider: 'MeloLoV2',
-    cover: 'https://img.kano-drama.live/e1.jpg',
+    cover: 'https://img.layar-drama.xyz/e1.jpg',
     description: '',
     seoSummaryId:
       'Penjaga lentera istana mengungkap rahasia perpustakaan kuno sebelum malam penobatan tiba.',
@@ -382,7 +382,7 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
   });
   assert.equal(
     withSummaryId.title,
-    'Sang Penjaga Lentera Malam Yang Terlupakan Oleh Waktu Dan Kerajaan | KanoDrama'
+    'Sang Penjaga Lentera Malam Yang Terlupakan Oleh Waktu Dan Kerajaan | LayarDrama'
   );
   assert.match(withSummaryId.description, /Sang Penjaga Lentera Malam.*MeloLo V2.*Fantasi/i);
 
@@ -407,12 +407,12 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
   );
   assert.equal(
     withoutAnyFields,
-    'Langit Senja di KanoDrama.'
+    'Langit Senja di LayarDrama.'
   );
   assert.ok(cleanImageCaption('', 'Langit Senja', 'GoodShort', false).includes('Langit Senja'));
   assert.equal(
     generateUniqueTitle({ title: 'Langit Senja', provider: 'GoodShort' }, 'id'),
-    'Langit Senja | KanoDrama'
+    'Langit Senja | LayarDrama'
   );
   assert.equal(
     generateUniqueMetaDescription({ title: 'Langit Senja', provider: 'GoodShort' }, 'id'),
@@ -430,7 +430,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'DramaBoxV2',
       title: 'Pewaris Barista Malam',
       description: 'Seorang barista berbakat ternyata pewaris jaringan hotel yang kembali menuntut keadilan.',
-      cover: 'https://img.kano-drama.live/501.jpg',
+      cover: 'https://img.layar-drama.xyz/501.jpg',
       chapter_count: 60,
       genres: ['Romansa', 'Bisnis'],
       hasSubIndo: true,
@@ -452,7 +452,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'MeloLoV2',
       title: 'Kontrak Musim Semi',
       description: 'Arsitek muda terpaksa menandatangani kontrak satu tahun demi menyelamatkan studio keluarganya.',
-      cover: 'https://img.kano-drama.live/503.jpg',
+      cover: 'https://img.layar-drama.xyz/503.jpg',
       chapter_count: 48,
       genres: ['Romansa'],
     },
@@ -462,7 +462,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'AnyReel',
       title: 'Pedang Angin Utara',
       description: 'Pendekar muda mengembara melintasi perbatasan utara demi mencari kitab pengobatan yang hilang.',
-      cover: 'https://img.kano-drama.live/504.jpg',
+      cover: 'https://img.layar-drama.xyz/504.jpg',
       chapter_count: 55,
       genres: ['Aksi', 'Kerajaan'],
     },
@@ -472,7 +472,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'ReelShortV2',
       title: 'Cahaya Studio Tua',
       description: 'Sutradara teater independen berjuang mementaskan karya terakhirnya bersama aktris pendatang baru.',
-      cover: 'https://img.kano-drama.live/505.jpg',
+      cover: 'https://img.layar-drama.xyz/505.jpg',
       chapter_count: 36,
       genres: ['Drama'],
     },
@@ -482,7 +482,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'GoodShort',
       title: 'Rahasia Galeri Senja',
       description: 'Kurator lukisan menemukan pesan tersembunyi di balik kanvas abad kedelapan belas.',
-      cover: 'https://img.kano-drama.live/506.jpg',
+      cover: 'https://img.layar-drama.xyz/506.jpg',
       chapter_count: 30,
       genres: ['Misteri'],
     },
@@ -492,7 +492,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'FreeReels',
       title: 'Janji di Stasiun Timur',
       description: 'Dua sahabat lama bertemu kembali setelah sepuluh tahun di stasiun kereta kota kecil.',
-      cover: 'https://img.kano-drama.live/507.jpg',
+      cover: 'https://img.layar-drama.xyz/507.jpg',
       chapter_count: 28,
       genres: ['Melodrama'],
     },
@@ -502,7 +502,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'WeTV',
       title: 'Istana Bayangan Emas',
       description: 'Seorang juru tulis istana harus memecahkan teka-teki perpindahan takhta sebelum musim gugur berakhir.',
-      cover: 'https://img.kano-drama.live/508.jpg',
+      cover: 'https://img.layar-drama.xyz/508.jpg',
       chapter_count: 45,
       genres: ['Sejarah'],
     },
@@ -512,7 +512,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       provider: 'iQIYI',
       title: 'Melodi Tengah Malam',
       description: 'Pianis konservatori menelusuri asal-usul partitur kuno yang membawanya ke kota pelabuhan.',
-      cover: 'https://img.kano-drama.live/509.jpg',
+      cover: 'https://img.layar-drama.xyz/509.jpg',
       chapter_count: 38,
       genres: ['Musik', 'Romansa'],
     },
@@ -578,8 +578,8 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
             director: 'Rama Wijaya',
             quality: 'HD',
             genres: ['Aksi', 'Thriller'],
-            cover: 'https://img.kano-drama.live/movies/badai-kota.jpg',
-            poster: 'https://img.kano-drama.live/movies/badai-kota.jpg',
+            cover: 'https://img.layar-drama.xyz/movies/badai-kota.jpg',
+            poster: 'https://img.layar-drama.xyz/movies/badai-kota.jpg',
             synopsis: 'Seorang kapten kapal menghadapi badai besar dan sabotase di perairan pelabuhan utama.',
             actors: ['Aktor Satu', 'Aktor Dua'],
             providers: [{ name: 'TurboHD', url: 'https://player.example.com/badai-kota' }],
@@ -640,7 +640,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       }> = [
         ...catalogFixtures.map((f) => ({
           path: `/${f.provider.toLowerCase()}/detail/${f.slug}`,
-          canonicalUrl: `https://kano-drama.live/${f.provider.toLowerCase()}/detail/${f.slug}`,
+          canonicalUrl: `https://layar-drama.xyz/${f.provider.toLowerCase()}/detail/${f.slug}`,
           expectImage: f.slug !== 'dokter-tanpa-jejak',
           expectedImageUrl: f.slug !== 'dokter-tanpa-jejak' ? f.cover : undefined,
           expectedJsonLdType: 'TVSeries' as const,
@@ -648,9 +648,9 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
         })),
         {
           path: '/movie/detail/badai-kota-pelabuhan',
-          canonicalUrl: 'https://kano-drama.live/movie/detail/badai-kota-pelabuhan',
+          canonicalUrl: 'https://layar-drama.xyz/movie/detail/badai-kota-pelabuhan',
           expectImage: true,
-          expectedImageUrl: 'https://img.kano-drama.live/movies/badai-kota.jpg',
+          expectedImageUrl: 'https://img.layar-drama.xyz/movies/badai-kota.jpg',
           expectedJsonLdType: 'Movie',
           expectSubIndoMention: false,
         },
@@ -685,7 +685,7 @@ test('2. SSR HTML renders unique factual metadata, conditional OG images, JSON-L
       const loc = legacyRedirectRes.headers.get('location') || '';
       assert.ok(
         loc === '/dramaboxv2/detail/pewaris-barista-malam' ||
-          loc === 'https://kano-drama.live/dramaboxv2/detail/pewaris-barista-malam',
+          loc === 'https://layar-drama.xyz/dramaboxv2/detail/pewaris-barista-malam',
         `Unexpected redirect location: ${loc}`
       );
     }
@@ -701,7 +701,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
     title: "The Mafia Boss's Unexpected Bride",
     slug: 'the-mafia-boss-s-unexpected-bride',
     provider: 'DramaBoxV2',
-    cover: 'https://img.kano-drama.live/mafia-bride.jpg',
+    cover: 'https://img.layar-drama.xyz/mafia-bride.jpg',
     description:
       '<p>Forced into a secret contract marriage,   a brilliant surgeon crosses paths with the city\'s most feared mafia boss.</p><script>alert(1)</script>',
     seoSummaryId:
@@ -710,12 +710,12 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
     chapterCount: 60,
     status: 'Completed',
   });
-  assert.equal(mafiaMeta.title, "The Mafia Boss's Unexpected Bride | KanoDrama");
+  assert.equal(mafiaMeta.title, "The Mafia Boss's Unexpected Bride | LayarDrama");
   assert.equal(
     mafiaMeta.description,
     "Forced into a secret contract marriage, a brilliant surgeon crosses paths with the city's most feared mafia boss."
   );
-  assert.doesNotMatch(mafiaMeta.description, /<p>|<script>|Ringkasan buatan|Baca sinopsis|KanoDrama/i);
+  assert.doesNotMatch(mafiaMeta.description, /<p>|<script>|Ringkasan buatan|Baca sinopsis|LayarDrama/i);
 
   // B. Long API description trimmed cleanly at sentence/word boundary <= 160 chars
   const longMeta = buildDramaMetaTags({
@@ -727,7 +727,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
     genres: ['Romance'],
     chapterCount: 45,
   });
-  assert.equal(longMeta.title, 'Midnight Contract | KanoDrama');
+  assert.equal(longMeta.title, 'Midnight Contract | LayarDrama');
   assert.ok(longMeta.description.length <= 160);
   assert.equal(
     longMeta.description,
@@ -745,7 +745,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
     status: 'Ongoing',
     protagonist: 'null, Elena Vance, Marcus Thorne',
   });
-  assert.equal(fallbackEn.title, 'Watch Over The Secret Heir | KanoDrama');
+  assert.equal(fallbackEn.title, 'Watch Over The Secret Heir | LayarDrama');
   assert.doesNotMatch(fallbackEn.description, /\bnull\b|\bundefined\b|\.\.|Coming soon|Sub Indo|HD|rating/i);
   assert.ok(fallbackEn.description.includes('Watch Over The Secret Heir'));
   assert.ok(fallbackEn.description.includes('GoodShort'));
@@ -764,7 +764,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
       description:
         '<p>Forced into a contract marriage to save her clinic,   a fearless doctor wins the loyalty of a feared mafia boss.</p>',
       seoSummaryId: 'Ringkasan Indonesia buatan yang harus diabaikan oleh meta description.',
-      cover: 'https://img.kano-drama.live/mafia-ssr.jpg',
+      cover: 'https://img.layar-drama.xyz/mafia-ssr.jpg',
       chapter_count: 58,
       genres: ['Romance', 'Mafia'],
       status: 'Completed',
@@ -776,7 +776,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
       provider: 'MeloLoV2',
       title: 'Shadow Contract Heir',
       description: 'undefined',
-      cover: 'https://img.kano-drama.live/shadow-ssr.jpg',
+      cover: 'https://img.layar-drama.xyz/shadow-ssr.jpg',
       chapter_count: 35,
       genres: ['Thriller', 'Drama'],
       status: 'Ongoing',
@@ -850,7 +850,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
       );
       const h1s1 = extractAllMatches(html1, /<h1\b[^>]*>([\s\S]*?)<\/h1>/gi);
 
-      assert.deepEqual(titles1, ["The Mafia Boss's Unexpected Bride | KanoDrama"]);
+      assert.deepEqual(titles1, ["The Mafia Boss's Unexpected Bride | LayarDrama"]);
       assert.deepEqual(h1s1, ["The Mafia Boss's Unexpected Bride"]);
       assert.deepEqual(descs1, [
         'Forced into a contract marriage to save her clinic, a fearless doctor wins the loyalty of a feared mafia boss.',
@@ -864,11 +864,11 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
         html1,
         /<meta\b[^>]*\bname=["']twitter:description["'][^>]*\bcontent="([^"]*)"[^>]*>/gi
       );
-      assert.deepEqual(ogTitles1, ["The Mafia Boss's Unexpected Bride | KanoDrama"]);
+      assert.deepEqual(ogTitles1, ["The Mafia Boss's Unexpected Bride | LayarDrama"]);
       assert.deepEqual(twDescs1, [
         'Forced into a contract marriage to save her clinic, a fearless doctor wins the loyalty of a feared mafia boss.',
       ]);
-      assert.ok(html1.includes('rel="canonical" href="https://kano-drama.live/dramaboxv2/detail/the-mafia-boss-s-unexpected-bride"'));
+      assert.ok(html1.includes('rel="canonical" href="https://layar-drama.xyz/dramaboxv2/detail/the-mafia-boss-s-unexpected-bride"'));
       assert.ok(html1.includes('application/ld+json'));
 
       const res2 = await fetch(`${base}/melolov2/detail/shadow-contract-heir`, {
@@ -883,7 +883,7 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
       );
       const h1s2 = extractAllMatches(html2, /<h1\b[^>]*>([\s\S]*?)<\/h1>/gi);
 
-      assert.deepEqual(titles2, ['Shadow Contract Heir | KanoDrama']);
+      assert.deepEqual(titles2, ['Shadow Contract Heir | LayarDrama']);
       assert.deepEqual(h1s2, ['Shadow Contract Heir']);
       assert.equal(descs2.length, 1);
       assert.ok(descs2[0].includes('Shadow Contract Heir'));

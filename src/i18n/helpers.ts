@@ -727,145 +727,145 @@ const SECTION_SEO_COPY: Record<
       path: '/',
       title: 'LayarDrama — Watch Short Dramas, Asian Series & HD Movies Ad-Free',
       description:
-        'Watch short dramas online, Chinese & Korean full episodes, and HD movies free without ads on KanoDrama. Browse 82+ platforms with subs & earn daily rewards.',
+        'Watch short dramas online, Chinese & Korean full episodes, and HD movies free without ads on LayarDrama. Browse 82+ platforms with subs & earn daily rewards.',
     },
     movies: {
       path: '/movies',
-      title: 'Watch Free HD Movies Ad-Free — Asian Cinema, K-Movies & Hits | KanoDrama',
+      title: 'Watch Free HD Movies Ad-Free — Asian Cinema, K-Movies & Hits | LayarDrama',
       description:
-        'Watch Full HD movies online, Korean & Asian cinema, and box office hits free without ads with Indonesian & English subtitles on KanoDrama.',
+        'Watch Full HD movies online, Korean & Asian cinema, and box office hits free without ads with Indonesian & English subtitles on LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Explore Short Dramas by Genre, Status & Rating — Watch Online HD | KanoDrama',
+      title: 'Explore Short Dramas by Genre, Status & Rating — Watch Online HD | LayarDrama',
       description:
-        'Filter 82+ short drama catalogs by CEO Romance, Revenge, Fantasy, completed full episodes & top ratings. Watch Chinese & Korean series online ad-free on KanoDrama.',
+        'Filter 82+ short drama catalogs by CEO Romance, Revenge, Fantasy, completed full episodes & top ratings. Watch Chinese & Korean series online ad-free on LayarDrama.',
     },
     providers: {
       path: '/providers',
-      title: '82+ Short Drama Providers — Stream Chinese & Asian Series HD | KanoDrama',
+      title: '82+ Short Drama Providers — Stream Chinese & Asian Series HD | LayarDrama',
       description:
         'Browse 82+ official short drama hubs including DramaBox V2, MeloLo V2, NetShort, and ReelShort V2. Watch full episodes online ad-free with multi-lang subs.',
     },
     trending: {
       path: '/trending',
-      title: 'Trending Short Dramas Today — Top Viral Asian Mini-Series HD | KanoDrama',
+      title: 'Trending Short Dramas Today — Top Viral Asian Mini-Series HD | LayarDrama',
       description:
-        'Watch today’s #1 viral Chinese & Korean short dramas and top-ranked full episodes online free without ads in crisp HD with multi-lang subtitles on KanoDrama.',
+        'Watch today’s #1 viral Chinese & Korean short dramas and top-ranked full episodes online free without ads in crisp HD with multi-lang subtitles on LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Latest Short Drama Releases — Daily Full Episodes Online HD | KanoDrama',
+      title: 'Latest Short Drama Releases — Daily Full Episodes Online HD | LayarDrama',
       description:
-        'Watch newly released short drama full episodes and premiering Chinese & Asian series updated daily across 82+ platforms, free and ad-free on KanoDrama.',
+        'Watch newly released short drama full episodes and premiering Chinese & Asian series updated daily across 82+ platforms, free and ad-free on LayarDrama.',
     },
     vip: {
       path: '/vip',
-      title: 'VIP Exclusive Short Dramas — Watch Full Episodes Free HD | KanoDrama',
+      title: 'VIP Exclusive Short Dramas — Watch Full Episodes Free HD | LayarDrama',
       description:
-        'Unlock VIP-exclusive billionaire romance, intense revenge sagas, and Asian short dramas to watch online free without ads in Full HD on KanoDrama.',
+        'Unlock VIP-exclusive billionaire romance, intense revenge sagas, and Asian short dramas to watch online free without ads in Full HD on LayarDrama.',
     },
     anime: {
       path: '/explore',
-      title: 'Watch Anime & Donghua Short Series Free in HD | KanoDrama',
+      title: 'Watch Anime & Donghua Short Series Free in HD | LayarDrama',
       description:
-        'Stream popular animated short series and Chinese donghua episodes free without ads in crisp HD with subtitles on KanoDrama.',
+        'Stream popular animated short series and Chinese donghua episodes free without ads in crisp HD with subtitles on LayarDrama.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Watch Multi-Language Dubbed Short Dramas Free HD | KanoDrama',
+      title: 'Watch Multi-Language Dubbed Short Dramas Free HD | LayarDrama',
       description:
-        'Enjoy multi-language dubbed vertical short dramas and Asian mini-series free without ads in Full HD on KanoDrama.',
+        'Enjoy multi-language dubbed vertical short dramas and Asian mini-series free without ads in Full HD on LayarDrama.',
     },
     watchlist: {
       path: '/account',
-      title: 'My Watchlist & Saved Drama Collections | KanoDrama',
+      title: 'My Watchlist & Saved Drama Collections | LayarDrama',
       description:
-        'Organize your saved short dramas, Chinese & Korean series, and HD movies with custom folders and episode progress sync on KanoDrama.',
+        'Organize your saved short dramas, Chinese & Korean series, and HD movies with custom folders and episode progress sync on LayarDrama.',
     },
     dashboard: {
       path: '/account',
-      title: 'My Account, Watch History, Watchlist & Points Balance | KanoDrama',
+      title: 'My Account, Watch History, Watchlist & Points Balance | LayarDrama',
       description:
-        'Manage your KanoDrama profile, account level tier, synced episode history, saved watchlist folders, and reward points balance in one personal hub.',
+        'Manage your LayarDrama profile, account level tier, synced episode history, saved watchlist folders, and reward points balance in one personal hub.',
     },
     rewards: {
       path: '/rewards',
-      title: 'Earn Points Watching Dramas — Redeem for PayPal, Wise & USDT | KanoDrama',
+      title: 'Earn Points Watching Dramas — Redeem for PayPal, Wise & USDT | LayarDrama',
       description:
-        'Earn +40 pts/min watching dramas, daily check-in (+1,000), share (+1,000), bind (+200) & +5,000 referral bonus. Redeem via PayPal, Wise or USDT!',
+        'Earn +40 pts/min watching dramas, daily check-in (+500, Day 7 +2,000), share (+500), bind (+200) & +5,000 referral bonus. Redeem via PayPal, Wise or USDT!',
     },
   },
   id: {
     home: {
       path: '/',
-      title: 'Nonton drama pendek sub indo streaming drama asia Seru! | KanoDrama HD',
+      title: 'Nonton drama pendek sub indo streaming drama asia Seru! | LayarDrama HD',
       description:
-        'Nikmati nonton drama pendek dan drama pendek sub indo di Kano Drama. Streaming drama asia, saksikan CEO rahasia membalikkan hinaan di pesta.',
+        'Nikmati nonton drama pendek dan drama pendek sub indo di LayarDrama. Streaming drama asia, saksikan CEO rahasia membalikkan hinaan di pesta.',
     },
     movies: {
       path: '/movies',
-      title: 'Nonton Film Sub Indo HD Gratis Tanpa Iklan — Sinema Asia | KanoDrama',
+      title: 'Nonton Film Sub Indo HD Gratis Tanpa Iklan — Sinema Asia | LayarDrama',
       description:
-        'Nonton & streaming film HD, film Korea, Asia & serial sub Indo episode lengkap gratis tanpa iklan plus sinopsis di KanoDrama.',
+        'Nonton & streaming film HD, film Korea, Asia & serial sub Indo episode lengkap gratis tanpa iklan plus sinopsis di LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Jelajahi Drama Pendek & Short Drama Sub Indo per Genre HD | KanoDrama',
+      title: 'Jelajahi Drama Pendek & Short Drama Sub Indo per Genre HD | LayarDrama',
       description:
-        'Jelajahi & nonton drama pendek sub Indo per genre CEO, Romansa, Balas Dendam, baca sinopsis & episode lengkap streaming drama HD di KanoDrama.',
+        'Jelajahi & nonton drama pendek sub Indo per genre CEO, Romansa, Balas Dendam, baca sinopsis & episode lengkap streaming drama HD di LayarDrama.',
     },
     providers: {
       path: '/providers',
-      title: 'Daftar 82+ Provider Drama Pendek & Short Drama Sub Indo HD | KanoDrama',
+      title: 'Daftar 82+ Provider Drama Pendek & Short Drama Sub Indo HD | LayarDrama',
       description:
-        'Jelajahi 82+ platform resmi seperti DramaBox V2, MeloLo V2 & NetShort. Nonton drama sub Indo episode lengkap & streaming HD di KanoDrama.',
+        'Jelajahi 82+ platform resmi seperti DramaBox V2, MeloLo V2 & NetShort. Nonton drama sub Indo episode lengkap & streaming HD di LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Drama Pendek Trending Hari Ini — Top Viral Sub Indo HD | KanoDrama',
+      title: 'Drama Pendek Trending Hari Ini — Top Viral Sub Indo HD | LayarDrama',
       description:
-        'Nonton drama pendek viral #1 hari ini. Streaming drama China & Korea sub Indo episode lengkap HD gratis tanpa iklan plus sinopsis di KanoDrama.',
+        'Nonton drama pendek viral #1 hari ini. Streaming drama China & Korea sub Indo episode lengkap HD gratis tanpa iklan plus sinopsis di LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Rilis Drama Pendek Terbaru — Update Full Episode Sub Indo | KanoDrama',
+      title: 'Rilis Drama Pendek Terbaru — Update Full Episode Sub Indo | LayarDrama',
       description:
-        'Streaming drama pendek & serial Asia rilis terbaru. Nonton drama sub Indo episode lengkap harian HD gratis plus sinopsis di KanoDrama.',
+        'Streaming drama pendek & serial Asia rilis terbaru. Nonton drama sub Indo episode lengkap harian HD gratis plus sinopsis di LayarDrama.',
     },
     vip: {
       path: '/vip',
-      title: 'Koleksi Drama Pendek VIP Sub Indo — Full Episode Gratis HD | KanoDrama',
+      title: 'Koleksi Drama Pendek VIP Sub Indo — Full Episode Gratis HD | LayarDrama',
       description:
-        'Streaming drama pendek eksklusif VIP tema CEO, romansa & balas dendam sub Indo episode lengkap HD gratis plus sinopsis di KanoDrama.',
+        'Streaming drama pendek eksklusif VIP tema CEO, romansa & balas dendam sub Indo episode lengkap HD gratis plus sinopsis di LayarDrama.',
     },
     anime: {
       path: '/explore',
-      title: 'Nonton Anime & Donghua Pendek Sub Indo HD Gratis | KanoDrama',
+      title: 'Nonton Anime & Donghua Pendek Sub Indo HD Gratis | LayarDrama',
       description:
-        'Streaming serial pendek anime Jepang dan donghua China terbaru sub Indo gratis tanpa iklan kualitas HD jernih di KanoDrama.',
+        'Streaming serial pendek anime Jepang dan donghua China terbaru sub Indo gratis tanpa iklan kualitas HD jernih di LayarDrama.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Nonton Drama Pendek Dubbing Indonesia HD Gratis | KanoDrama',
+      title: 'Nonton Drama Pendek Dubbing Indonesia HD Gratis | LayarDrama',
       description:
-        'Nikmati drama pendek vertikal dan serial Asia dengan sulih suara bahasa Indonesia gratis tanpa iklan dalam kualitas HD jernih di KanoDrama.',
+        'Nikmati drama pendek vertikal dan serial Asia dengan sulih suara bahasa Indonesia gratis tanpa iklan dalam kualitas HD jernih di LayarDrama.',
     },
     watchlist: {
       path: '/account',
-      title: 'Watchlist & Koleksi Drama Tersimpan Saya | KanoDrama',
+      title: 'Watchlist & Koleksi Drama Tersimpan Saya | LayarDrama',
       description:
-        'Kelola daftar drama pendek, drama China/Korea, dan film favorit tersimpan beserta status tontonan dan folder pribadi Anda di KanoDrama.',
+        'Kelola daftar drama pendek, drama China/Korea, dan film favorit tersimpan beserta status tontonan dan folder pribadi Anda di LayarDrama.',
     },
     dashboard: {
       path: '/account',
-      title: 'Akun Saya, Riwayat Tontonan, Watchlist & Saldo Poin | KanoDrama',
+      title: 'Akun Saya, Riwayat Tontonan, Watchlist & Saldo Poin | LayarDrama',
       description:
-        'Kelola profil KanoDrama, level akun, riwayat episode terakhir, daftar tontonan tersimpan, dan status penarikan poin reward dalam satu dasbor pribadi.',
+        'Kelola profil LayarDrama, level akun, riwayat episode terakhir, daftar tontonan tersimpan, dan status penarikan poin reward dalam satu dasbor pribadi.',
     },
     rewards: {
       path: '/rewards',
-      title: 'Kumpulkan Poin & Reward Nonton Drama — Tarik ke DANA & USDT | KanoDrama',
+      title: 'Kumpulkan Poin & Reward Nonton Drama — Tarik ke DANA & USDT | LayarDrama',
       description:
         'Nonton drama dapat poin (+40/mnt), check-in WIB (+500, H-7 +2.000), share (+500), bind (+200) & referral (+5.000). Tarik ke DANA, Bank & USDT!',
     },
@@ -873,515 +873,515 @@ const SECTION_SEO_COPY: Record<
   cn: {
     home: {
       path: '/',
-      title: 'KanoDrama — 在线高清观看热门竖屏短剧与亚洲剧集',
+      title: 'LayarDrama — 在线高清观看热门竖屏短剧与亚洲剧集',
       description:
-        '在 KanoDrama 免费畅看来自 82+ 平台的超清竖屏短剧、霸总甜宠、豪门复仇与亚洲热门剧集。',
+        '在 LayarDrama 免费畅看来自 82+ 平台的超清竖屏短剧、霸总甜宠、豪门复仇与亚洲热门剧集。',
     },
     movies: {
       path: '/movies',
-      title: '免费高清电影在线观看 — 院线大片与亚洲影院 | KanoDrama',
+      title: '免费高清电影在线观看 — 院线大片与亚洲影院 | LayarDrama',
       description:
-        '在 KanoDrama 影院免费在线观看数千部高清电影、华语佳片、韩国电影与热门剧集。',
+        '在 LayarDrama 影院免费在线观看数千部高清电影、华语佳片、韩国电影与热门剧集。',
     },
     explore: {
       path: '/explore',
-      title: '按题材与评分探索全部短剧 | KanoDrama',
+      title: '按题材与评分探索全部短剧 | LayarDrama',
       description:
         '在 82+ 短剧片源中按霸总、言情、复仇、玄幻、完结状态与评分快速筛选。',
     },
     providers: {
       path: '/providers',
-      title: '短剧片源平台大全 — 82+ 热门平台 | KanoDrama',
+      title: '短剧片源平台大全 — 82+ 热门平台 | LayarDrama',
       description:
-        '浏览 KanoDrama 收录的 DramaBox V2、MeloLo V2、NetShort、ReelShort V2 等 82+ 竖屏短剧片源中心。',
+        '浏览 LayarDrama 收录的 DramaBox V2、MeloLo V2、NetShort、ReelShort V2 等 82+ 竖屏短剧片源中心。',
     },
     trending: {
       path: '/trending',
-      title: '今日热播短剧排行榜 | KanoDrama',
+      title: '今日热播短剧排行榜 | LayarDrama',
       description:
         '观看今日最火的病毒式短剧与全网人气榜首迷你剧，超清流畅播放。',
     },
     latest: {
       path: '/latest',
-      title: '最新上线 — 每日更新热门短剧 | KanoDrama',
+      title: '最新上线 — 每日更新热门短剧 | LayarDrama',
       description:
         '每日同步更新来自 82+ 平台的全新短剧集数与首播剧目。',
     },
     vip: {
       path: '/vip',
-      title: 'VIP 尊享竖屏短剧专区 | KanoDrama',
+      title: 'VIP 尊享竖屏短剧专区 | LayarDrama',
       description:
         '尊享高清霸总爱恋、重生复仇大戏与精选微短剧全集。',
     },
     anime: {
       path: '/explore',
-      title: '动漫与国漫短剧专区 | KanoDrama',
-      description: '在 KanoDrama 高清畅看热门动漫短片与国漫剧集。',
+      title: '动漫与国漫短剧专区 | LayarDrama',
+      description: '在 LayarDrama 高清畅看热门动漫短片与国漫剧集。',
     },
     dubbing: {
       path: '/explore',
-      title: '多语种配音短剧专区 | KanoDrama',
+      title: '多语种配音短剧专区 | LayarDrama',
       description: '高清观看支持多语言配音的精选竖屏短剧。',
     },
     watchlist: {
       path: '/account',
-      title: '我的追剧片单与收藏 | KanoDrama',
+      title: '我的追剧片单与收藏 | LayarDrama',
       description: '管理您收藏的电影、剧集分组、观看进度与已看完列表。',
     },
     dashboard: {
       path: '/account',
-      title: '个人中心、观看记录与片单 | KanoDrama',
+      title: '个人中心、观看记录与片单 | LayarDrama',
       description: '管理个人资料、云端观看历史、追剧清单与剧集评论。',
     },
     rewards: {
       path: '/rewards',
-      title: '看短剧赚积分与现金奖励 — KanoDrama 积分与邀请计划',
+      title: '看短剧赚积分与现金奖励 — LayarDrama 积分与邀请计划',
       description: '看短剧每分钟得+40积分，每日签到（+500，第7天+2,000）、每日分享（+500）、绑定（+200）及邀请好友赢+5,000积分，支持兑换USDT、PayPal或Wise。',
     },
   },
   vi: {
     home: {
       path: '/',
-      title: 'KanoDrama — Xem Phim Ngắn Dọc HD & Phim Bộ Châu Á Trực Tuyến',
+      title: 'LayarDrama — Xem Phim Ngắn Dọc HD & Phim Bộ Châu Á Trực Tuyến',
       description:
-        'Xem miễn phí phim ngắn dọc HD, ngôn tình tổng tài, báo thù và series châu Á từ hơn 82 nền tảng trên KanoDrama.',
+        'Xem miễn phí phim ngắn dọc HD, ngôn tình tổng tài, báo thù và series châu Á từ hơn 82 nền tảng trên LayarDrama.',
     },
     movies: {
       path: '/movies',
-      title: 'Xem Phim Lẻ HD Miễn Phí — Chiếu Rạp & Điện Ảnh Châu Á | KanoDrama',
+      title: 'Xem Phim Lẻ HD Miễn Phí — Chiếu Rạp & Điện Ảnh Châu Á | LayarDrama',
       description:
-        'Thưởng thức hàng nghìn phim chiếu rạp Full HD, phim Hàn Quốc, châu Á và bom tấn mới nhất miễn phí tại KanoDrama.',
+        'Thưởng thức hàng nghìn phim chiếu rạp Full HD, phim Hàn Quốc, châu Á và bom tấn mới nhất miễn phí tại LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Khám Phá Phim Ngắn Theo Thể Loại & Bộ Lọc | KanoDrama',
+      title: 'Khám Phá Phim Ngắn Theo Thể Loại & Bộ Lọc | LayarDrama',
       description:
         'Lọc phim từ 82+ nền tảng theo Tổng tài, Ngôn tình, Báo thù, Huyền huyễn, trạng thái và đánh giá.',
     },
     providers: {
       path: '/providers',
-      title: 'Danh Bạ Nhà Cung Cấp Phim Ngắn — 82+ Nền Tảng | KanoDrama',
+      title: 'Danh Bạ Nhà Cung Cấp Phim Ngắn — 82+ Nền Tảng | LayarDrama',
       description:
-        'Khám phá 82+ nền tảng phim ngắn như DramaBox V2, MeloLo V2, NetShort, ReelShort V2, GoodShort trên KanoDrama.',
+        'Khám phá 82+ nền tảng phim ngắn như DramaBox V2, MeloLo V2, NetShort, ReelShort V2, GoodShort trên LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Phim Ngắn Thịnh Hành Hôm Nay — Bảng Xếp Hạng | KanoDrama',
+      title: 'Phim Ngắn Thịnh Hành Hôm Nay — Bảng Xếp Hạng | LayarDrama',
       description:
         'Xem ngay những bộ phim ngắn hot nhất và xếp hạng cao nhất toàn cầu với chất lượng HD.',
     },
     latest: {
       path: '/latest',
-      title: 'Phim Mới Phát Hành — Cập Nhật Hàng Ngày | KanoDrama',
+      title: 'Phim Mới Phát Hành — Cập Nhật Hàng Ngày | LayarDrama',
       description:
         'Đón xem các tập mới nhất và series mới ra mắt được cập nhật mỗi ngày từ 82+ nguồn phim.',
     },
     vip: {
       path: '/vip',
-      title: 'Phim Ngắn Độc Quyền VIP HD | KanoDrama',
+      title: 'Phim Ngắn Độc Quyền VIP HD | LayarDrama',
       description:
         'Khám phá kho phim VIP ngôn tình tổng tài, báo thù kịch tính chất lượng Full HD.',
     },
     anime: {
       path: '/explore',
-      title: 'Hoạt Hình & Donghua Ngắn HD | KanoDrama',
+      title: 'Hoạt Hình & Donghua Ngắn HD | LayarDrama',
       description: 'Xem loạt phim hoạt hình ngắn và donghua nổi bật chuẩn HD.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Phim Ngắn Lồng Tiếng Đa Ngôn Ngữ | KanoDrama',
-      description: 'Xem phim ngắn dọc lồng tiếng sắc nét chuẩn HD trên KanoDrama.',
+      title: 'Phim Ngắn Lồng Tiếng Đa Ngôn Ngữ | LayarDrama',
+      description: 'Xem phim ngắn dọc lồng tiếng sắc nét chuẩn HD trên LayarDrama.',
     },
     watchlist: {
       path: '/account',
-      title: 'Danh Sách Xem & Phim Đã Lưu | KanoDrama',
+      title: 'Danh Sách Xem & Phim Đã Lưu | LayarDrama',
       description: 'Quản lý phim đã lưu, thư mục và tiến độ xem của bạn.',
     },
     dashboard: {
       path: '/account',
-      title: 'Tài Khoản, Lịch Sử Xem & Danh Sách | KanoDrama',
-      description: 'Quản lý hồ sơ, lịch sử xem đồng bộ và bình luận trên KanoDrama.',
+      title: 'Tài Khoản, Lịch Sử Xem & Danh Sách | LayarDrama',
+      description: 'Quản lý hồ sơ, lịch sử xem đồng bộ và bình luận trên LayarDrama.',
     },
     rewards: {
       path: '/rewards',
-      title: 'Xem Phim Ngắn Nhận Điểm Thưởng & Đổi Quà — KanoDrama Rewards',
-      description: 'Xem phim ngắn Trung Quốc và châu Á nhận điểm thưởng mỗi phút, điểm danh hằng ngày, thưởng cột mốc và giới thiệu bạn bè trên KanoDrama.',
+      title: 'Xem Phim Ngắn Nhận Điểm Thưởng & Đổi Quà — LayarDrama Rewards',
+      description: 'Xem phim ngắn Trung Quốc và châu Á nhận điểm thưởng mỗi phút, điểm danh hằng ngày, thưởng cột mốc và giới thiệu bạn bè trên LayarDrama.',
     },
   },
   es: {
     home: {
       path: '/',
-      title: 'KanoDrama — Ver Dramas Cortos Verticales HD y Series Asiáticas Online',
+      title: 'LayarDrama — Ver Dramas Cortos Verticales HD y Series Asiáticas Online',
       description:
-        'Disfruta gratis de dramas cortos verticales HD, romance de CEO, historias de venganza y series asiáticas de 82+ plataformas en KanoDrama.',
+        'Disfruta gratis de dramas cortos verticales HD, romance de CEO, historias de venganza y series asiáticas de 82+ plataformas en LayarDrama.',
     },
     movies: {
       path: '/movies',
-      title: 'Ver Películas HD Gratis Online — Cine Asiático y Estrenos | KanoDrama',
+      title: 'Ver Películas HD Gratis Online — Cine Asiático y Estrenos | LayarDrama',
       description:
-        'Disfruta miles de películas completas en Full HD, cine asiático, estrenos coreanos y éxitos de taquilla gratis en KanoDrama.',
+        'Disfruta miles de películas completas en Full HD, cine asiático, estrenos coreanos y éxitos de taquilla gratis en LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Explorar Dramas Cortos por Género y Filtro | KanoDrama',
+      title: 'Explorar Dramas Cortos por Género y Filtro | LayarDrama',
       description:
         'Filtra más de 82 plataformas de dramas cortos por CEO, Romance, Venganza, Fantasía, estado y valoración.',
     },
     providers: {
       path: '/providers',
-      title: 'Directorio de Proveedores de Dramas Cortos — 82+ Plataformas | KanoDrama',
+      title: 'Directorio de Proveedores de Dramas Cortos — 82+ Plataformas | LayarDrama',
       description:
-        'Explora más de 82 plataformas de dramas cortos verticales como DramaBox V2, MeloLo V2, NetShort y ReelShort V2 en KanoDrama.',
+        'Explora más de 82 plataformas de dramas cortos verticales como DramaBox V2, MeloLo V2, NetShort y ReelShort V2 en LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Dramas Cortos en Tendencia Hoy — Top Ranking | KanoDrama',
-      description: 'Mira los dramas cortos virales #1 de hoy en HD nítido en KanoDrama.',
+      title: 'Dramas Cortos en Tendencia Hoy — Top Ranking | LayarDrama',
+      description: 'Mira los dramas cortos virales #1 de hoy en HD nítido en LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Últimos Estrenos — Nuevos Dramas Cortos Diarios | KanoDrama',
+      title: 'Últimos Estrenos — Nuevos Dramas Cortos Diarios | LayarDrama',
       description: 'Descubre episodios recién estrenados y series actualizadas todos los días.',
     },
     vip: {
       path: '/vip',
-      title: 'Dramas Cortos Exclusivos VIP HD | KanoDrama',
+      title: 'Dramas Cortos Exclusivos VIP HD | LayarDrama',
       description: 'Accede a dramas cortos exclusivos VIP de romance millonario y venganza en Full HD.',
     },
     anime: {
       path: '/explore',
-      title: 'Anime y Donghua en HD | KanoDrama',
+      title: 'Anime y Donghua en HD | LayarDrama',
       description: 'Disfruta series cortas de anime y donghua en calidad HD.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Dramas Cortos Doblados | KanoDrama',
+      title: 'Dramas Cortos Doblados | LayarDrama',
       description: 'Mira dramas cortos verticales doblados en múltiples idiomas en HD.',
     },
     watchlist: {
       path: '/account',
-      title: 'Mi Lista y Series Guardadas | KanoDrama',
+      title: 'Mi Lista y Series Guardadas | LayarDrama',
       description: 'Administra tus películas guardadas, carpetas y series completadas.',
     },
     dashboard: {
       path: '/account',
-      title: 'Mi Cuenta, Historial y Lista Personal | KanoDrama',
-      description: 'Administra tu perfil, historial sincronizado y comentarios en KanoDrama.',
+      title: 'Mi Cuenta, Historial y Lista Personal | LayarDrama',
+      description: 'Administra tu perfil, historial sincronizado y comentarios en LayarDrama.',
     },
     rewards: {
       path: '/rewards',
-      title: 'Gana Puntos Viendo Dramas Cortos — KanoDrama Puntos y Referidos',
+      title: 'Gana Puntos Viendo Dramas Cortos — LayarDrama Puntos y Referidos',
       description: 'Gana +40 pts/min viendo dramas cortos, racha diaria, compartir (+500), código (+200) y +5,000 por referido. Retira en PayPal, Wise o USDT.',
     },
   },
   ko: {
     home: {
       path: '/',
-      title: 'KanoDrama — HD 세로형 숏드라마 & 아시아 시리즈 무료 감상',
+      title: 'LayarDrama — HD 세로형 숏드라마 & 아시아 시리즈 무료 감상',
       description: '82개 이상 플랫폼의 인기 세로형 숏드라마, 재벌 로맨스, 복수극을 HD로 무료 시청하세요.',
     },
     movies: {
       path: '/movies',
-      title: '무료 HD 영화 다시보기 — 박스오피스 & 아시아 영화 | KanoDrama',
-      description: '수천 편의 Full HD 영화, 한국·아시아 시네마, 최신 개봉작을 KanoDrama에서 무료로 감상하세요.',
+      title: '무료 HD 영화 다시보기 — 박스오피스 & 아시아 영화 | LayarDrama',
+      description: '수천 편의 Full HD 영화, 한국·아시아 시네마, 최신 개봉작을 LayarDrama에서 무료로 감상하세요.',
     },
     explore: {
       path: '/explore',
-      title: '장르별 숏드라마 탐색 및 필터 | KanoDrama',
+      title: '장르별 숏드라마 탐색 및 필터 | LayarDrama',
       description: 'CEO, 로맨스, 복수, 판타지, 완결 여부 및 평점으로 숏드라마를 빠르게 찾아보세요.',
     },
     providers: {
       path: '/providers',
-      title: '전체 숏드라마 플랫폼 디렉터리 — 82+ 제공사 | KanoDrama',
+      title: '전체 숏드라마 플랫폼 디렉터리 — 82+ 제공사 | LayarDrama',
       description: 'DramaBox V2, MeloLo V2, NetShort, ReelShort V2 등 82개 이상의 숏드라마 플랫폼을 한곳에서 탐색하세요.',
     },
     trending: {
       path: '/trending',
-      title: '실시간 인기 숏드라마 TOP 랭킹 | KanoDrama',
+      title: '실시간 인기 숏드라마 TOP 랭킹 | LayarDrama',
       description: '오늘 가장 인기 있는 화제의 숏드라마를 선명한 HD 화질로 감상하세요.',
     },
     latest: {
       path: '/latest',
-      title: '최신 공개 숏드라마 — 매일 업데이트 | KanoDrama',
+      title: '최신 공개 숏드라마 — 매일 업데이트 | LayarDrama',
       description: '82개 이상 플랫폼에서 매일 업데이트되는 최신 에피소드와 신작을 만나보세요.',
     },
     vip: {
       path: '/vip',
-      title: 'VIP 독점 숏드라마 컬렉션 | KanoDrama',
+      title: 'VIP 독점 숏드라마 컬렉션 | LayarDrama',
       description: 'VIP 전용 재벌 로맨스와 짜릿한 복수 숏드라마를 Full HD로 감상하세요.',
     },
     anime: {
       path: '/explore',
-      title: '애니메이션 & 동화 숏시리즈 | KanoDrama',
+      title: '애니메이션 & 동화 숏시리즈 | LayarDrama',
       description: '인기 애니메이션과 동화 숏시리즈를 HD 화질로 스트리밍하세요.',
     },
     dubbing: {
       path: '/explore',
-      title: '더빙 숏드라마 시리즈 | KanoDrama',
+      title: '더빙 숏드라마 시리즈 | LayarDrama',
       description: '다국어 더빙 세로형 숏드라마를 선명한 HD로 시청하세요.',
     },
     watchlist: {
       path: '/account',
-      title: '내 찜 목록 & 저장한 작품 | KanoDrama',
+      title: '내 찜 목록 & 저장한 작품 | LayarDrama',
       description: '저장한 영화, 드라마 폴더 및 시청 상태를 손쉽게 관리하세요.',
     },
     dashboard: {
       path: '/account',
-      title: '내 계정, 시청 기록 & 찜 목록 | KanoDrama',
+      title: '내 계정, 시청 기록 & 찜 목록 | LayarDrama',
       description: '프로필, 클라우드 시청 기록, 찜 목록 및 댓글을 한눈에 관리하세요.',
     },
     rewards: {
       path: '/rewards',
-      title: '숏드라마 시청 리워드 & 친구 초대 포인트 — KanoDrama',
-      description: 'KanoDrama에서 중국 및 아시아 숏드라마를 시청하고 매일 출석 체크, 15/30/60분 미션, 친구 초대로 포인트를 적립하세요.',
+      title: '숏드라마 시청 리워드 & 친구 초대 포인트 — LayarDrama',
+      description: 'LayarDrama에서 중국 및 아시아 숏드라마를 시청하고 매일 출석 체크, 15/30/60분 미션, 친구 초대로 포인트를 적립하세요.',
     },
   },
   ja: {
     home: {
       path: '/',
-      title: 'KanoDrama — 高画質HD 縦型ショートドラマ＆アジア作品オンライン視聴',
+      title: 'LayarDrama — 高画質HD 縦型ショートドラマ＆アジア作品オンライン視聴',
       description: '82以上の配信プラットフォームからCEOロマンス、復讐劇、アジアショートドラマをHD画質で無料視聴。',
     },
     movies: {
       path: '/movies',
-      title: '無料HD映画オンライン視聴 — 話題作・アジア映画 | KanoDrama',
-      description: 'Full HD映画、アジア名作、韓国映画、最新作品をKanoDramaで無料ストリーミング。',
+      title: '無料HD映画オンライン視聴 — 話題作・アジア映画 | LayarDrama',
+      description: 'Full HD映画、アジア名作、韓国映画、最新作品をLayarDramaで無料ストリーミング。',
     },
     explore: {
       path: '/explore',
-      title: 'ジャンル＆条件でショートドラマを探す | KanoDrama',
+      title: 'ジャンル＆条件でショートドラマを探す | LayarDrama',
       description: 'CEO、恋愛、復讐、ファンタジー、完結状況、評価で82以上の配信元から検索。',
     },
     providers: {
       path: '/providers',
-      title: 'ショートドラマ配信プラットフォーム一覧 — 82+ 対応 | KanoDrama',
-      description: 'DramaBox V2、MeloLo V2、NetShort、ReelShort V2 など82以上の縦型ショートドラマ配信元を KanoDrama でまとめて探索。',
+      title: 'ショートドラマ配信プラットフォーム一覧 — 82+ 対応 | LayarDrama',
+      description: 'DramaBox V2、MeloLo V2、NetShort、ReelShort V2 など82以上の縦型ショートドラマ配信元を LayarDrama でまとめて探索。',
     },
     trending: {
       path: '/trending',
-      title: '人気急上昇ショートドラマランキング | KanoDrama',
+      title: '人気急上昇ショートドラマランキング | LayarDrama',
       description: '今話題の縦型ショートドラマTOPランキングを高画質HDで視聴できます。',
     },
     latest: {
       path: '/latest',
-      title: '新着ショートドラマ — 毎日更新 | KanoDrama',
+      title: '新着ショートドラマ — 毎日更新 | LayarDrama',
       description: '毎日更新される最新エピソードと新着ショートドラマをいち早くチェック。',
     },
     vip: {
       path: '/vip',
-      title: 'VIP限定縦型ショートドラマ | KanoDrama',
+      title: 'VIP限定縦型ショートドラマ | LayarDrama',
       description: 'VIP限定の大富豪ロマンスや痛快復讐劇をFull HDでお届けします。',
     },
     anime: {
       path: '/explore',
-      title: 'アニメ＆中国アニメショート作品 | KanoDrama',
+      title: 'アニメ＆中国アニメショート作品 | LayarDrama',
       description: '人気のショートアニメや中国アニメを高画質HDで楽しめます。',
     },
     dubbing: {
       path: '/explore',
-      title: '吹替版ショートドラマ特集 | KanoDrama',
+      title: '吹替版ショートドラマ特集 | LayarDrama',
       description: '多言語吹替対応の縦型ショートドラマをHD画質で視聴。',
     },
     watchlist: {
       path: '/account',
-      title: 'マイリスト＆保存済み作品 | KanoDrama',
+      title: 'マイリスト＆保存済み作品 | LayarDrama',
       description: 'お気に入りの映画やドラマ、視聴ステータスを整理できます。',
     },
     dashboard: {
       path: '/account',
-      title: 'マイアカウント・視聴履歴・マイリスト | KanoDrama',
+      title: 'マイアカウント・視聴履歴・マイリスト | LayarDrama',
       description: 'プロフィールやクラウド視聴履歴、コメントを管理できます。',
     },
     rewards: {
       path: '/rewards',
-      title: 'ショートドラマ視聴でポイント獲得 — KanoDrama リワード＆紹介制度',
-      description: 'KanoDramaで中国・アジアショートドラマを視聴して毎日ポイント、連続ログイン特典、友達紹介ボーナスを獲得しましょう。',
+      title: 'ショートドラマ視聴でポイント獲得 — LayarDrama リワード＆紹介制度',
+      description: 'LayarDramaで中国・アジアショートドラマを視聴して毎日ポイント、連続ログイン特典、友達紹介ボーナスを獲得しましょう。',
     },
   },
   th: {
     home: {
       path: '/',
-      title: 'KanoDrama — ดูมินิซีรีส์แนวตั้ง HD และซีรีส์เอเชียออนไลน์ฟรี',
-      description: 'รับชมมินิซีรีส์แนวตั้ง HD ซีรีส์ท่านประธาน ล้างแค้น และซีรีส์เอเชียฟรีกว่า 82 แพลตฟอร์มบน KanoDrama',
+      title: 'LayarDrama — ดูมินิซีรีส์แนวตั้ง HD และซีรีส์เอเชียออนไลน์ฟรี',
+      description: 'รับชมมินิซีรีส์แนวตั้ง HD ซีรีส์ท่านประธาน ล้างแค้น และซีรีส์เอเชียฟรีกว่า 82 แพลตฟอร์มบน LayarDrama',
     },
     movies: {
       path: '/movies',
-      title: 'ดูหนัง HD ออนไลน์ฟรี — หนังดัง หนังเอเชีย และซีรีส์ | KanoDrama',
-      description: 'สตรีมภาพยนตร์ Full HD หนังเอเชีย หนังเกาหลี และเรื่องใหม่ล่าสุดฟรีที่ KanoDrama',
+      title: 'ดูหนัง HD ออนไลน์ฟรี — หนังดัง หนังเอเชีย และซีรีส์ | LayarDrama',
+      description: 'สตรีมภาพยนตร์ Full HD หนังเอเชีย หนังเกาหลี และเรื่องใหม่ล่าสุดฟรีที่ LayarDrama',
     },
     explore: {
       path: '/explore',
-      title: 'สำรวจมินิซีรีส์ตามแนวเรื่องและตัวกรอง | KanoDrama',
+      title: 'สำรวจมินิซีรีส์ตามแนวเรื่องและตัวกรอง | LayarDrama',
       description: 'คัดกรองกว่า 82 แพลตฟอร์มตามแนวท่านประธาน โรแมนติก แก้แค้น แฟนตาซี และคะแนนรีวิว',
     },
     providers: {
       path: '/providers',
-      title: 'รวมผู้ให้บริการมินิซีรีส์ทั้งหมด — 82+ แพลตฟอร์ม | KanoDrama',
-      description: 'สำรวจกว่า 82 แพลตฟอร์มมินิซีรีส์แนวตั้ง เช่น DramaBox V2, MeloLo V2, NetShort และ ReelShort V2 บน KanoDrama',
+      title: 'รวมผู้ให้บริการมินิซีรีส์ทั้งหมด — 82+ แพลตฟอร์ม | LayarDrama',
+      description: 'สำรวจกว่า 82 แพลตฟอร์มมินิซีรีส์แนวตั้ง เช่น DramaBox V2, MeloLo V2, NetShort และ ReelShort V2 บน LayarDrama',
     },
     trending: {
       path: '/trending',
-      title: 'มินิซีรีส์มาแรงวันนี้ — อันดับยอดนิยม | KanoDrama',
+      title: 'มินิซีรีส์มาแรงวันนี้ — อันดับยอดนิยม | LayarDrama',
       description: 'รับชมมินิซีรีส์ไวรัลอันดับ 1 ประจำวันในความคมชัดระดับ HD',
     },
     latest: {
       path: '/latest',
-      title: 'อัปเดตใหม่ล่าสุด — มินิซีรีส์รายวัน | KanoDrama',
+      title: 'อัปเดตใหม่ล่าสุด — มินิซีรีส์รายวัน | LayarDrama',
       description: 'ติดตามตอนใหม่ล่าสุดและซีรีส์เปิดตัวใหม่อัปเดตทุกวัน',
     },
     vip: {
       path: '/vip',
-      title: 'มินิซีรีส์เอ็กซ์คลูซีฟ VIP HD | KanoDrama',
+      title: 'มินิซีรีส์เอ็กซ์คลูซีฟ VIP HD | LayarDrama',
       description: 'เพลิดเพลินกับมินิซีรีส์ VIP มหาเศรษฐีและดราม่าแก้แค้นคมชัด Full HD',
     },
     anime: {
       path: '/explore',
-      title: 'อนิเมะและตงฮวาสั้น HD | KanoDrama',
+      title: 'อนิเมะและตงฮวาสั้น HD | LayarDrama',
       description: 'รับชมอนิเมะและตงฮวาตอนสั้นยอดนิยมระดับ HD',
     },
     dubbing: {
       path: '/explore',
-      title: 'มินิซีรีส์พากย์เสียงหลายภาษา | KanoDrama',
-      description: 'ดูมินิซีรีส์แนวตั้งพากย์เสียงคมชัดระดับ HD ที่ KanoDrama',
+      title: 'มินิซีรีส์พากย์เสียงหลายภาษา | LayarDrama',
+      description: 'ดูมินิซีรีส์แนวตั้งพากย์เสียงคมชัดระดับ HD ที่ LayarDrama',
     },
     watchlist: {
       path: '/account',
-      title: 'รายการโปรดและเรื่องที่บันทึกไว้ | KanoDrama',
+      title: 'รายการโปรดและเรื่องที่บันทึกไว้ | LayarDrama',
       description: 'จัดการหนังและซีรีส์ที่บันทึกไว้ โฟลเดอร์ และสถานะการรับชม',
     },
     dashboard: {
       path: '/account',
-      title: 'บัญชีของฉัน ประวัติการรับชม และรายการโปรด | KanoDrama',
+      title: 'บัญชีของฉัน ประวัติการรับชม และรายการโปรด | LayarDrama',
       description: 'จัดการโปรไฟล์ ประวัติการดูที่ซิงค์ข้ามอุปกรณ์ และความคิดเห็นของคุณ',
     },
     rewards: {
       path: '/rewards',
-      title: 'ดูมินิซีรีส์สะสมแต้มและโบนัสแนะนำเพื่อน — KanoDrama Rewards',
-      description: 'สะสมคะแนนจากการดูซีรีส์จีนและมินิซีรีส์ เช็คอินรายวัน ภารกิจ 15/30/60 นาที และเชิญเพื่อนบน KanoDrama',
+      title: 'ดูมินิซีรีส์สะสมแต้มและโบนัสแนะนำเพื่อน — LayarDrama Rewards',
+      description: 'สะสมคะแนนจากการดูซีรีส์จีนและมินิซีรีส์ เช็คอินรายวัน ภารกิจ 15/30/60 นาที และเชิญเพื่อนบน LayarDrama',
     },
   },
   ms: {
     home: {
       path: '/',
-      title: 'KanoDrama — Tonton Drama Pendek Menegak HD & Siri Asia Dalam Talian',
-      description: 'Strim drama pendek menegak HD, romantik CEO, balas dendam dan siri Asia percuma daripada 82+ platform di KanoDrama.',
+      title: 'LayarDrama — Tonton Drama Pendek Menegak HD & Siri Asia Dalam Talian',
+      description: 'Strim drama pendek menegak HD, romantik CEO, balas dendam dan siri Asia percuma daripada 82+ platform di LayarDrama.',
     },
     movies: {
       path: '/movies',
-      title: 'Tonton Filem HD Percuma — Pawagam Asia & Terkini | KanoDrama',
-      description: 'Tonton ribuan filem Full HD, filem Korea, Asia dan keluaran baharu percuma dengan sari kata di KanoDrama.',
+      title: 'Tonton Filem HD Percuma — Pawagam Asia & Terkini | LayarDrama',
+      description: 'Tonton ribuan filem Full HD, filem Korea, Asia dan keluaran baharu percuma dengan sari kata di LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Teroka Semua Drama Pendek Mengikut Genre & Penapis | KanoDrama',
+      title: 'Teroka Semua Drama Pendek Mengikut Genre & Penapis | LayarDrama',
       description: 'Tapis 82+ platform drama pendek mengikut CEO, Romantik, Balas Dendam, Fantasi, status tamat dan rating.',
     },
     providers: {
       path: '/providers',
-      title: 'Direktori Penyedia Drama Pendek — 82+ Platform | KanoDrama',
-      description: 'Teroka 82+ platform drama pendek menegak seperti DramaBox V2, MeloLo V2, NetShort dan ReelShort V2 di KanoDrama.',
+      title: 'Direktori Penyedia Drama Pendek — 82+ Platform | LayarDrama',
+      description: 'Teroka 82+ platform drama pendek menegak seperti DramaBox V2, MeloLo V2, NetShort dan ReelShort V2 di LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Drama Pendek Trending Hari Ini — Carta Teratas | KanoDrama',
-      description: 'Tonton drama pendek viral #1 hari ini dalam kualiti HD jernih di KanoDrama.',
+      title: 'Drama Pendek Trending Hari Ini — Carta Teratas | LayarDrama',
+      description: 'Tonton drama pendek viral #1 hari ini dalam kualiti HD jernih di LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Keluaran Terkini — Drama Pendek Dikemas Kini Setiap Hari | KanoDrama',
+      title: 'Keluaran Terkini — Drama Pendek Dikemas Kini Setiap Hari | LayarDrama',
       description: 'Ikuti episod baharu dan siri drama pendek terkini yang dikemas kini setiap hari.',
     },
     vip: {
       path: '/vip',
-      title: 'Koleksi Drama Pendek Eksklusif VIP | KanoDrama',
+      title: 'Koleksi Drama Pendek Eksklusif VIP | LayarDrama',
       description: 'Temui romantik jutawan eksklusif VIP, kisah balas dendam dan siri mini Full HD.',
     },
     anime: {
       path: '/explore',
-      title: 'Siri Pendek Anime & Donghua HD | KanoDrama',
+      title: 'Siri Pendek Anime & Donghua HD | LayarDrama',
       description: 'Tonton siri animasi pendek dan donghua popular dalam kualiti HD.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Siri Drama Pendek Alih Suara | KanoDrama',
+      title: 'Siri Drama Pendek Alih Suara | LayarDrama',
       description: 'Nikmati drama pendek menegak dengan alih suara pelbagai bahasa dalam HD.',
     },
     watchlist: {
       path: '/account',
-      title: 'Senarai Tontonan & Filem Disimpan Saya | KanoDrama',
+      title: 'Senarai Tontonan & Filem Disimpan Saya | LayarDrama',
       description: 'Urus filem dan drama yang disimpan, folder koleksi serta status tamat.',
     },
     dashboard: {
       path: '/account',
-      title: 'Akaun Saya, Sejarah & Senarai Tontonan | KanoDrama',
+      title: 'Akaun Saya, Sejarah & Senarai Tontonan | LayarDrama',
       description: 'Urus profil, sejarah tontonan merentas peranti, senarai kegemaran dan komen anda.',
     },
     rewards: {
       path: '/rewards',
-      title: 'Tonton Drama Pendek & Kumpul Mata Ganjaran — KanoDrama Rewards',
-      description: 'Kumpul mata ganjaran dengan menonton drama pendek Cina & Asia, daftar masuk harian, misi tontonan dan rujukan rakan di KanoDrama.',
+      title: 'Tonton Drama Pendek & Kumpul Mata Ganjaran — LayarDrama Rewards',
+      description: 'Kumpul mata ganjaran dengan menonton drama pendek Cina & Asia, daftar masuk harian, misi tontonan dan rujukan rakan di LayarDrama.',
     },
   },
   tl: {
     home: {
       path: '/',
-      title: 'KanoDrama — Manood ng HD Vertical Short Dramas at Asian Series Online',
-      description: 'Mag-stream ng trending HD vertical short dramas, CEO romance, paghihiganti at Asian mini-series nang libre mula 82+ platform sa KanoDrama.',
+      title: 'LayarDrama — Manood ng HD Vertical Short Dramas at Asian Series Online',
+      description: 'Mag-stream ng trending HD vertical short dramas, CEO romance, paghihiganti at Asian mini-series nang libre mula 82+ platform sa LayarDrama.',
     },
     movies: {
       path: '/movies',
-      title: 'Manood ng Libreng HD Movies Online — Asian Cinema at Bagong Labas | KanoDrama',
-      description: 'Panoorin ang libu-libong Full HD na pelikula, Korean movies, at bagong palabas nang libre sa KanoDrama.',
+      title: 'Manood ng Libreng HD Movies Online — Asian Cinema at Bagong Labas | LayarDrama',
+      description: 'Panoorin ang libu-libong Full HD na pelikula, Korean movies, at bagong palabas nang libre sa LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Mag-explore ng Short Dramas ayon sa Genre at Filter | KanoDrama',
+      title: 'Mag-explore ng Short Dramas ayon sa Genre at Filter | LayarDrama',
       description: 'I-filter ang 82+ short drama platforms ayon sa CEO, Romance, Revenge, Fantasy, status at rating.',
     },
     providers: {
       path: '/providers',
-      title: 'Direktoryo ng Mga Short Drama Provider — 82+ Platforms | KanoDrama',
-      description: 'Tuklasin ang 82+ vertical short drama platforms tulad ng DramaBox V2, MeloLo V2, NetShort at ReelShort V2 sa KanoDrama.',
+      title: 'Direktoryo ng Mga Short Drama Provider — 82+ Platforms | LayarDrama',
+      description: 'Tuklasin ang 82+ vertical short drama platforms tulad ng DramaBox V2, MeloLo V2, NetShort at ReelShort V2 sa LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Trending Short Dramas Ngayon — Nangungunang Serye | KanoDrama',
-      description: 'Panoorin ang #1 viral short dramas ngayong araw sa malinaw na HD sa KanoDrama.',
+      title: 'Trending Short Dramas Ngayon — Nangungunang Serye | LayarDrama',
+      description: 'Panoorin ang #1 viral short dramas ngayong araw sa malinaw na HD sa LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Pinakabagong Labas — Araw-araw na Update sa Short Drama | KanoDrama',
+      title: 'Pinakabagong Labas — Araw-araw na Update sa Short Drama | LayarDrama',
       description: 'Abangan ang mga bagong episode at bagong serye na ina-update araw-araw.',
     },
     vip: {
       path: '/vip',
-      title: 'Eksklusibong VIP Vertical Short Dramas | KanoDrama',
+      title: 'Eksklusibong VIP Vertical Short Dramas | LayarDrama',
       description: 'Tuklasin ang mga VIP billionaire romance at revenge mini-series sa Full HD.',
     },
     anime: {
       path: '/explore',
-      title: 'Anime at Donghua Short Series HD | KanoDrama',
+      title: 'Anime at Donghua Short Series HD | LayarDrama',
       description: 'Mag-stream ng mga sikat na maikling anime at donghua sa HD.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Mga Dubbed Short Drama Series | KanoDrama',
+      title: 'Mga Dubbed Short Drama Series | LayarDrama',
       description: 'Manood ng mga vertical short dramas na may dubbing sa malinaw na HD.',
     },
     watchlist: {
       path: '/account',
-      title: 'Aking Watchlist at Mga Na-save na Palabas | KanoDrama',
+      title: 'Aking Watchlist at Mga Na-save na Palabas | LayarDrama',
       description: 'Pamahalaan ang iyong mga na-save na pelikula, folder ng drama, at tapos nang serye.',
     },
     dashboard: {
       path: '/account',
-      title: 'Aking Account, History at Watchlist | KanoDrama',
+      title: 'Aking Account, History at Watchlist | LayarDrama',
       description: 'Pamahalaan ang iyong profile, synced watch history, watchlist at mga komento.',
     },
     rewards: {
       path: '/rewards',
-      title: 'Kumita ng Points sa Panonood ng Short Drama — KanoDrama Rewards',
-      description: 'Mag-ipon ng points sa panonood ng Chinese at Asian short dramas, daily check-in, milestones at referral program sa KanoDrama.',
+      title: 'Kumita ng Points sa Panonood ng Short Drama — LayarDrama Rewards',
+      description: 'Mag-ipon ng points sa panonood ng Chinese at Asian short dramas, daily check-in, milestones at referral program sa LayarDrama.',
     },
   },
 };
@@ -1747,7 +1747,7 @@ function isUsefulApiDescription(clean: string): boolean {
   const bare = clean.replace(/[.!?]+$/, '').trim();
   if (!bare || PLACEHOLDER_API_DESC_RE.test(bare)) return false;
   if (
-    /^(?:(?:Watch|Stream)(?:\s+free)?\s+.+\s+(?:in\s+(?:Full\s+)?HD\s+)?on\s+(?:KanoDrama|HouseDrama|MolaTV)\.?|Nonton\s+streaming\s+.+\s+di\s+(?:KanoDrama|HouseDrama|MolaTV)\.?)$/i.test(
+    /^(?:(?:Watch|Stream)(?:\s+free)?\s+.+\s+(?:in\s+(?:Full\s+)?HD\s+)?on\s+(?:LayarDrama|MolaTV)\.?|Nonton\s+streaming\s+.+\s+di\s+(?:LayarDrama|MolaTV)\.?)$/i.test(
       clean
     )
   ) {
@@ -1842,10 +1842,10 @@ function pickPrimaryGenresForTitle(
 function stripDramaBrandTitleSuffix(raw: string): string {
   return raw
     .replace(
-      /\s*\|\s*(?:Sinopsis dan Episode|Synopsis and Episodes|剧情简介与剧集|Tóm Tắt & Tập Phim|Sinopsis y Episodios|줄거리 및 회차 정보|あらすじ・エピソード|เรื่องย่อและตอน|Sinopsis dan Episod|Buod at Mga Episode)\s*\|\s*Kano\s?Drama\s*$/i,
+      /\s*\|\s*(?:Sinopsis dan Episode|Synopsis and Episodes|剧情简介与剧集|Tóm Tắt & Tập Phim|Sinopsis y Episodios|줄거리 및 회차 정보|あらすじ・エピソード|เรื่องย่อและตอน|Sinopsis dan Episod|Buod at Mga Episode)\s*\|\s*Layar\\s?Drama\s*$/i,
       ''
     )
-    .replace(/\s*\|\s*Kano\s?Drama\s*$/i, '')
+    .replace(/\s*\|\s*Layar\\s?Drama\s*$/i, '')
     .trim();
 }
 
@@ -1859,10 +1859,10 @@ function buildDramaDetailTitle(
 ): string {
   const cleaned = sanitizeVerifiedMetaField(dramaTitle);
   const baseTitle = stripDramaBrandTitleSuffix(cleaned) || cleaned || 'Drama Pilihan';
-  if (/\|\s*Kano\s?Drama\s*$/i.test(baseTitle)) {
+  if (/\|\s*Layar\\s?Drama\s*$/i.test(baseTitle)) {
     return baseTitle;
   }
-  return `${baseTitle} | KanoDrama`;
+  return `${baseTitle} | LayarDrama`;
 }
 
 function trimFactualMetaDescription(raw: string, maxLen = 160): string {
@@ -1998,7 +1998,7 @@ function buildDramaDetailDescription(
     const lead =
       primaryParts.length > 0
         ? `${cleanTitle} — ${primaryParts.join(', ')}.`
-        : `${cleanTitle} on KanoDrama.`;
+        : `${cleanTitle} on LayarDrama.`;
     const full =
       creditParts.length > 0 ? `${lead} ${creditParts.join('. ')}.` : lead;
     if (full.length <= 160) return cleanMetaPunctuation(full);
@@ -2021,7 +2021,7 @@ function buildDramaDetailDescription(
   const leadId =
     idParts.length > 0
       ? `${cleanTitle} — ${idParts.join(', ')}.`
-      : `${cleanTitle} di KanoDrama.`;
+      : `${cleanTitle} di LayarDrama.`;
   const fullId =
     idCreditParts.length > 0 ? `${leadId} ${idCreditParts.join('. ')}.` : leadId;
   if (fullId.length <= 160) return cleanMetaPunctuation(fullId);
@@ -2089,24 +2089,24 @@ export function generateMetadata(
   const watchSuffixMap: Record<LanguageCode, string> = {
     id: providerLabel
       ? allowDefaultSubIndo
-        ? `Streaming ${providerLabel} HD sub Indo gratis tanpa iklan di KanoDrama.`
-        : `Streaming ${providerLabel} HD gratis tanpa iklan di KanoDrama.`
+        ? `Streaming ${providerLabel} HD sub Indo gratis tanpa iklan di LayarDrama.`
+        : `Streaming ${providerLabel} HD gratis tanpa iklan di LayarDrama.`
       : allowDefaultSubIndo
-        ? 'Nonton gratis sub Indo HD tanpa iklan di KanoDrama.'
-        : 'Nonton gratis HD tanpa iklan di KanoDrama.',
+        ? 'Nonton gratis sub Indo HD tanpa iklan di LayarDrama.'
+        : 'Nonton gratis HD tanpa iklan di LayarDrama.',
     en: providerLabel
-      ? `Stream ${providerLabel} ad-free in crisp HD with subs on KanoDrama.`
-      : 'Watch ad-free in crisp HD with subtitles on KanoDrama.',
+      ? `Stream ${providerLabel} ad-free in crisp HD with subs on LayarDrama.`
+      : 'Watch ad-free in crisp HD with subtitles on LayarDrama.',
     cn: providerLabel
-      ? `在 KanoDrama 免费无广告高清观看 ${providerLabel} 剧集。`
-      : '在 KanoDrama 高清免费无广告观看。',
-    vi: 'Xem miễn phí không quảng cáo chuẩn HD tại KanoDrama.',
-    es: 'Ver gratis sin anuncios en calidad HD en KanoDrama.',
-    ko: 'KanoDrama에서 광고 없이 무료 HD 감상.',
-    ja: 'KanoDramaで広告なし無料HD視聴。',
-    th: 'ดูฟรีไม่มีโฆษณาระดับ HD ที่ KanoDrama',
-    ms: 'Tonton percuma tanpa iklan HD di KanoDrama.',
-    tl: 'Panoorin nang libre at walang ads sa HD sa KanoDrama.',
+      ? `在 LayarDrama 免费无广告高清观看 ${providerLabel} 剧集。`
+      : '在 LayarDrama 高清免费无广告观看。',
+    vi: 'Xem miễn phí không quảng cáo chuẩn HD tại LayarDrama.',
+    es: 'Ver gratis sin anuncios en calidad HD en LayarDrama.',
+    ko: 'LayarDrama에서 광고 없이 무료 HD 감상.',
+    ja: 'LayarDramaで広告なし無料HD視聴。',
+    th: 'ดูฟรีไม่มีโฆษณาระดับ HD ที่ LayarDrama',
+    ms: 'Tonton percuma tanpa iklan HD di LayarDrama.',
+    tl: 'Panoorin nang libre at walang ads sa HD sa LayarDrama.',
   };
 
   if (input.page === 'drama') {
@@ -2141,48 +2141,48 @@ export function generateMetadata(
       const showTotalCount = epCount > 1 && epCount >= epNum;
       const epCountLabel = showTotalCount ? ` (${epCount} Eps)` : '';
       const epTitleMap: Record<LanguageCode, string> = {
-        id: `Nonton ${dramaTitle} Episode ${epNum}${subIndoTag} HD${epCountLabel} | KanoDrama`,
-        en: `Watch ${dramaTitle} Episode ${epNum} Ad-Free HD${epCountLabel} | KanoDrama`,
-        cn: `免费观看 ${dramaTitle} 第${epNum}集 高清${epCountLabel} | KanoDrama`,
-        vi: `Xem Miễn Phí ${dramaTitle} Tập ${epNum} Vietsub HD${epCountLabel} | KanoDrama`,
-        es: `Ver Gratis ${dramaTitle} Episodio ${epNum} Online HD${epCountLabel} | KanoDrama`,
-        ko: `무료 감상 ${dramaTitle} ${epNum}화 HD${epCountLabel} | KanoDrama`,
-        ja: `無料視聴 ${dramaTitle} 第${epNum}話 HD${epCountLabel} | KanoDrama`,
-        th: `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | KanoDrama`,
-        ms: `Tonton Percuma ${dramaTitle} Episod ${epNum} Sari Kata Melayu HD${epCountLabel} | KanoDrama`,
-        tl: `Panoorin Nang Libre ${dramaTitle} Episode ${epNum} Online HD${epCountLabel} | KanoDrama`,
+        id: `Nonton ${dramaTitle} Episode ${epNum}${subIndoTag} HD${epCountLabel} | LayarDrama`,
+        en: `Watch ${dramaTitle} Episode ${epNum} Ad-Free HD${epCountLabel} | LayarDrama`,
+        cn: `免费观看 ${dramaTitle} 第${epNum}集 高清${epCountLabel} | LayarDrama`,
+        vi: `Xem Miễn Phí ${dramaTitle} Tập ${epNum} Vietsub HD${epCountLabel} | LayarDrama`,
+        es: `Ver Gratis ${dramaTitle} Episodio ${epNum} Online HD${epCountLabel} | LayarDrama`,
+        ko: `무료 감상 ${dramaTitle} ${epNum}화 HD${epCountLabel} | LayarDrama`,
+        ja: `無料視聴 ${dramaTitle} 第${epNum}話 HD${epCountLabel} | LayarDrama`,
+        th: `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | LayarDrama`,
+        ms: `Tonton Percuma ${dramaTitle} Episod ${epNum} Sari Kata Melayu HD${epCountLabel} | LayarDrama`,
+        tl: `Panoorin Nang Libre ${dramaTitle} Episode ${epNum} Online HD${epCountLabel} | LayarDrama`,
       };
       const epDescMap: Record<LanguageCode, string> = {
         id: showTotalCount
-          ? `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag} dari ${epCount} episode${subIndoTag} HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin di KanoDrama.`
-          : `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag}${subIndoTag} HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin di KanoDrama.`,
+          ? `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag} dari ${epCount} episode${subIndoTag} HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin di LayarDrama.`
+          : `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag}${subIndoTag} HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin di LayarDrama.`,
         en: showTotalCount
-          ? `Stream ${dramaTitle} Episode ${epNum} of ${epCount}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles & earn watch rewards on KanoDrama.`
-          : `Stream ${dramaTitle} Episode ${epNum}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles & earn watch rewards on KanoDrama.`,
+          ? `Stream ${dramaTitle} Episode ${epNum} of ${epCount}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles & earn watch rewards on LayarDrama.`
+          : `Stream ${dramaTitle} Episode ${epNum}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles & earn watch rewards on LayarDrama.`,
         cn: showTotalCount
-          ? `在 KanoDrama 免费无广告高清观看${providerLabel ? ` ${providerLabel} ` : ''}《${dramaTitle}》第${epNum}集（共${epCount}集）。`
-          : `在 KanoDrama 免费无广告高清观看${providerLabel ? ` ${providerLabel} ` : ''}《${dramaTitle}》第${epNum}集。`,
+          ? `在 LayarDrama 免费无广告高清观看${providerLabel ? ` ${providerLabel} ` : ''}《${dramaTitle}》第${epNum}集（共${epCount}集）。`
+          : `在 LayarDrama 免费无广告高清观看${providerLabel ? ` ${providerLabel} ` : ''}《${dramaTitle}》第${epNum}集。`,
         vi: showTotalCount
-          ? `Xem miễn phí ${dramaTitle} Tập ${epNum}/${epCount} chuẩn HD Vietsub mượt mà tại KanoDrama.`
-          : `Xem miễn phí ${dramaTitle} Tập ${epNum} chuẩn HD Vietsub mượt mà tại KanoDrama.`,
+          ? `Xem miễn phí ${dramaTitle} Tập ${epNum}/${epCount} chuẩn HD Vietsub mượt mà tại LayarDrama.`
+          : `Xem miễn phí ${dramaTitle} Tập ${epNum} chuẩn HD Vietsub mượt mà tại LayarDrama.`,
         es: showTotalCount
-          ? `Ver gratis ${dramaTitle} Episodio ${epNum} de ${epCount} en calidad HD sin anuncios en KanoDrama.`
-          : `Ver gratis ${dramaTitle} Episodio ${epNum} en calidad HD sin anuncios en KanoDrama.`,
+          ? `Ver gratis ${dramaTitle} Episodio ${epNum} de ${epCount} en calidad HD sin anuncios en LayarDrama.`
+          : `Ver gratis ${dramaTitle} Episodio ${epNum} en calidad HD sin anuncios en LayarDrama.`,
         ko: showTotalCount
-          ? `KanoDrama에서 ${dramaTitle} ${epNum}화(총 ${epCount}부작)를 선명한 HD 화질로 무료 감상하세요.`
-          : `KanoDrama에서 ${dramaTitle} ${epNum}화를 선명한 HD 화질로 무료 감상하세요.`,
+          ? `LayarDrama에서 ${dramaTitle} ${epNum}화(총 ${epCount}부작)를 선명한 HD 화질로 무료 감상하세요.`
+          : `LayarDrama에서 ${dramaTitle} ${epNum}화를 선명한 HD 화질로 무료 감상하세요.`,
         ja: showTotalCount
-          ? `KanoDramaで『${dramaTitle}』第${epNum}話（全${epCount}話）を高画質HDで無料視聴。`
-          : `KanoDramaで『${dramaTitle}』第${epNum}話を高画質HDで無料視聴。`,
+          ? `LayarDramaで『${dramaTitle}』第${epNum}話（全${epCount}話）を高画質HDで無料視聴。`
+          : `LayarDramaで『${dramaTitle}』第${epNum}話を高画質HDで無料視聴。`,
         th: showTotalCount
-          ? `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} จาก ${epCount} ตอน คมชัดระดับ HD ได้ที่ KanoDrama`
-          : `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} คมชัดระดับ HD ได้ที่ KanoDrama`,
+          ? `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} จาก ${epCount} ตอน คมชัดระดับ HD ได้ที่ LayarDrama`
+          : `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} คมชัดระดับ HD ได้ที่ LayarDrama`,
         ms: showTotalCount
-          ? `Tonton percuma ${dramaTitle} Episod ${epNum} daripada ${epCount} dalam kualiti HD jernih di KanoDrama.`
-          : `Tonton percuma ${dramaTitle} Episod ${epNum} dalam kualiti HD jernih di KanoDrama.`,
+          ? `Tonton percuma ${dramaTitle} Episod ${epNum} daripada ${epCount} dalam kualiti HD jernih di LayarDrama.`
+          : `Tonton percuma ${dramaTitle} Episod ${epNum} dalam kualiti HD jernih di LayarDrama.`,
         tl: showTotalCount
-          ? `Panoorin nang libre ang ${dramaTitle} Episode ${epNum} ng ${epCount} sa malinaw na HD sa KanoDrama.`
-          : `Panoorin nang libre ang ${dramaTitle} Episode ${epNum} sa malinaw na HD sa KanoDrama.`,
+          ? `Panoorin nang libre ang ${dramaTitle} Episode ${epNum} ng ${epCount} sa malinaw na HD sa LayarDrama.`
+          : `Panoorin nang libre ang ${dramaTitle} Episode ${epNum} sa malinaw na HD sa LayarDrama.`,
       };
       title = epTitleMap[lang];
       description = composeRichMetaDescription(
@@ -2241,28 +2241,28 @@ export function generateMetadata(
       const showTotalCount = epCount > 1 && epCount >= epNum;
       const epCountLabel = showTotalCount ? ` (${epCount} Eps)` : '';
       const movieEpTitleMap: Record<LanguageCode, string> = {
-        id: `Nonton ${movieTitle} Episode ${epNum}${subIndoTag} HD${epCountLabel} | KanoDrama`,
-        en: `Watch ${movieTitle} Episode ${epNum} Ad-Free HD${epCountLabel} | KanoDrama`,
-        cn: `免费观看 ${movieTitle} 第${epNum}集 高清${epCountLabel} | KanoDrama`,
-        vi: `Xem Miễn Phí ${movieTitle} Tập ${epNum} HD Vietsub${epCountLabel} | KanoDrama`,
-        es: `Ver Gratis ${movieTitle} Episodio ${epNum} Online HD${epCountLabel} | KanoDrama`,
-        ko: `무료 감상 ${movieTitle} ${epNum}화 HD${epCountLabel} | KanoDrama`,
-        ja: `無料視聴 ${movieTitle} 第${epNum}話 HD${epCountLabel} | KanoDrama`,
-        th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | KanoDrama`,
-        ms: `Tonton Percuma ${movieTitle} Episod ${epNum} HD${epCountLabel} | KanoDrama`,
-        tl: `Panoorin Nang Libre ${movieTitle} Episode ${epNum} HD${epCountLabel} | KanoDrama`,
+        id: `Nonton ${movieTitle} Episode ${epNum}${subIndoTag} HD${epCountLabel} | LayarDrama`,
+        en: `Watch ${movieTitle} Episode ${epNum} Ad-Free HD${epCountLabel} | LayarDrama`,
+        cn: `免费观看 ${movieTitle} 第${epNum}集 高清${epCountLabel} | LayarDrama`,
+        vi: `Xem Miễn Phí ${movieTitle} Tập ${epNum} HD Vietsub${epCountLabel} | LayarDrama`,
+        es: `Ver Gratis ${movieTitle} Episodio ${epNum} Online HD${epCountLabel} | LayarDrama`,
+        ko: `무료 감상 ${movieTitle} ${epNum}화 HD${epCountLabel} | LayarDrama`,
+        ja: `無料視聴 ${movieTitle} 第${epNum}話 HD${epCountLabel} | LayarDrama`,
+        th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | LayarDrama`,
+        ms: `Tonton Percuma ${movieTitle} Episod ${epNum} HD${epCountLabel} | LayarDrama`,
+        tl: `Panoorin Nang Libre ${movieTitle} Episode ${epNum} HD${epCountLabel} | LayarDrama`,
       };
       const movieEpDescMap: Record<LanguageCode, string> = {
-        id: `Streaming ${movieTitle} Episode ${epNum}${subIndoTag} Full HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin reward di KanoDrama.`,
-        en: `Stream ${movieTitle} Episode ${epNum} ad-free in Full HD${providerPhraseEn} with subtitles & earn watch rewards on KanoDrama.`,
-        cn: `在 KanoDrama 免费无广告高清在线观看《${movieTitle}》第${epNum}集。`,
-        vi: `Xem miễn phí ${movieTitle} Tập ${epNum} chất lượng Full HD trên KanoDrama.`,
-        es: `Ver gratis ${movieTitle} Episodio ${epNum} en Full HD con subtítulos en KanoDrama.`,
-        ko: `KanoDrama에서 ${movieTitle} ${epNum}화를 Full HD 자막과 함께 무료 감상하세요.`,
-        ja: `KanoDramaで『${movieTitle}』第${epNum}話をFull HD字幕付きで無料視聴。`,
-        th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ความคมชัด Full HD ที่ KanoDrama`,
-        ms: `Tonton percuma ${movieTitle} Episod ${epNum} dalam kualiti Full HD di KanoDrama.`,
-        tl: `Panoorin nang libre ang ${movieTitle} Episode ${epNum} sa Full HD sa KanoDrama.`,
+        id: `Streaming ${movieTitle} Episode ${epNum}${subIndoTag} Full HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin reward di LayarDrama.`,
+        en: `Stream ${movieTitle} Episode ${epNum} ad-free in Full HD${providerPhraseEn} with subtitles & earn watch rewards on LayarDrama.`,
+        cn: `在 LayarDrama 免费无广告高清在线观看《${movieTitle}》第${epNum}集。`,
+        vi: `Xem miễn phí ${movieTitle} Tập ${epNum} chất lượng Full HD trên LayarDrama.`,
+        es: `Ver gratis ${movieTitle} Episodio ${epNum} en Full HD con subtítulos en LayarDrama.`,
+        ko: `LayarDrama에서 ${movieTitle} ${epNum}화를 Full HD 자막과 함께 무료 감상하세요.`,
+        ja: `LayarDramaで『${movieTitle}』第${epNum}話をFull HD字幕付きで無料視聴。`,
+        th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ความคมชัด Full HD ที่ LayarDrama`,
+        ms: `Tonton percuma ${movieTitle} Episod ${epNum} dalam kualiti Full HD di LayarDrama.`,
+        tl: `Panoorin nang libre ang ${movieTitle} Episode ${epNum} sa Full HD sa LayarDrama.`,
       };
       title = movieEpTitleMap[lang];
       description = composeRichMetaDescription(
@@ -2303,21 +2303,21 @@ export function generateMetadata(
   } else if (input.page === 'tag') {
     const tag = sanitizeMetaText(input.tag) || 'Drama';
     const tagTitleMap: Record<LanguageCode, string> = {
-      id: `Tema #${tag} — Trope & Episode Drama Pendek Terbaru | KanoDrama`,
-      en: `#${tag} Tag — Trope Playlist & Watch Short Dramas | KanoDrama`,
-      cn: `#${tag} 标签话题 — 热门短剧精选合集 HD | KanoDrama`,
-      vi: `Chủ Đề & Thẻ #${tag} — Tuyển Tập Phim Ngắn HD | KanoDrama`,
-      es: `Tema y Etiqueta #${tag} — Dramas Cortos HD | KanoDrama`,
-      ko: `토픽 & 태그 #${tag} — 인기 숏드라마 모음 HD | KanoDrama`,
-      ja: `トピック＆タグ #${tag} — ショートドラマ特集 HD | KanoDrama`,
-      th: `หัวข้อ & แท็ก #${tag} — คอลเลกชันมินิซีรีส์ HD | KanoDrama`,
-      ms: `Topik & Tag #${tag} — Koleksi Drama Pendek HD | KanoDrama`,
-      tl: `Paksa at Tag #${tag} — Koleksyon ng Short Dramas HD | KanoDrama`,
+      id: `Tema #${tag} — Trope & Episode Drama Pendek Terbaru | LayarDrama`,
+      en: `#${tag} Tag — Trope Playlist & Watch Short Dramas | LayarDrama`,
+      cn: `#${tag} 标签话题 — 热门短剧精选合集 HD | LayarDrama`,
+      vi: `Chủ Đề & Thẻ #${tag} — Tuyển Tập Phim Ngắn HD | LayarDrama`,
+      es: `Tema y Etiqueta #${tag} — Dramas Cortos HD | LayarDrama`,
+      ko: `토픽 & 태그 #${tag} — 인기 숏드라마 모음 HD | LayarDrama`,
+      ja: `トピック＆タグ #${tag} — ショートドラマ特集 HD | LayarDrama`,
+      th: `หัวข้อ & แท็ก #${tag} — คอลเลกชันมินิซีรีส์ HD | LayarDrama`,
+      ms: `Topik & Tag #${tag} — Koleksi Drama Pendek HD | LayarDrama`,
+      tl: `Paksa at Tag #${tag} — Koleksyon ng Short Dramas HD | LayarDrama`,
     };
     const tagDescMap: Record<LanguageCode, string> = {
-      id: `Kurasi tema & trope #${tag} lintas genre: nonton online update episode drama pendek sub Indo full episode HD terbaru di KanoDrama.`,
-      en: `Curated #${tag} trope & story theme playlist to watch short drama episodes online in crisp HD with English & Sub Indo updates on KanoDrama.`,
-      cn: `在 KanoDrama 免费高清浏览 #${tag} 标签话题短剧精选合集。`,
+      id: `Kurasi tema & trope #${tag} lintas genre: nonton online update episode drama pendek sub Indo full episode HD terbaru di LayarDrama.`,
+      en: `Curated #${tag} trope & story theme playlist to watch short drama episodes online in crisp HD with English & Sub Indo updates on LayarDrama.`,
+      cn: `在 LayarDrama 免费高清浏览 #${tag} 标签话题短剧精选合集。`,
       vi: `Tuyển tập phim ngắn theo chủ đề & thẻ #${tag} cập nhật mới nhất từ 82+ nền tảng chuẩn HD.`,
       es: `Colección por tema y etiqueta #${tag} con estrenos de dramas cortos verticales de 82+ plataformas en HD.`,
       ko: `82개+ 플랫폼의 #${tag} 태그 토픽 기반 최신 세로형 숏드라마를 HD로 무료 감상하세요.`,
@@ -2336,28 +2336,28 @@ export function generateMetadata(
     const rawProviderLabel = formatProviderDisplayName(input.providerName || input.title);
     const providerDisplay = sanitizeMetaText(rawProviderLabel) || 'Drama Provider';
     const providerTitleMap: Record<LanguageCode, string> = {
-      id: `Nonton Drama Pendek ${providerDisplay} Sub Indo Full Episode HD | KanoDrama`,
-      en: `Watch ${providerDisplay} Short Dramas Free in HD Ad-Free | KanoDrama`,
-      cn: `免费观看 ${providerDisplay} 热门短剧在线高清 | KanoDrama`,
-      vi: `Xem Miễn Phí Phim Ngắn ${providerDisplay} HD | KanoDrama`,
-      es: `Ver Gratis Dramas Cortos de ${providerDisplay} HD | KanoDrama`,
-      ko: `무료 감상 ${providerDisplay} 숏드라마 HD 다시보기 | KanoDrama`,
-      ja: `無料視聴 ${providerDisplay} ショートドラマ高画質HD | KanoDrama`,
-      th: `ดูฟรีมินิซีรีส์ ${providerDisplay} ออนไลน์ HD | KanoDrama`,
-      ms: `Tonton Percuma Drama Pendek ${providerDisplay} HD | KanoDrama`,
-      tl: `Panoorin Nang Libre ${providerDisplay} Short Dramas sa HD | KanoDrama`,
+      id: `Nonton Drama Pendek ${providerDisplay} Sub Indo Full Episode HD | LayarDrama`,
+      en: `Watch ${providerDisplay} Short Dramas Free in HD Ad-Free | LayarDrama`,
+      cn: `免费观看 ${providerDisplay} 热门短剧在线高清 | LayarDrama`,
+      vi: `Xem Miễn Phí Phim Ngắn ${providerDisplay} HD | LayarDrama`,
+      es: `Ver Gratis Dramas Cortos de ${providerDisplay} HD | LayarDrama`,
+      ko: `무료 감상 ${providerDisplay} 숏드라마 HD 다시보기 | LayarDrama`,
+      ja: `無料視聴 ${providerDisplay} ショートドラマ高画質HD | LayarDrama`,
+      th: `ดูฟรีมินิซีรีส์ ${providerDisplay} ออนไลน์ HD | LayarDrama`,
+      ms: `Tonton Percuma Drama Pendek ${providerDisplay} HD | LayarDrama`,
+      tl: `Panoorin Nang Libre ${providerDisplay} Short Dramas sa HD | LayarDrama`,
     };
     const providerDescMap: Record<LanguageCode, string> = {
-      id: `Streaming drama pendek ${providerDisplay} terbaru & terpopuler sub Indo HD gratis tanpa iklan di KanoDrama. Nikmati full episode dan kumpulkan poin harian!`,
-      en: `Stream trending ${providerDisplay} vertical short dramas, top rankings, and daily full episodes free without ads in crisp HD with subtitles on KanoDrama.`,
-      cn: `在 KanoDrama 免费无广告高清观看来自 ${providerDisplay} 的最新热门竖屏短剧与人气榜单剧集。`,
-      vi: `Xem miễn phí bộ sưu tập phim ngắn dọc nổi bật, bảng xếp hạng và tập mới từ ${providerDisplay} chuẩn HD tại KanoDrama.`,
-      es: `Ver gratis dramas cortos verticales, rankings y estrenos de ${providerDisplay} en HD en KanoDrama.`,
-      ko: `KanoDrama에서 ${providerDisplay}의 최신 인기 세로형 숏드라마와 랭킹 작품을 무료 HD로 감상하세요.`,
-      ja: `KanoDramaで ${providerDisplay} の人気ショートドラマ、ランキング、最新作を無料HDで楽しめます。`,
-      th: `ดูฟรีคอลเลกชันมินิซีรีส์แนวตั้งยอดนิยมและตอนใหม่จาก ${providerDisplay} ระดับ HD ที่ KanoDrama`,
-      ms: `Tonton percuma koleksi drama pendek menegak terbaik, carta dan keluaran baharu daripada ${providerDisplay} dalam HD di KanoDrama.`,
-      tl: `Panoorin nang libre ang mga sikat na vertical short dramas, rankings, at bagong labas mula ${providerDisplay} sa malinaw na HD sa KanoDrama.`,
+      id: `Streaming drama pendek ${providerDisplay} terbaru & terpopuler sub Indo HD gratis tanpa iklan di LayarDrama. Nikmati full episode dan kumpulkan poin harian!`,
+      en: `Stream trending ${providerDisplay} vertical short dramas, top rankings, and daily full episodes free without ads in crisp HD with subtitles on LayarDrama.`,
+      cn: `在 LayarDrama 免费无广告高清观看来自 ${providerDisplay} 的最新热门竖屏短剧与人气榜单剧集。`,
+      vi: `Xem miễn phí bộ sưu tập phim ngắn dọc nổi bật, bảng xếp hạng và tập mới từ ${providerDisplay} chuẩn HD tại LayarDrama.`,
+      es: `Ver gratis dramas cortos verticales, rankings y estrenos de ${providerDisplay} en HD en LayarDrama.`,
+      ko: `LayarDrama에서 ${providerDisplay}의 최신 인기 세로형 숏드라마와 랭킹 작품을 무료 HD로 감상하세요.`,
+      ja: `LayarDramaで ${providerDisplay} の人気ショートドラマ、ランキング、最新作を無料HDで楽しめます。`,
+      th: `ดูฟรีคอลเลกชันมินิซีรีส์แนวตั้งยอดนิยมและตอนใหม่จาก ${providerDisplay} ระดับ HD ที่ LayarDrama`,
+      ms: `Tonton percuma koleksi drama pendek menegak terbaik, carta dan keluaran baharu daripada ${providerDisplay} dalam HD di LayarDrama.`,
+      tl: `Panoorin nang libre ang mga sikat na vertical short dramas, rankings, at bagong labas mula ${providerDisplay} sa malinaw na HD sa LayarDrama.`,
     };
     title = sanitizeMetaText(input.title) || providerTitleMap[lang];
     description = composeRichMetaDescription(
@@ -2455,7 +2455,7 @@ export function generateMetadata(
                     'Short Drama Sub Indo',
                     'Watch Short Drama Online',
                   ]),
-              'KanoDrama',
+              'LayarDrama',
             ]
           : [
               `Nonton ${baseTitle} Online`,
@@ -2472,7 +2472,7 @@ export function generateMetadata(
                     'Streaming Drama HD',
                     'Watch Short Drama Online',
                   ]),
-              'KanoDrama',
+              'LayarDrama',
             ],
         en: [
           `${baseTitle} Short Drama`,
@@ -2592,8 +2592,8 @@ export function generateMetadata(
         ),
         ...cleanTags.slice(0, 2).map((tg) => `${baseTitle} ${tg}`),
         ...(input.keywords || []).map((k) => sanitizeMetaText(k)),
-        `KanoDrama ${baseTitle}`,
-        'KanoDrama',
+        `LayarDrama ${baseTitle}`,
+        'LayarDrama',
         'layar-drama.xyz',
       ];
 
@@ -2624,8 +2624,8 @@ export function generateMetadata(
               `nonton online drama pendek ${tagLabel}`,
               `${tagLabel} short drama full episode`,
               `update episode ${tagLabel}`,
-              'KanoDrama',
-              'kano-drama.live',
+              'LayarDrama',
+              'layar-drama.xyz',
             ]
           : [
               `#${tagLabel} tag`,
@@ -2634,8 +2634,8 @@ export function generateMetadata(
               `watch ${tagLabel} short drama online`,
               `drama pendek ${tagLabel} sub Indo`,
               `fresh ${tagLabel} short drama episodes`,
-              'KanoDrama',
-              'kano-drama.live',
+              'LayarDrama',
+              'layar-drama.xyz',
             ]
       )
         .filter(Boolean)
@@ -2652,22 +2652,22 @@ export function generateMetadata(
               'Nonton drama China dapat reward',
               'Nonton drama dapat saldo DANA',
               'Nonton short drama dapat hadiah',
-              'Reward KanoDrama',
-              'KanoDrama Poin dan Referral',
-              'KanoDrama',
-              'kano-drama.live',
+              'Reward LayarDrama',
+              'LayarDrama Poin dan Referral',
+              'LayarDrama',
+              'layar-drama.xyz',
             ]
           : [
               'Watch short dramas earn points',
-              'KanoDrama Rewards',
-              'KanoDrama Referral Program',
+              'LayarDrama Rewards',
+              'LayarDrama Referral Program',
               'Earn PayPal Wise USDT watching dramas',
-              'KanoDrama',
-              'kano-drama.live',
+              'LayarDrama',
+              'layar-drama.xyz',
             ]
         : input.page === 'providers'
         ? [
-            'KanoDrama Providers',
+            'LayarDrama Providers',
             'DramaBox V2',
             'MeloLo V2',
             'NetShort',
@@ -2676,22 +2676,22 @@ export function generateMetadata(
               ? 'Daftar Platform Drama Pendek Sub Indo'
               : 'Short Drama Streaming Providers',
             'short drama platforms',
-            'kano-drama.live',
+            'layar-drama.xyz',
           ]
         : input.page === 'account' ||
           input.page === 'dashboard' ||
           input.page === 'watchlist'
         ? [
-            'KanoDrama Account',
+            'LayarDrama Account',
             lang === 'id'
-              ? 'Riwayat Tontonan KanoDrama'
+              ? 'Riwayat Tontonan LayarDrama'
               : 'Watch History & Watchlist',
-            'KanoDrama Points',
-            'kano-drama.live',
+            'LayarDrama Points',
+            'layar-drama.xyz',
           ]
         : [
-            'KanoDrama',
-            'kano-drama.live',
+            'LayarDrama',
+            'layar-drama.xyz',
             lang === 'id' ? 'Nonton Drama Pendek' : 'Watch Short Dramas',
             lang === 'id' ? 'Streaming Drama Sub Indo' : 'Drama Pendek Sub Indo',
             lang === 'id' ? 'Short Drama Sub Indo' : 'Watch Short Drama Online',
@@ -2759,7 +2759,7 @@ export function generateMetadata(
     image: ogImageUrl,
     alternates,
     openGraph: {
-      siteName: 'KanoDrama',
+      siteName: 'LayarDrama',
       locale: meta.ogLocale,
       type: ogType,
       title,

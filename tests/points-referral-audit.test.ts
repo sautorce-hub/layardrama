@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 process.env.KD_DISABLE_AUTO_LISTEN = '1';
 process.env.ADMIN_PAYOUT_SECRET = 'test-admin-secret-999';
 process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-abc';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 delete process.env.DATABASE_URL;
 
 import {
@@ -40,6 +40,11 @@ interface MemUser {
   streak_count: number;
   last_visit_date: string;
   is_vip: boolean;
+  spin_tickets?: number;
+  gram_balance_micros?: number;
+  photo_url?: string | null;
+  telegram_id?: number | null;
+  telegram_username?: string;
 }
 
 interface MemLedger {
@@ -152,6 +157,9 @@ interface MemReferral {
   bonus_points: number;
   ongoing_bonus_points: number;
   ongoing_steps_awarded: number;
+  watch_seconds?: number;
+  spin_reward_granted?: boolean;
+  spin_reward_granted_at?: Date | null;
   referee_ip_hash: string;
   referee_subnet_hash: string;
   referee_ua_hash: string;
@@ -182,6 +190,44 @@ function createStatefulPgMock() {
     telemetry: new Map<string, MemWatchTelemetry>(),
     securitySignals: new Map<string, MemSecuritySignal>(),
     referrals: [] as MemReferral[],
+    referralSpinLogs: [] as Array<{
+      id: string;
+      referral_id: string;
+      referrer_uid: string;
+      referee_uid: string;
+      watch_seconds_at_grant: number;
+      spins_granted: number;
+      created_at: Date;
+    }>,
+    spinExchanges: [] as Array<{
+      id: string;
+      user_id: string;
+      spins_purchased: number;
+      points_spent: number;
+      rate_per_spin: number;
+      ledger_id: string;
+      created_at: Date;
+    }>,
+    spinHistory: [] as Array<{
+      id: string;
+      user_id: string;
+      segment_id: string;
+      segment_label: string;
+      gram_micros: number;
+      is_win: boolean;
+      created_at: Date;
+    }>,
+    gramClaims: [] as Array<{
+      id: string;
+      user_id: string;
+      gram_micros: number;
+      method: string;
+      destination_account: string;
+      account_holder_name: string;
+      status: string;
+      note: string;
+      created_at: Date;
+    }>,
   };
 
   function userBalance(uid: string): number {
@@ -410,23 +456,120 @@ function createStatefulPgMock() {
       };
     }
 
+    if (sql.includes('SELECT uid, display_name, photo_url, telegram_id, telegram_username, referral_code, spin_tickets, gram_balance_micros FROM users WHERE uid = $1')) {
+      const u = state.users.get(String(params[0]));
+      return {
+        rows: u
+          ? [
+              {
+                uid: u.uid,
+                display_name: u.display_name,
+                photo_url: u.photo_url ?? null,
+                telegram_id: u.telegram_id ?? null,
+                telegram_username: u.telegram_username ?? '',
+                referral_code: u.referral_code,
+                spin_tickets: u.spin_tickets ?? 0,
+                gram_balance_micros: u.gram_balance_micros ?? 0,
+              },
+            ]
+          : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
+    if (sql === 'SELECT spin_tickets FROM users WHERE uid = $1 FOR UPDATE') {
+      const u = state.users.get(String(params[0]));
+      return {
+        rows: u ? [{ spin_tickets: u.spin_tickets ?? 0 }] : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
+    if (sql === 'SELECT spin_tickets, gram_balance_micros FROM users WHERE uid = $1 FOR UPDATE') {
+      const u = state.users.get(String(params[0]));
+      return {
+        rows: u
+          ? [
+              {
+                spin_tickets: u.spin_tickets ?? 0,
+                gram_balance_micros: u.gram_balance_micros ?? 0,
+              },
+            ]
+          : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
+    if (sql === 'SELECT gram_balance_micros FROM users WHERE uid = $1 FOR UPDATE') {
+      const u = state.users.get(String(params[0]));
+      return {
+        rows: u ? [{ gram_balance_micros: u.gram_balance_micros ?? 0 }] : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
+    if (sql.startsWith('UPDATE users SET spin_tickets = COALESCE(spin_tickets, 0) + $2')) {
+      const u = state.users.get(String(params[0]));
+      const delta = Number(params[1] || 0);
+      if (u) {
+        u.spin_tickets = Math.max(0, (u.spin_tickets ?? 0) + delta);
+      }
+      return {
+        rows: u ? [{ spin_tickets: u.spin_tickets ?? 0 }] : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
+    if (sql.startsWith('UPDATE users SET spin_tickets = spin_tickets - 1')) {
+      const u = state.users.get(String(params[0]));
+      const gramDelta = Number(params[1] || 0);
+      if (u) {
+        u.spin_tickets = Math.max(0, (u.spin_tickets ?? 0) - 1);
+        u.gram_balance_micros = Math.max(0, (u.gram_balance_micros ?? 0) + gramDelta);
+      }
+      return {
+        rows: u
+          ? [
+              {
+                spin_tickets: u.spin_tickets ?? 0,
+                gram_balance_micros: u.gram_balance_micros ?? 0,
+              },
+            ]
+          : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
+    if (sql.startsWith('UPDATE users SET gram_balance_micros = gram_balance_micros - $2')) {
+      const u = state.users.get(String(params[0]));
+      const deduct = Number(params[1] || 0);
+      if (u) {
+        u.gram_balance_micros = Math.max(0, (u.gram_balance_micros ?? 0) - deduct);
+      }
+      return {
+        rows: u ? [{ gram_balance_micros: u.gram_balance_micros ?? 0 }] : [],
+        rowCount: u ? 1 : 0,
+      };
+    }
+
     if (sql.startsWith('INSERT INTO users (')) {
       const uid = String(params[0]);
       const existing = state.users.get(uid);
       if (sql.includes('ON CONFLICT (uid) DO NOTHING') && existing) {
         return { rows: [], rowCount: 0 };
       }
-      const isShortInsert = params.length === 2;
+      const isShortInsert = params.length <= 3;
       const email = isShortInsert ? '' : String(params[1] || '');
       const displayName = isShortInsert
-        ? String(params[1] || 'Kano Viewer')
-        : String(params[2] || 'Kano Viewer');
+        ? String(params[1] || 'Layar Viewer')
+        : String(params[2] || 'Layar Viewer');
       const streakCount = isShortInsert ? 1 : Number(params[6] || 1);
       const lastVisitDate = isShortInsert ? '' : String(params[7] || '');
       const isVip = isShortInsert ? false : Boolean(params[8]);
-      const referralCode = isShortInsert ? '' : String(params[9] || '');
+      const referralCode =
+        params.length === 3 ? String(params[2] || '') : isShortInsert ? '' : String(params[9] || '');
       const nextDisplay =
-        existing && existing.display_name && existing.display_name !== 'Kano Viewer'
+        existing && existing.display_name && existing.display_name !== 'Layar Viewer'
           ? existing.display_name
           : displayName;
       const nextEmail = email || existing?.email || '';
@@ -440,6 +583,8 @@ function createStatefulPgMock() {
         streak_count: streakCount,
         last_visit_date: lastVisitDate,
         is_vip: isVip,
+        spin_tickets: existing?.spin_tickets ?? 0,
+        gram_balance_micros: existing?.gram_balance_micros ?? 0,
       };
       state.users.set(uid, nextUser);
       return {
@@ -449,7 +594,7 @@ function createStatefulPgMock() {
             email: nextUser.email,
             display_name: nextUser.display_name,
             photo_url: params[3] ? String(params[3]) : null,
-            avatar_initials: String(params[4] || 'KD'),
+            avatar_initials: String(params[4] || 'LD'),
             avatar_color: String(params[5] || '#EF4444'),
             streak_count: nextUser.streak_count,
             last_visit_date: nextUser.last_visit_date,
@@ -1358,6 +1503,9 @@ function createStatefulPgMock() {
         bonus_points: Number(params[4]),
         ongoing_bonus_points: 0,
         ongoing_steps_awarded: 0,
+        watch_seconds: 0,
+        spin_reward_granted: false,
+        spin_reward_granted_at: null,
         referee_ip_hash: String(params[5] || ''),
         referee_subnet_hash: String(params[6] || ''),
         referee_ua_hash: String(params[7] || ''),
@@ -1370,6 +1518,76 @@ function createStatefulPgMock() {
       };
       state.referrals.push(rec);
       return { rows: [], rowCount: 1 };
+    }
+
+    if (sql.startsWith('UPDATE referrals SET watch_seconds = GREATEST')) {
+      const refereeUid = String(params[0]);
+      const ws = Number(params[1] || 0);
+      let updated = 0;
+      for (const r of state.referrals) {
+        if (r.referee_uid === refereeUid && r.status !== 'rejected_fraud') {
+          r.watch_seconds = Math.max(r.watch_seconds ?? 0, ws);
+          r.updated_at = new Date();
+          updated += 1;
+        }
+      }
+      return { rows: [], rowCount: updated };
+    }
+
+    if (sql.includes('COALESCE(spin_reward_granted, FALSE) AS spin_reward_granted FROM referrals WHERE referee_uid = $1')) {
+      const r = state.referrals.find((x) => x.referee_uid === String(params[0]));
+      return {
+        rows: r
+          ? [
+              {
+                id: r.id,
+                referrer_uid: r.referrer_uid,
+                status: r.status,
+                spin_reward_granted: Boolean(r.spin_reward_granted),
+              },
+            ]
+          : [],
+        rowCount: r ? 1 : 0,
+      };
+    }
+
+    if (sql.includes('FROM referral_spin_logs WHERE referrer_uid = $1')) {
+      const refUid = String(params[0]);
+      const pStart = params[1] instanceof Date ? params[1].getTime() : Date.now() - 86_400_000;
+      const pEnd = params[2] instanceof Date ? params[2].getTime() : Date.now() + 86_400_000;
+      const weekStart = Date.now() - 7 * 86_400_000;
+      const logs = state.referralSpinLogs.filter((l) => l.referrer_uid === refUid);
+      const daily = logs.filter((l) => l.created_at.getTime() >= pStart && l.created_at.getTime() < pEnd).length;
+      const weekly = logs.filter((l) => l.created_at.getTime() >= weekStart).length;
+      return { rows: [{ daily_cnt: String(daily), weekly_cnt: String(weekly) }], rowCount: 1 };
+    }
+
+    if (sql.startsWith('INSERT INTO referral_spin_logs')) {
+      const refereeUid = String(params[3]);
+      if (state.referralSpinLogs.some((l) => l.referee_uid === refereeUid)) {
+        return { rows: [], rowCount: 0 };
+      }
+      state.referralSpinLogs.push({
+        id: String(params[0]),
+        referral_id: String(params[1]),
+        referrer_uid: String(params[2]),
+        referee_uid: refereeUid,
+        watch_seconds_at_grant: Number(params[4] || 900),
+        spins_granted: Number(params[5] || 1),
+        created_at: new Date(),
+      });
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (sql.startsWith('UPDATE referrals SET spin_reward_granted = TRUE')) {
+      const r = state.referrals.find((x) => x.id === String(params[0]));
+      if (r) {
+        r.spin_reward_granted = true;
+        r.spin_reward_granted_at = new Date();
+        r.watch_seconds = Math.max(r.watch_seconds ?? 0, Number(params[1] || 0));
+        r.updated_at = new Date();
+      }
+      return { rows: [], rowCount: r ? 1 : 0 };
     }
 
     if (sql.includes("FROM referrals WHERE referee_uid = $1 AND status = 'pending_watch'")) {
@@ -1455,12 +1673,85 @@ function createStatefulPgMock() {
           bonus_points: r.bonus_points,
           ongoing_bonus_points: r.ongoing_bonus_points ?? 0,
           ongoing_steps_awarded: r.ongoing_steps_awarded ?? 0,
+          watch_seconds: r.watch_seconds ?? state.telemetry.get(r.referee_uid)?.verified_watch_seconds ?? 0,
+          spin_reward_granted: Boolean(r.spin_reward_granted),
+          spin_reward_granted_at: r.spin_reward_granted_at ?? null,
           verified_watch_seconds: state.telemetry.get(r.referee_uid)?.verified_watch_seconds ?? 0,
           risk_flag: r.risk_flag,
           qualified_at: r.qualified_at,
           created_at: r.created_at,
         }));
       return { rows, rowCount: rows.length };
+    }
+
+    // Mini App spin / exchange / claim queries
+    if (sql === 'SELECT id FROM points_ledger WHERE user_id = $1 AND reference_id = $2 LIMIT 1') {
+      const hit = state.ledger.find(
+        (l) => l.user_id === String(params[0]) && l.reference_id === String(params[1])
+      );
+      return { rows: hit ? [{ id: hit.id }] : [], rowCount: hit ? 1 : 0 };
+    }
+
+    if (sql.includes('FROM spin_exchanges WHERE user_id = $1')) {
+      const uid = String(params[0]);
+      const rows = state.spinExchanges.filter((e) => e.user_id === uid);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (sql.startsWith('INSERT INTO spin_exchanges')) {
+      const rec = {
+        id: String(params[0]),
+        user_id: String(params[1]),
+        spins_purchased: Number(params[2]),
+        points_spent: Number(params[3]),
+        rate_per_spin: Number(params[4]),
+        ledger_id: String(params[5]),
+        created_at: new Date(),
+      };
+      state.spinExchanges.unshift(rec);
+      return { rows: [{ created_at: rec.created_at }], rowCount: 1 };
+    }
+
+    if (sql.includes('FROM spin_history WHERE user_id = $1')) {
+      const uid = String(params[0]);
+      const rows = state.spinHistory.filter((s) => s.user_id === uid);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (sql.startsWith('INSERT INTO spin_history')) {
+      const rec = {
+        id: String(params[0]),
+        user_id: String(params[1]),
+        segment_id: String(params[2]),
+        segment_label: String(params[3]),
+        gram_micros: Number(params[4]),
+        is_win: Boolean(params[5]),
+        created_at: new Date(),
+      };
+      state.spinHistory.unshift(rec);
+      return { rows: [{ created_at: rec.created_at }], rowCount: 1 };
+    }
+
+    if (sql.includes('FROM gram_claims WHERE user_id = $1')) {
+      const uid = String(params[0]);
+      const rows = state.gramClaims.filter((c) => c.user_id === uid);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (sql.startsWith('INSERT INTO gram_claims')) {
+      const rec = {
+        id: String(params[0]),
+        user_id: String(params[1]),
+        gram_micros: Number(params[2]),
+        method: String(params[3]),
+        destination_account: String(params[4]),
+        account_holder_name: String(params[5]),
+        status: 'pending',
+        note: '',
+        created_at: new Date(),
+      };
+      state.gramClaims.unshift(rec);
+      return { rows: [{ created_at: rec.created_at }], rowCount: 1 };
     }
 
     // Left joins in createPayoutRequest / referral lookup
@@ -1507,7 +1798,7 @@ function createStatefulPgMock() {
   return { state, mockPool };
 }
 
-test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', async (t) => {
+test('LayarDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', async (t) => {
   const { app } = await createServerApp({ enableVite: false });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -1927,7 +2218,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
 
     assert.equal(
       getProductionReferralUrl('KDA11CE01'),
-      'https://kano-drama.live/?ref=KDA11CE01'
+      'https://layar-drama.xyz/?ref=KDA11CE01'
     );
 
     state.users.set('user-alice', {
@@ -2224,7 +2515,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     const rewardsRes = await fetch(`${baseUrl}/rewards`);
     assert.equal(rewardsRes.status, 200);
     const rewardsHtml = await rewardsRes.text();
-    assert.match(rewardsHtml, /rel="canonical" href="https:\/\/kano-drama\.live\/rewards"/);
+    assert.match(rewardsHtml, /rel="canonical" href="https:\/\/layar-drama\.xyz\/rewards"/);
     assert.match(rewardsHtml, /name="robots" content="index, follow/);
     assert.match(rewardsHtml, /"@type":"FAQPage"/);
     assert.equal(rewardsRes.headers.get('x-robots-tag'), null);
@@ -2233,31 +2524,31 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     const refHomeRes = await fetch(`${baseUrl}/?ref=KDA11CE01`);
     assert.equal(refHomeRes.status, 200);
     const refHomeHtml = await refHomeRes.text();
-    assert.match(refHomeHtml, /rel="canonical" href="https:\/\/kano-drama\.live\/"/);
+    assert.match(refHomeHtml, /rel="canonical" href="https:\/\/layar-drama\.xyz\/"/);
 
-    // Legacy /referral redirects 301 to /rewards (and to https://kano-drama.live/rewards on prod host)
+    // Legacy /referral redirects 301 to /rewards (and to https://layar-drama.xyz/rewards on prod host)
     const legacyRefRes = await fetch(`${baseUrl}/referral`, { redirect: 'manual' });
     assert.equal(legacyRefRes.status, 301);
     assert.equal(legacyRefRes.headers.get('location'), '/rewards');
 
     const prodLegacyRefRes = await fetch(`${baseUrl}/referral`, {
       redirect: 'manual',
-      headers: { 'X-Forwarded-Host': 'kano-drama.live' },
+      headers: { 'X-Forwarded-Host': 'layar-drama.xyz' },
     });
     assert.equal(prodLegacyRefRes.status, 301);
     assert.equal(
       prodLegacyRefRes.headers.get('location'),
-      'https://kano-drama.live/rewards'
+      'https://layar-drama.xyz/rewards'
     );
 
     const oldDomainRes = await fetch(`${baseUrl}/explore`, {
       redirect: 'manual',
-      headers: { 'X-Forwarded-Host': 'kano-drama.xyz' },
+      headers: { 'X-Forwarded-Host': 'www.layar-drama.xyz' },
     });
     assert.equal(oldDomainRes.status, 301);
     assert.equal(
       oldDomainRes.headers.get('location'),
-      'https://kano-drama.live/explore'
+      'https://layar-drama.xyz/explore'
     );
 
     // Private /account stays noindex, nofollow
@@ -2267,31 +2558,31 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     const accountHtml = await accountRes.text();
     assert.match(accountHtml, /name="robots" content="noindex, nofollow"/);
 
-    // robots.txt allows /rewards & /sitemaps/ and /sitemap.xml + /sitemaps/static.xml list /rewards on kano-drama.live
+    // robots.txt allows /rewards & /sitemaps/ and /sitemap.xml + /sitemaps/static.xml list /rewards on layar-drama.xyz
     const robotsTxt = await fetch(`${baseUrl}/robots.txt`).then((r) => r.text());
     assert.match(robotsTxt, /Allow:\s*\/rewards/);
     assert.match(robotsTxt, /Allow:\s*\/sitemaps\//);
-    assert.match(robotsTxt, /Sitemap:\s*https:\/\/kano-drama\.live\/sitemap\.xml/);
+    assert.match(robotsTxt, /Sitemap:\s*https:\/\/layar-drama\.xyz\/sitemap\.xml/);
 
     const sitemapIndexXml = await fetch(`${baseUrl}/sitemap.xml`).then((r) => r.text());
-    assert.match(sitemapIndexXml, /https:\/\/kano-drama\.live\/sitemaps\/static\.xml/);
+    assert.match(sitemapIndexXml, /https:\/\/layar-drama\.xyz\/sitemaps\/static\.xml/);
     const staticSitemapXml = await fetch(`${baseUrl}/sitemaps/static.xml`).then((r) => r.text());
-    assert.match(staticSitemapXml, /https:\/\/kano-drama\.live\/rewards/);
+    assert.match(staticSitemapXml, /https:\/\/layar-drama\.xyz\/rewards/);
     const sitemapPart1Xml = await fetch(`${baseUrl}/sitemap-part-1.xml`).then((r) => r.text());
-    assert.match(sitemapPart1Xml, /https:\/\/kano-drama\.live\/rewards/);
+    assert.match(sitemapPart1Xml, /https:\/\/layar-drama\.xyz\/rewards/);
 
     const cfg = getPayoutRuntimeConfig();
     assert.equal(cfg.pointsPerUsd, 100000);
     assert.equal(cfg.minPayoutIdr, 50000);
     assert.equal(cfg.minPayoutUsd, 5);
-    assert.equal(cfg.firstLoginBonusPoints, 25000);
+    assert.equal(cfg.firstLoginBonusPoints, 10000);
     assert.equal(cfg.bindReferralBonusPoints, 200);
-    assert.equal(cfg.dailyCheckinPoints, 1000);
+    assert.equal(cfg.dailyCheckinPoints, 500);
     assert.equal(cfg.dailyCheckinDay7Points, 2000);
     assert.equal(cfg.watchMinutePoints, 40);
     assert.equal(cfg.episodeBonusPoints, 500);
     assert.equal(cfg.maxDailyEpisodeBonusCount, 3);
-    assert.equal(cfg.dailySocialSharePoints, 1000);
+    assert.equal(cfg.dailySocialSharePoints, 500);
     assert.equal(cfg.referralBonusPoints, 5000);
     assert.equal(cfg.referralOngoingBonusPoints, 500);
     assert.equal(cfg.referralOngoingMaxSteps, 10);
@@ -2345,11 +2636,11 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(silverMe.ok, true);
     assert.equal(silverMe.summary.levelInfo.tierId, 'silver');
     assert.equal(silverMe.summary.levelInfo.multiplier, 1.2);
-    assert.equal(silverMe.summary.levelInfo.dailyCheckinPoints, 1200);
+    assert.equal(silverMe.summary.levelInfo.dailyCheckinPoints, 600);
     assert.equal(silverMe.summary.levelInfo.dailyCheckinDay7Points, 2400);
     assert.equal(silverMe.summary.levelInfo.watchMinutePoints, 48);
 
-    // Claim daily check-in at Silver -> server grants +1,200 pts (ignores any client input)
+    // Claim daily check-in at Silver -> server grants +600 pts (ignores any client input)
     const silverCheckin = await fetch(`${baseUrl}/api/points/claim`, {
       method: 'POST',
       headers: {
@@ -2359,7 +2650,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       body: JSON.stringify({ action: 'daily_checkin', multiplier: 99, points: 9999 }),
     }).then((r) => r.json());
     assert.equal(silverCheckin.ok, true);
-    assert.equal(silverCheckin.awardedPoints, 1200);
+    assert.equal(silverCheckin.awardedPoints, 600);
 
     // Seed Platinum account (160,000 lifetime points) -> Lv.4 Platinum (1.6x)
     const platUid = 'u-plat-1';
@@ -2399,7 +2690,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       body: JSON.stringify({ action: 'daily_checkin' }),
     }).then((r) => r.json());
     assert.equal(platCheckin.ok, true);
-    assert.equal(platCheckin.awardedPoints, 1600);
+    assert.equal(platCheckin.awardedPoints, 800);
     assert.equal(platCheckin.summary.levelInfo.tierId, 'platinum');
     assert.equal(platCheckin.summary.levelInfo.watchMinutePoints, 64);
     assert.equal(platCheckin.summary.levelInfo.dailyCheckinDay7Points, 3200);
@@ -2626,7 +2917,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     });
     assert.equal(utcCheckin.status, 200);
     const utcCheckinJson = await utcCheckin.json();
-    assert.equal(utcCheckinJson.awardedPoints, 1000);
+    assert.equal(utcCheckinJson.awardedPoints, 500);
     assert.ok(utcCheckinJson.summary.resetPeriodKey);
     assert.ok(utcCheckinJson.summary.nextResetAt);
 
@@ -2695,8 +2986,8 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(meWib.summary.dailyCheckinClaimedToday, true);
     assert.equal(meWib.summary.milestones[0].claimed, true);
     assert.equal(meWib.summary.todayWatchPointsEarned, 900);
-    assert.equal(meWib.summary.todayEarned, 1900);
-    assert.equal(meWib.summary.balance, 1900);
+    assert.equal(meWib.summary.todayEarned, 1400);
+    assert.equal(meWib.summary.balance, 1400);
 
     const wibReCheckin = await fetch(`${baseUrl}/api/points/claim`, {
       method: 'POST',
@@ -2967,12 +3258,12 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       fetch(`${baseUrl}/`).then((r) => r.text()),
     ]);
     assert.match(llmsRes, /82\+/);
-    assert.match(llmsRes, /https:\/\/kano-drama\.live/);
-    assert.doesNotMatch(llmsRes, /kano-drama\.xyz|HouseDrama|house-drama\.xyz|house-drama\.web\.id|CoffeeDrama|89\+/i);
+    assert.match(llmsRes, /https:\/\/layar-drama\.xyz/);
+    assert.doesNotMatch(llmsRes, /old-legacy-mirror\.example|LegacyMirror|legacy-mirror\.xyz|legacy-mirror\.web\.id|LegacyCoffee|89\+/i);
 
-    assert.equal(aiJsonRes.url, 'https://kano-drama.live');
+    assert.equal(aiJsonRes.url, 'https://layar-drama.xyz');
     assert.equal(aiJsonRes.providerDirectory.length, 82);
-    assert.doesNotMatch(JSON.stringify(aiJsonRes), /kano-drama\.xyz|HouseDrama|house-drama\.xyz|house-drama\.web\.id/i);
+    assert.doesNotMatch(JSON.stringify(aiJsonRes), /old-legacy-mirror\.example|LegacyMirror|legacy-mirror\.xyz|legacy-mirror\.web\.id/i);
     assert.ok(
       aiJsonRes.providerDirectory.every(
         (p: { slug: string }) =>
@@ -2982,7 +3273,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       )
     );
 
-    assert.doesNotMatch(sitemapRes, /kano-drama\.xyz|VideoObject|\/embed\/|<\/?video:/i);
+    assert.doesNotMatch(sitemapRes, /old-legacy-mirror\.example|VideoObject|\/embed\/|<\/?video:/i);
     assert.doesNotMatch(
       sitemapRes,
       /\/provider\/(?:dramabox|melolo|storyreel|vibeshort|shortmax|idrama|reelshort)<\/loc>/i
@@ -2992,15 +3283,15 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.match(rewardsResEn, /17:00 UTC/);
     assert.doesNotMatch(rewardsResEn, /\bWIB\b/);
     assert.doesNotMatch(rewardsResEn, /Rp\s*18[.,]200|Rp\s*50[.,]000/i);
-    assert.doesNotMatch(rewardsResEn, /kano-drama\.xyz|HouseDrama|house-drama\.xyz|house-drama\.web\.id|CoffeeDrama/i);
+    assert.doesNotMatch(rewardsResEn, /old-legacy-mirror\.example|LegacyMirror|legacy-mirror\.xyz|legacy-mirror\.web\.id|LegacyCoffee/i);
     // Default /rewards (no ?lang=) and /rewards?lang=id both default to Indonesian + WIB
     assert.match(rewardsResDefault, /<html[^>]+lang="id"/i);
     assert.match(rewardsResDefault, /00\.00 WIB/);
     assert.match(rewardsResId, /\+300 poin \(15 menit\), \+600 poin \(30 menit\), dan \+1\.200 poin \(60 menit\)/);
     assert.match(rewardsResId, /00\.00 WIB/);
     assert.match(homeHtmlRes, /<html[^>]+lang="id"/i);
-    assert.doesNotMatch(homeHtmlRes, /kano-drama\.xyz|HouseDrama|house-drama\.xyz|house-drama\.web\.id/i);
-    assert.match(homeHtmlRes, /rel="canonical" href="https:\/\/kano-drama\.live\/"/);
+    assert.doesNotMatch(homeHtmlRes, /old-legacy-mirror\.example|LegacyMirror|legacy-mirror\.xyz|legacy-mirror\.web\.id/i);
+    assert.match(homeHtmlRes, /rel="canonical" href="https:\/\/layar-drama\.xyz\/"/);
   });
 
   await t.test('12. IDOR & Auth Guard on /api/favorites, /api/watch-history, /api/likes, and /api/comments', async () => {
@@ -3073,17 +3364,17 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(commPostIdor.status, 403);
   });
 
-  await t.test('13. First-login bonus awards +25,000 points once per account without consuming daily earn cap', async () => {
+  await t.test('13. First-login bonus awards +10,000 points once per account without consuming daily earn cap', async () => {
     const { mockPool } = createStatefulPgMock();
     _setDbPoolForTest(mockPool);
 
     const cfgRes = await fetch(`${baseUrl}/api/points/config`).then((r) => r.json());
-    assert.equal(cfgRes.config.firstLoginBonusPoints, 25000);
+    assert.equal(cfgRes.config.firstLoginBonusPoints, 10000);
     assert.equal(cfgRes.config.bindReferralBonusPoints, 200);
-    assert.equal(cfgRes.config.dailyCheckinPoints, 1000);
+    assert.equal(cfgRes.config.dailyCheckinPoints, 500);
     assert.equal(cfgRes.config.dailyCheckinDay7Points, 2000);
 
-    // 1. First registration via email grants +25,000 first-login bonus
+    // 1. First registration via email grants +10,000 first-login bonus
     const regRes = await fetch(`${baseUrl}/api/auth/email/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3096,7 +3387,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(regRes.status, 201);
     const regBody = await regRes.json();
     assert.equal(regBody.ok, true);
-    assert.equal(regBody.firstLoginBonusAwarded, 25000);
+    assert.equal(regBody.firstLoginBonusAwarded, 10000);
     const newbieToken = regBody.sessionToken as string;
     assert.ok(newbieToken);
 
@@ -3114,17 +3405,17 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(loginBody.ok, true);
     assert.equal(loginBody.firstLoginBonusAwarded, 0);
 
-    // 3. Points summary reflects 25,000 balance, 0 todayEarned, and structured welcome_login eventCode
+    // 3. Points summary reflects 10,000 balance, 0 todayEarned, and structured welcome_login eventCode
     const meBefore = await fetch(`${baseUrl}/api/points/me`, {
       headers: { Authorization: `Bearer ${newbieToken}` },
     }).then((r) => r.json());
     assert.equal(meBefore.ok, true);
-    assert.equal(meBefore.summary.balance, 25000);
-    assert.equal(meBefore.summary.totalEarned, 25000);
+    assert.equal(meBefore.summary.balance, 10000);
+    assert.equal(meBefore.summary.totalEarned, 10000);
     assert.equal(meBefore.summary.todayEarned, 0);
     assert.equal(meBefore.summary.ledger[0].eventCode, 'welcome_login');
 
-    // 4. Daily check-in awards +1,000 points cleanly -> total balance 26,000
+    // 4. Daily check-in awards +500 points cleanly -> total balance 10,500
     const checkinRes = await fetch(`${baseUrl}/api/points/claim`, {
       method: 'POST',
       headers: {
@@ -3134,11 +3425,11 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       body: JSON.stringify({ action: 'daily_checkin' }),
     }).then((r) => r.json());
     assert.equal(checkinRes.ok, true);
-    assert.equal(checkinRes.awardedPoints, 1000);
-    assert.equal(checkinRes.summary.balance, 26000);
-    assert.equal(checkinRes.summary.todayEarned, 1000);
+    assert.equal(checkinRes.awardedPoints, 500);
+    assert.equal(checkinRes.summary.balance, 10500);
+    assert.equal(checkinRes.summary.todayEarned, 500);
 
-    // 5. /api/users/sync with isLoginEvent=true grants +25,000 once for first-time OAuth sync and 0 on repeat
+    // 5. /api/users/sync with isLoginEvent=true grants +10,000 once for first-time OAuth sync and 0 on repeat
     const syncFirst = await fetch(`${baseUrl}/api/users/sync`, {
       method: 'POST',
       headers: {
@@ -3148,7 +3439,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       body: JSON.stringify({ isLoginEvent: true, displayName: 'Bob Viewer' }),
     }).then((r) => r.json());
     assert.equal(syncFirst.ok, true);
-    assert.equal(syncFirst.firstLoginBonusAwarded, 25000);
+    assert.equal(syncFirst.firstLoginBonusAwarded, 10000);
 
     const syncSecond = await fetch(`${baseUrl}/api/users/sync`, {
       method: 'POST',
@@ -3284,7 +3575,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(capturedBody.chat_id, '-10099887766');
     assert.equal(capturedBody.parse_mode, 'HTML');
     const msgText = String(capturedBody.text || '');
-    assert.match(msgText, /KanoDrama — Pengajuan Withdraw Baru/);
+    assert.match(msgText, /LayarDrama — Pengajuan Withdraw Baru/);
     assert.match(msgText, /payout-msg-1/);
     assert.match(msgText, /user-alice/);
     assert.match(msgText, /alice@example\.com/);
@@ -3358,7 +3649,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     );
     assert.equal(regTg.sent, true);
     const regText = String(regBody.text || '');
-    assert.match(regText, /KanoDrama — Pendaftaran Pengguna Baru/);
+    assert.match(regText, /LayarDrama — Pendaftaran Pengguna Baru/);
     assert.match(regText, /Google/);
     assert.match(regText, /google_100200300/);
     assert.match(regText, /Alice &lt;New&gt;/);
@@ -3400,7 +3691,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     );
     assert.equal(qualTg.sent, true);
     const qualText = String(qualBody.text || '');
-    assert.match(qualText, /KanoDrama — Referral Valid Tercapai/);
+    assert.match(qualText, /LayarDrama — Referral Valid Tercapai/);
     assert.match(qualText, /email_ref_01/);
     assert.match(qualText, /3\.615 detik/);
     assert.match(qualText, /\+5\.000 poin/);
@@ -3424,7 +3715,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     );
     assert.equal(err1.sent, true);
     const errText = String(errBody.text || '');
-    assert.match(errText, /KanoDrama — Peringatan Error Kritis/);
+    assert.match(errText, /LayarDrama — Peringatan Error Kritis/);
     assert.equal(errText.includes('secret@db.internal'), false);
     assert.equal(errText.includes('SECRET_TOKEN'), false);
 
@@ -3631,10 +3922,10 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       userDisplayName: 'Alice Drama',
       levelInfo: { level: 1, tierName: 'Bronze', multiplier: 1 },
     });
-    assert.match(formattedSample, /KanoDrama — Pengajuan Withdraw Baru/);
+    assert.match(formattedSample, /LayarDrama — Pengajuan Withdraw Baru/);
   });
 
-  await t.test('15. Daily Social Media Share (+1,000 pts/day) enforces canonical WIB/UTC reset, channel allowlist, and anti-cheat', async () => {
+  await t.test('15. Daily Social Media Share (+500 pts/day) enforces canonical WIB/UTC reset, channel allowlist, and anti-cheat', async () => {
     const { mockPool, state } = createStatefulPgMock();
     _setDbPoolForTest(mockPool);
 
@@ -3657,7 +3948,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     });
     assert.equal(badChannelRes.status, 400);
 
-    // 2. First claim via WhatsApp grants +1,000 pts and marks dailySocialShareClaimedToday
+    // 2. First claim via WhatsApp grants +500 pts and marks dailySocialShareClaimedToday
     const claim1Res = await fetch(`${baseUrl}/api/points/claim`, {
       method: 'POST',
       headers: {
@@ -3669,10 +3960,10 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(claim1Res.status, 200);
     const claim1Body = await claim1Res.json();
     assert.equal(claim1Body.ok, true);
-    assert.equal(claim1Body.awardedPoints, 1000);
+    assert.equal(claim1Body.awardedPoints, 500);
     assert.equal(claim1Body.channel, 'whatsapp');
-    assert.equal(claim1Body.summary.balance, 1000);
-    assert.equal(claim1Body.summary.todayEarned, 1000);
+    assert.equal(claim1Body.summary.balance, 500);
+    assert.equal(claim1Body.summary.todayEarned, 500);
     assert.equal(claim1Body.summary.dailySocialShareClaimedToday, true);
     assert.equal(claim1Body.summary.dailySocialShareChannel, 'whatsapp');
     assert.equal(claim1Body.summary.ledger[0].eventCode, 'daily_social_share');
@@ -3752,7 +4043,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     });
     assert.equal(nextDayRes.status, 200);
     const nextDayBody = await nextDayRes.json();
-    assert.equal(nextDayBody.summary.balance, 2000);
+    assert.equal(nextDayBody.summary.balance, 1000);
     assert.equal(nextDayBody.summary.dailySocialShareChannel, 'copy_link');
   });
 
@@ -3771,7 +4062,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       is_vip: false,
     });
 
-    // 1. Registering via ?ref=KDA11CE01 auto-binds and grants +200 Bind Referral bonus (+25,000 first login = 25,200)
+    // 1. Registering via ?ref=KDA11CE01 auto-binds and grants +200 Bind Referral bonus (+10,000 first login = 10,200)
     const regAutoRes = await fetch(`${baseUrl}/api/auth/email/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3786,7 +4077,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(regAutoRes.status, 201);
     const regAutoBody = await regAutoRes.json();
     assert.equal(regAutoBody.ok, true);
-    assert.equal(regAutoBody.firstLoginBonusAwarded, 25000);
+    assert.equal(regAutoBody.firstLoginBonusAwarded, 10000);
     assert.deepEqual(regAutoBody.referralBindResult, {
       bound: true,
       bindBonusAwarded: 200,
@@ -3796,7 +4087,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     const linkPointsMe = await fetch(`${baseUrl}/api/points/me`, {
       headers: { Authorization: `Bearer ${linkToken}` },
     }).then((r) => r.json());
-    assert.equal(linkPointsMe.summary.balance, 25200);
+    assert.equal(linkPointsMe.summary.balance, 10200);
     assert.ok(
       linkPointsMe.summary.ledger.some(
         (row: { eventCode?: string; points?: number }) =>
@@ -3806,7 +4097,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.ok(
       linkPointsMe.summary.ledger.some(
         (row: { eventCode?: string; points?: number }) =>
-          row.eventCode === 'welcome_login' && row.points === 25000
+          row.eventCode === 'welcome_login' && row.points === 10000
       )
     );
 
@@ -3938,9 +4229,9 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(ogHeadRes.headers.get('content-type'), 'image/jpeg');
 
     for (const html of [homeHtml, rewardsHtml]) {
-      assert.match(html, /property="og:image" content="https:\/\/kano-drama\.live\/og-image\.jpg"/);
-      assert.match(html, /property="og:image:secure_url" content="https:\/\/kano-drama\.live\/og-image\.jpg"/);
-      assert.match(html, /name="twitter:image" content="https:\/\/kano-drama\.live\/og-image\.jpg"/);
+      assert.match(html, /property="og:image" content="https:\/\/layar-drama\.xyz\/og-image\.jpg"/);
+      assert.match(html, /property="og:image:secure_url" content="https:\/\/layar-drama\.xyz\/og-image\.jpg"/);
+      assert.match(html, /name="twitter:image" content="https:\/\/layar-drama\.xyz\/og-image\.jpg"/);
     }
   });
 
@@ -3986,17 +4277,17 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     });
 
     const hId = extractMeta(homeIdHtml);
-    assert.equal(hId.title, 'Nonton drama pendek sub indo streaming drama asia Seru! | KanoDrama HD');
+    assert.equal(hId.title, 'Nonton drama pendek sub indo streaming drama asia Seru! | LayarDrama HD');
     assert.equal(
       hId.desc,
-      'Nikmati nonton drama pendek dan drama pendek sub indo di Kano Drama. Streaming drama asia, saksikan CEO rahasia membalikkan hinaan di pesta.'
+      'Nikmati nonton drama pendek dan drama pendek sub indo di LayarDrama. Streaming drama asia, saksikan CEO rahasia membalikkan hinaan di pesta.'
     );
     assert.ok(!hId.desc.endsWith('...'), 'Home ID description must not be truncated');
     assert.equal(hId.ogTitle, hId.title);
     assert.equal(hId.ogDesc, hId.desc);
     assert.equal(hId.twTitle, hId.title);
     assert.equal(hId.twDesc, hId.desc);
-    assert.equal(hId.canonical, 'https://kano-drama.live/');
+    assert.equal(hId.canonical, 'https://layar-drama.xyz/');
 
     const hEn = extractMeta(homeEnHtml);
     assert.match(hEn.title, /Short Dramas.*Asian Series.*HD Movies Ad-Free/i);
@@ -4008,12 +4299,12 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     const pDirId = extractMeta(providersIdHtml);
     assert.match(pDirId.title, /82\+ Provider Drama Pendek/i);
     assert.match(pDirId.desc, /DramaBox V2/i);
-    assert.equal(pDirId.canonical, 'https://kano-drama.live/providers');
+    assert.equal(pDirId.canonical, 'https://layar-drama.xyz/providers');
 
     const pId = extractMeta(provHubIdHtml);
     assert.match(pId.title, /DramaBox V2.*Sub Indo/i);
     assert.match(pId.desc, /DramaBox V2.*tanpa iklan/i);
-    assert.equal(pId.canonical, 'https://kano-drama.live/provider/dramaboxv2');
+    assert.equal(pId.canonical, 'https://layar-drama.xyz/provider/dramaboxv2');
 
     const pEn = extractMeta(provHubEnHtml);
     assert.match(pEn.title, /DramaBox V2.*Ad-Free/i);
@@ -4033,8 +4324,8 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
 
     const aId = extractMeta(accountIdHtml);
     assert.match(aId.title, /Akun Saya.*Riwayat Tontonan.*Saldo Poin/i);
-    assert.match(aId.desc, /profil KanoDrama.*penarikan poin/i);
-    assert.equal(aId.canonical, 'https://kano-drama.live/account');
+    assert.match(aId.desc, /profil LayarDrama.*penarikan poin/i);
+    assert.equal(aId.canonical, 'https://layar-drama.xyz/account');
 
     const aEn = extractMeta(accountEnHtml);
     assert.match(aEn.title, /My Account.*Watch History.*Points Balance/i);
@@ -4048,10 +4339,10 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       providerName: 'DramaBoxV2',
       episodeCount: 68,
     });
-    assert.equal(detailId.title, 'Pewaris Kopi Malam | KanoDrama');
+    assert.equal(detailId.title, 'Pewaris Kopi Malam | LayarDrama');
     assert.match(detailId.description, /^Pewaris Kopi Malam — tayangan DramaBox V2, 68 episode\./);
     assert.doesNotMatch(detailId.description, /subtitle Indonesia/i);
-    assert.equal(detailId.canonicalUrl, 'https://kano-drama.live/dramaboxv2/detail/pewaris-kopi-malam');
+    assert.equal(detailId.canonicalUrl, 'https://layar-drama.xyz/dramaboxv2/detail/pewaris-kopi-malam');
 
     const watchEn = generateMetadata({
       page: 'drama',
@@ -4063,7 +4354,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       episodeNumber: 12,
       episodeTitle: 'The Secret Ledger',
     });
-    assert.match(watchEn.title, /Watch Night Coffee Heiress Episode 12 Ad-Free HD \(68 Eps\) \| KanoDrama/);
+    assert.match(watchEn.title, /Watch Night Coffee Heiress Episode 12 Ad-Free HD \(68 Eps\) \| LayarDrama/);
     assert.match(watchEn.description, /Episode 12 of 68 — The Secret Ledger.*DramaBox V2/);
     assert.equal(watchEn.openGraph.title, watchEn.title);
     assert.equal(watchEn.twitter.description, watchEn.description);
@@ -4436,7 +4727,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
         headers: {
           'Content-Type': 'application/json',
           'x-forwarded-for': '203.0.113.10',
-          'user-agent': 'KanoTestBrowser/1.0',
+          'user-agent': 'LayarTestBrowser/1.0',
           'x-device-fingerprint': 'dev-bob-tg-e2e',
         },
         body: JSON.stringify({
@@ -4447,7 +4738,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       });
       assert.equal(regRes.status, 201);
       const regJson = await regRes.json();
-      assert.equal(regJson.firstLoginBonusAwarded, 25000);
+      assert.equal(regJson.firstLoginBonusAwarded, 10000);
       const bobUid = regJson.user.uid as string;
       const bobToken = regJson.sessionToken as string;
 
@@ -4458,7 +4749,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
           'Content-Type': 'application/json',
           Authorization: `Bearer ${bobToken}`,
           'x-forwarded-for': '203.0.113.10',
-          'user-agent': 'KanoTestBrowser/1.0',
+          'user-agent': 'LayarTestBrowser/1.0',
           'x-device-fingerprint': 'dev-bob-tg-e2e',
         },
         body: JSON.stringify({ referralCode: 'KDA11CE99' }),
@@ -4647,10 +4938,10 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
           capturedTelegramMessages.every((m) => m.chatId === '-100777888999'),
         'All messages must target TELEGRAM_CHAT_ID fallback'
       );
-      assert.ok(allTexts.some((t) => /Pendaftaran Pengguna Baru/.test(t) && /\+25\.000 poin/.test(t)), 'Missing NewUser +25.000 notification');
+      assert.ok(allTexts.some((t) => /Pendaftaran Pengguna Baru/.test(t) && /\+10\.000 poin/.test(t)), 'Missing NewUser +10.000 notification');
       assert.ok(allTexts.some((t) => /Bonus Bind Kode Referral/.test(t) && /\+200 poin/.test(t)), 'Missing Bind Referral +200 notification');
-      assert.ok(allTexts.some((t) => /Check-in Harian/.test(t) && /\+1\.000 poin/.test(t)), 'Missing Check-in notification');
-      assert.ok(allTexts.some((t) => /Tugas Harian Share Sosmed/.test(t) && /\+1\.000 poin/.test(t)), 'Missing Social Share notification');
+      assert.ok(allTexts.some((t) => /Check-in Harian/.test(t) && /\+500 poin/.test(t)), 'Missing Check-in notification');
+      assert.ok(allTexts.some((t) => /Tugas Harian Share Sosmed/.test(t) && /\+500 poin/.test(t)), 'Missing Social Share notification');
       assert.ok(allTexts.some((t) => /Poin Nonton Aktif/.test(t) && /\+40 poin/.test(t)), 'Missing Watch Minute +40 notification');
       assert.ok(allTexts.some((t) => /Bonus Selesai Episode/.test(t) && /\+500 poin/.test(t)), 'Missing Episode Bonus +500 notification');
       assert.ok(allTexts.some((t) => /Referral Valid Tercapai/.test(t) && /\+5\.000 poin/.test(t)), 'Missing Referral Qualified +5.000 notification');
@@ -4753,7 +5044,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     assert.equal(share6.status, 200);
     const share6Json = await share6.json();
     assert.equal(share6Json.ok, true);
-    assert.equal(share6Json.awardedPoints, 1000);
+    assert.equal(share6Json.awardedPoints, 500);
 
     // 2. Legacy pre-existing 'multi_account_subnet' flag in DB must NOT block watch or daily share,
     // while genuine abuse flags ('shared_device_abuse') MUST still block cleanly (403).
@@ -4770,7 +5061,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       body: JSON.stringify({ action: 'daily_social_share', channel: 'copy_link' }),
     });
     assert.equal(share5.status, 200);
-    assert.equal((await share5.json()).awardedPoints, 1000);
+    assert.equal((await share5.json()).awardedPoints, 500);
 
     const s5 = await startWatchSessionInDb({
       userId: fifthUid,
@@ -4960,7 +5251,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     const primaryBody = await regPrimary.json();
     const primaryUid = primaryBody.user.uid as string;
     const primaryToken = primaryBody.sessionToken as string;
-    assert.equal(primaryBody.firstLoginBonusAwarded, 25000);
+    assert.equal(primaryBody.firstLoginBonusAwarded, 10000);
     assert.equal(state.securitySignals.get(primaryUid)?.risk_flag || '', '');
 
     // Make first_seen_at older so primary precedes any future secondary account cleanly
@@ -5021,7 +5312,7 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
       body: JSON.stringify({ action: 'daily_social_share', channel: 'whatsapp' }),
     });
     assert.equal(sharePrimary.status, 200);
-    assert.equal((await sharePrimary.json()).awardedPoints, 1000);
+    assert.equal((await sharePrimary.json()).awardedPoints, 500);
 
     const sessPrimary = await startWatchSessionInDb({
       userId: primaryUid,
@@ -5138,5 +5429,239 @@ test('KanoDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asyn
     });
     assert.equal(hbPrimaryAfterClone.ok, true);
     assert.equal(hbPrimaryAfterClone.awardedWatchPoints, 40);
+  });
+
+  await t.test('17. 15-Minute Valid Referral (+1 Spin, Anti-Double-Grant) & Token GRAM Spin/Swap', async () => {
+    const { state, mockPool } = createStatefulPgMock();
+    _setDbPoolForTest(mockPool);
+
+    const inviterUid = 'user-spin-inviter';
+    const refereeUid = 'user-spin-referee';
+    const inviterToken = signAuthSessionToken({
+      uid: inviterUid,
+      email: 'inviter@example.com',
+      displayName: 'Spin Inviter',
+      photoURL: null,
+    });
+    const refereeToken = signAuthSessionToken({
+      uid: refereeUid,
+      email: 'referee@example.com',
+      displayName: 'Spin Referee',
+      photoURL: null,
+    });
+
+    state.users.set(inviterUid, {
+      uid: inviterUid,
+      email: 'inviter@example.com',
+      display_name: 'Spin Inviter',
+      referral_code: 'LDAA11BB22',
+      referred_by: null,
+      streak_count: 1,
+      last_visit_date: '',
+      is_vip: false,
+      spin_tickets: 0,
+      gram_balance_micros: 0,
+    });
+    state.users.set(refereeUid, {
+      uid: refereeUid,
+      email: 'referee@example.com',
+      display_name: 'Spin Referee',
+      referral_code: 'LDCC33DD44',
+      referred_by: null,
+      streak_count: 1,
+      last_visit_date: '',
+      is_vip: false,
+      spin_tickets: 0,
+      gram_balance_micros: 0,
+    });
+    state.securitySignals.set(inviterUid, {
+      user_id: inviterUid,
+      ip_hash: 'inv-ip',
+      subnet_hash: 'inv-sub',
+      ua_hash: 'inv-ua',
+      device_hash: 'inv-dev',
+      risk_flag: '',
+      suspicious_reason: '',
+      last_seen_at: new Date(),
+    });
+    state.securitySignals.set(refereeUid, {
+      user_id: refereeUid,
+      ip_hash: 'ref-ip',
+      subnet_hash: 'ref-sub',
+      ua_hash: 'ref-ua',
+      device_hash: 'ref-dev',
+      risk_flag: '',
+      suspicious_reason: '',
+      last_seen_at: new Date(),
+    });
+
+    // Give inviter 2,000 points for swap test later
+    state.ledger.push({
+      id: 'seed-pts-1',
+      user_id: inviterUid,
+      type: 'earn',
+      points: 2000,
+      description: 'Seed points',
+      reference_id: 'seed:inviter',
+      balance_after: 2000,
+      created_at: new Date(),
+    });
+
+    // Referee binds inviter referral code
+    const bindRes = await fetch(`${baseUrl}/api/referrals/bind`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${refereeToken}`,
+        'cf-connecting-ip': '198.51.100.77',
+        'x-device-fingerprint': 'ref-dev-spin-unique',
+      },
+      body: JSON.stringify({ referralCode: 'LDAA11BB22' }),
+    });
+    assert.equal(bindRes.status, 200);
+    const bindBody = await bindRes.json();
+    assert.equal(bindBody.bound, true, `Expected bound=true, got ${JSON.stringify(bindBody)}`);
+
+    // Watch session for referee: simulate 14 minutes (< 900s) -> NO spin awarded yet
+    const sess = await startWatchSessionInDb({
+      userId: refereeUid,
+      mediaKey: 'DramaBoxV2:d-spin:ep1',
+      provider: 'DramaBoxV2',
+      dramaId: 'd-spin',
+      episodeNumber: 1,
+      deviceHash: 'ref-dev',
+    });
+    await recordWatchHeartbeatInDb({
+      userId: refereeUid,
+      streamSessionId: sess.sessionToken,
+      mediaKey: 'DramaBoxV2:d-spin:ep1',
+      currentTimeSec: 1,
+      isPlaying: true,
+      isBuffering: false,
+      tabVisible: true,
+      playbackRate: 1.0,
+      seq: 1,
+      ipHash: 'ref-ip',
+      subnetHash: 'ref-sub',
+      uaHash: 'ref-ua',
+      deviceHash: 'ref-dev',
+    });
+    const refTel = state.telemetry.get(refereeUid)!;
+    refTel.verified_watch_seconds = 840;
+    refTel.last_heartbeat_at = new Date(Date.now() - 20_000);
+    const hbBefore15m = await recordWatchHeartbeatInDb({
+      userId: refereeUid,
+      streamSessionId: sess.sessionToken,
+      mediaKey: 'DramaBoxV2:d-spin:ep1',
+      currentTimeSec: 21,
+      isPlaying: true,
+      isBuffering: false,
+      tabVisible: true,
+      playbackRate: 1.0,
+      seq: 2,
+      ipHash: 'ref-ip',
+      subnetHash: 'ref-sub',
+      uaHash: 'ref-ua',
+      deviceHash: 'ref-dev',
+    });
+    assert.equal(hbBefore15m.ok, true);
+    assert.equal(hbBefore15m.verifiedWatchSeconds, 860);
+    assert.equal(Boolean(hbBefore15m.referralSpinAwarded), false);
+    assert.equal(state.users.get(inviterUid)?.spin_tickets, 0);
+    assert.equal(state.referralSpinLogs.length, 0);
+
+    // Push past 15 minutes (>= 900s) -> grants exactly +1 Spin once
+    refTel.last_heartbeat_at = new Date(Date.now() - 50_000);
+    const hbReach15m = await recordWatchHeartbeatInDb({
+      userId: refereeUid,
+      streamSessionId: sess.sessionToken,
+      mediaKey: 'DramaBoxV2:d-spin:ep1',
+      currentTimeSec: 71,
+      isPlaying: true,
+      isBuffering: false,
+      tabVisible: true,
+      playbackRate: 1.0,
+      seq: 3,
+      ipHash: 'ref-ip',
+      subnetHash: 'ref-sub',
+      uaHash: 'ref-ua',
+      deviceHash: 'ref-dev',
+    });
+    assert.equal(hbReach15m.ok, true);
+    assert.ok(hbReach15m.verifiedWatchSeconds >= 900);
+    assert.equal(hbReach15m.referralSpinAwarded, true);
+    assert.equal(state.users.get(inviterUid)?.spin_tickets, 1);
+    assert.equal(state.referralSpinLogs.length, 1);
+    assert.equal(state.referrals[0]?.spin_reward_granted, true);
+    assert.ok((state.referrals[0]?.watch_seconds ?? 0) >= 900);
+
+    // Subsequent heartbeat must NEVER double-grant spin
+    refTel.last_heartbeat_at = new Date(Date.now() - 30_000);
+    const hbAfter15m = await recordWatchHeartbeatInDb({
+      userId: refereeUid,
+      streamSessionId: sess.sessionToken,
+      mediaKey: 'DramaBoxV2:d-spin:ep1',
+      currentTimeSec: 101,
+      isPlaying: true,
+      isBuffering: false,
+      tabVisible: true,
+      playbackRate: 1.0,
+      seq: 4,
+      ipHash: 'ref-ip',
+      subnetHash: 'ref-sub',
+      uaHash: 'ref-ua',
+      deviceHash: 'ref-dev',
+    });
+    assert.equal(hbAfter15m.ok, true);
+    assert.equal(Boolean(hbAfter15m.referralSpinAwarded), false);
+    assert.equal(state.users.get(inviterUid)?.spin_tickets, 1);
+    assert.equal(state.referralSpinLogs.length, 1);
+
+    // Referral summary API exposes watchSeconds + validSpinCount + totalSpinsEarned
+    const refSummaryRes = await fetch(`${baseUrl}/api/referrals/me`, {
+      headers: { Authorization: `Bearer ${inviterToken}` },
+    }).then((r) => r.json());
+    assert.equal(refSummaryRes.ok, true);
+    assert.equal(refSummaryRes.referralSummary.stats.validSpinCount, 1);
+    assert.equal(refSummaryRes.referralSummary.stats.totalSpinsEarned, 1);
+    assert.equal(refSummaryRes.referralSummary.referrals[0].spinRewardGranted, true);
+    assert.ok(refSummaryRes.referralSummary.referrals[0].watchSeconds >= 900);
+
+    // Config exposes Token GRAM segments (0.01 .. 0.5 GRAM + Coba Lagi)
+    const tgCfg = await fetch(`${baseUrl}/api/tg/config`).then((r) => r.json());
+    assert.equal(tgCfg.ok, true);
+    assert.equal(tgCfg.referralSpinQualifySeconds, 900);
+    assert.ok(tgCfg.segments.some((s: { label: string }) => s.label === '0.01 GRAM'));
+    assert.ok(tgCfg.segments.some((s: { label: string }) => s.label === '0.5 GRAM'));
+
+    // Swap 1,000 points for 1x additional Spin Ticket (1 + 1 = 2 tickets, 1,000 points left)
+    const swapRes = await fetch(`${baseUrl}/api/tg/exchange`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${inviterToken}`,
+      },
+      body: JSON.stringify({ spinCount: 1 }),
+    });
+    assert.equal(swapRes.status, 201);
+    const swapJson = await swapRes.json();
+    assert.equal(swapJson.ok, true);
+    assert.equal(swapJson.pointsBalance, 1000);
+    assert.equal(swapJson.spinTickets, 2);
+
+    // Execute Lucky Spin -> atomic ticket deduction & Token GRAM history log
+    const spinRes = await fetch(`${baseUrl}/api/tg/spin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${inviterToken}`,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(spinRes.status, 200);
+    const spinJson = await spinRes.json();
+    assert.equal(spinJson.ok, true);
+    assert.equal(spinJson.spinTickets, 1);
+    assert.equal(state.spinHistory.length, 1);
   });
 });

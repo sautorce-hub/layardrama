@@ -114,11 +114,11 @@ test('EpisodeSupportModal activates only on redirect-triggering episode transiti
     'utf-8'
   );
 
-  assert.match(modalSrc, /KanoDrama/);
+  assert.match(modalSrc, /LayarDrama/);
   assert.match(modalSrc, /Lanjut Nonton/);
   assert.doesNotMatch(
     modalSrc,
-    /HouseDrama|house-drama\.web\.id|house-drama\.xyz|popunder|crookedagreement/i
+    /LegacyMirror|legacy-mirror\.web\.id|legacy-mirror\.xyz|popunder|crookedagreement/i
   );
 
   for (const playerSrc of [cinemaPlayerSrc, moviePlayerSrc]) {

@@ -709,6 +709,7 @@ export async function fetchTelegramConfig() {
     spinCostPoints?: number;
     minClaimGramMicros?: number;
     minClaimGram?: number;
+    referralSpinQualifySeconds?: number;
     segments?: import('../types/drama').SpinSegmentItem[];
     botTokenConfigured?: boolean;
     dbConnected?: boolean;

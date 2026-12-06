@@ -79,7 +79,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'Tutup popup ajakan login',
   },
   en: {
-    dialogLabel: 'Sign In to Earn Points & Rewards on KanoDrama',
+    dialogLabel: 'Sign In to Earn Points & Rewards on LayarDrama',
     badge: 'New Member Rewards',
     title: 'Sign In & Earn While Watching',
     subtitleDefault:
@@ -112,7 +112,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'Close login rewards popup',
   },
   cn: {
-    dialogLabel: '登录 KanoDrama 赚取积分与奖励',
+    dialogLabel: '登录 LayarDrama 赚取积分与奖励',
     badge: '新用户奖励',
     title: '登录即可边看剧边赚积分',
     subtitleDefault: '使用 Google 或邮箱登录，每分钟观剧都能累积可提现积分。',
@@ -141,7 +141,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: '关闭登录奖励弹窗',
   },
   vi: {
-    dialogLabel: 'Đăng nhập để tích điểm & nhận thưởng trên KanoDrama',
+    dialogLabel: 'Đăng nhập để tích điểm & nhận thưởng trên LayarDrama',
     badge: 'Ưu đãi thành viên mới',
     title: 'Đăng nhập để tích điểm xem phim',
     subtitleDefault:
@@ -174,7 +174,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'Đóng thông báo đăng nhập nhận thưởng',
   },
   es: {
-    dialogLabel: 'Inicia sesión para ganar puntos y recompensas en KanoDrama',
+    dialogLabel: 'Inicia sesión para ganar puntos y recompensas en LayarDrama',
     badge: 'Recompensas de bienvenida',
     title: 'Inicia sesión y gana puntos viendo',
     subtitleDefault:
@@ -207,7 +207,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'Cerrar ventana de recompensas',
   },
   ko: {
-    dialogLabel: '로그인하고 KanoDrama 포인트 및 리워드 적립하기',
+    dialogLabel: '로그인하고 LayarDrama 포인트 및 리워드 적립하기',
     badge: '신규 회원 혜택',
     title: '로그인하고 시청 포인트 받기',
     subtitleDefault: 'Google 또는 이메일로 로그인하면 드라마 시청 시간이 현금성 포인트로 적립됩니다.',
@@ -236,7 +236,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: '로그인 리워드 팝업 닫기',
   },
   ja: {
-    dialogLabel: 'ログインして KanoDrama ポイント＆報酬を獲得',
+    dialogLabel: 'ログインして LayarDrama ポイント＆報酬を獲得',
     badge: '新規会員特典',
     title: 'ログインして視聴ポイントを貯めよう',
     subtitleDefault: 'Google またはメールでログインすると、ドラマ視聴ごとにポイントが貯まります。',
@@ -265,7 +265,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'ログイン特典ポップアップを閉じる',
   },
   th: {
-    dialogLabel: 'เข้าสู่ระบบเพื่อสะสมแต้มและรางวัลบน KanoDrama',
+    dialogLabel: 'เข้าสู่ระบบเพื่อสะสมแต้มและรางวัลบน LayarDrama',
     badge: 'สิทธิพิเศษสมาชิกใหม่',
     title: 'เข้าสู่ระบบและรับแต้มขณะรับชม',
     subtitleDefault:
@@ -298,7 +298,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'ปิดหน้าต่างชวนเข้าสู่ระบบรับรางวัล',
   },
   ms: {
-    dialogLabel: 'Log Masuk untuk Kumpul Mata & Ganjaran di KanoDrama',
+    dialogLabel: 'Log Masuk untuk Kumpul Mata & Ganjaran di LayarDrama',
     badge: 'Ganjaran Ahli Baharu',
     title: 'Log Masuk & Kumpul Mata Tontonan',
     subtitleDefault:
@@ -331,7 +331,7 @@ const GUEST_INVITE_COPY: Record<LanguageCode, GuestInviteCopy> = {
     closeAria: 'Tutup tetingkap ganjaran log masuk',
   },
   tl: {
-    dialogLabel: 'Mag-sign In para Kumita ng Puntos at Rewards sa KanoDrama',
+    dialogLabel: 'Mag-sign In para Kumita ng Puntos at Rewards sa LayarDrama',
     badge: 'Bagong Miyembro Bonus',
     title: 'Mag-sign In at Kumita Habang Nanonood',
     subtitleDefault:

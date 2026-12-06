@@ -19,6 +19,9 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'pwa-ld-192.png',
+          'pwa-ld-512.png',
+          'pwa-ld-maskable-512.png',
           'layardrama-icon.png',
           'layardrama-spin-hero.jpg',
         ],
@@ -35,25 +38,25 @@ export default defineConfig(() => {
           scope: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: '/pwa-ld-192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/pwa-ld-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: '/pwa-ld-maskable-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
             },
             {
-              src: '/layardrama-icon.png',
+              src: '/layardrama-icon.png?v=4',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
@@ -61,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'layar-drama-pwa-v1',
+          cacheId: 'layar-drama-pwa-v4',
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
@@ -117,6 +120,19 @@ export default defineConfig(() => {
                 expiration: {
                   maxEntries: 80,
                   maxAgeSeconds: 60 * 60 * 24 * 3,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            {
+              urlPattern: /\/(?:pwa-|layardrama-icon|apple-touch-icon|icon(?:-maskable)?\.svg|og-image\.jpg)/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'brand-icons-cache-v4',
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 24,
+                  maxAgeSeconds: 60 * 60 * 24,
                 },
                 cacheableResponse: { statuses: [0, 200] },
               },

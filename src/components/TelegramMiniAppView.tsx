@@ -15,6 +15,7 @@ import {
   Sparkles,
   Ticket,
   Trophy,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
@@ -68,23 +69,23 @@ interface TelegramMiniAppViewProps {
 }
 
 const DEFAULT_SEGMENTS: SpinSegmentItem[] = [
-  { id: 'gram_0_001', label: '0.001 Gram', gramMicros: 1000, weight: 32, color: '#1E293B', accent: '#F59E0B' },
-  { id: 'gram_0_002', label: '0.002 Gram', gramMicros: 2000, weight: 22, color: '#271E12', accent: '#FBBF24' },
-  { id: 'try_again', label: 'Coba Lagi', gramMicros: 0, weight: 25, color: '#18181B', accent: '#71717A' },
-  { id: 'gram_0_005', label: '0.005 Gram', gramMicros: 5000, weight: 12, color: '#1C1917', accent: '#FDE68A' },
-  { id: 'gram_0_01', label: '0.01 Gram', gramMicros: 10000, weight: 6, color: '#2E1E0F', accent: '#F59E0B' },
-  { id: 'gram_0_05', label: '0.05 Gram', gramMicros: 50000, weight: 2.5, color: '#3B2314', accent: '#FBBF24' },
-  { id: 'gram_0_1', label: '0.1 Gram', gramMicros: 100000, weight: 0.5, color: '#451A03', accent: '#FDE047' },
+  { id: 'gram_001', label: '0.01 GRAM', gramMicros: 10000, weight: 32, color: '#1E293B', accent: '#F59E0B' },
+  { id: 'retry', label: 'Coba Lagi', gramMicros: 0, weight: 26, color: '#18181B', accent: '#71717A' },
+  { id: 'gram_002', label: '0.02 GRAM', gramMicros: 20000, weight: 20, color: '#271E12', accent: '#FBBF24' },
+  { id: 'gram_005', label: '0.05 GRAM', gramMicros: 50000, weight: 13, color: '#1C1917', accent: '#FDE68A' },
+  { id: 'gram_01', label: '0.1 GRAM', gramMicros: 100000, weight: 7, color: '#2E1E0F', accent: '#F59E0B' },
+  { id: 'gram_05', label: '0.5 GRAM', gramMicros: 500000, weight: 2, color: '#451A03', accent: '#FDE047' },
 ];
 
 const CLAIM_METHOD_OPTIONS = [
+  { id: 'telegram_wallet', label: 'Telegram Wallet (@username / TON)' },
+  { id: 'ton_wallet', label: 'TON Wallet (Tonkeeper / MyTonWallet)' },
   { id: 'dana', label: 'DANA' },
   { id: 'ovo', label: 'OVO' },
   { id: 'gopay', label: 'GoPay' },
   { id: 'shopeepay', label: 'ShopeePay' },
   { id: 'bank_transfer', label: 'Transfer Bank' },
   { id: 'usdt', label: 'USDT (BEP20 / TRC20)' },
-  { id: 'emas_fisik', label: 'Emas / Antam Logam Mulia' },
 ] as const;
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -190,7 +191,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const [claimingTask, setClaimingTask] = useState<'daily_checkin' | 'daily_social_share' | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
 
-  const [claimMethod, setClaimMethod] = useState<string>('dana');
+  const [claimMethod, setClaimMethod] = useState<string>('telegram_wallet');
   const [claimGramInput, setClaimGramInput] = useState<string>('0.05');
   const [claimDestination, setClaimDestination] = useState<string>('');
   const [claimHolder, setClaimHolder] = useState<string>('');
@@ -209,6 +210,11 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   const spinCostPoints = wallet?.spinCostPoints || config?.spinCostPoints || 1000;
   const minClaimGram = wallet?.minClaimGram || config?.minClaimGram || 0.05;
+  const referralSpinQualifySeconds = Math.max(
+    60,
+    wallet?.referralSpinQualifySeconds || config?.referralSpinQualifySeconds || 900
+  );
+  const referralSpinQualifyMinutes = Math.max(1, Math.round(referralSpinQualifySeconds / 60));
   const botUsername = wallet?.botUsername || config?.botUsername || 'LayarDramaBot';
 
   const tgWebApp =
@@ -227,6 +233,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         spinCostPoints: runtimeCfg.spinCostPoints || 1000,
         minClaimGramMicros: runtimeCfg.minClaimGramMicros || 50000,
         minClaimGram: runtimeCfg.minClaimGram || 0.05,
+        referralSpinQualifySeconds: runtimeCfg.referralSpinQualifySeconds || 900,
         segments: runtimeCfg.segments || DEFAULT_SEGMENTS,
         botTokenConfigured: Boolean(runtimeCfg.botTokenConfigured),
         dbConnected: Boolean(runtimeCfg.dbConnected),
@@ -435,8 +442,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       if (action === 'daily_social_share') {
         const shareText = encodeURIComponent(
           isId
-            ? 'Nonton drama pendek gratis & kumpulkan hadiah Gram di LayarDrama!'
-            : 'Watch free short dramas & earn Gram rewards on LayarDrama!'
+            ? 'Nonton drama pendek gratis & kumpulkan hadiah Token GRAM Telegram di LayarDrama!'
+            : 'Watch free short dramas & earn Telegram GRAM Token rewards on LayarDrama!'
         );
         const refUrl = encodeURIComponent(getProductionReferralUrl(wallet.referralCode));
         const tgShareUrl = `https://t.me/share/url?url=${refUrl}&text=${shareText}`;
@@ -493,15 +500,15 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     if (!Number.isFinite(parsedGram) || parsedGram < minClaimGram) {
       pushToast(
         isId
-          ? `Minimal penarikan Gram adalah ${minClaimGram} Gram.`
-          : `Minimum Gram claim is ${minClaimGram} Gram.`,
+          ? `Minimal penarikan Token GRAM adalah ${minClaimGram} GRAM.`
+          : `Minimum GRAM claim is ${minClaimGram} GRAM.`,
         'error'
       );
       return;
     }
     if (parsedGram > wallet.gramBalance + 1e-9) {
       pushToast(
-        isId ? 'Saldo Gram Anda tidak mencukupi.' : 'Insufficient Gram balance.',
+        isId ? 'Saldo Token GRAM Anda tidak mencukupi.' : 'Insufficient GRAM Token balance.',
         'error'
       );
       return;
@@ -509,8 +516,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     if (!claimDestination.trim() || !claimHolder.trim()) {
       pushToast(
         isId
-          ? 'Lengkapi nomor tujuan dan nama pemilik rekening.'
-          : 'Please complete account destination and holder name.',
+          ? 'Lengkapi alamat wallet/rekening tujuan dan nama penerima.'
+          : 'Please complete wallet/account destination and holder name.',
         'error'
       );
       return;
@@ -532,8 +539,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       setHistoryTab('claims');
       pushToast(
         isId
-          ? `Pengajuan klaim ${parsedGram} Gram berhasil dikirim!`
-          : `Gram claim request for ${parsedGram} Gram submitted!`,
+          ? `Pengajuan klaim ${parsedGram} Token GRAM berhasil dikirim!`
+          : `Claim request for ${parsedGram} GRAM Tokens submitted!`,
         'gold'
       );
     } catch (err) {
@@ -541,8 +548,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         err instanceof Error
           ? err.message
           : isId
-            ? 'Gagal mengajukan klaim Gram.'
-            : 'Failed to submit Gram claim.',
+            ? 'Gagal mengajukan klaim Token GRAM.'
+            : 'Failed to submit GRAM claim.',
         'error'
       );
     } finally {
@@ -618,13 +625,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             </div>
 
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
-              LayarDrama Spin Gram
+              LayarDrama Token GRAM Spin
             </h1>
 
             <p className="text-xs md:text-sm text-[#D1C9C0] leading-relaxed">
               {isId
-                ? `Tukar ${spinCostPoints.toLocaleString('id-ID')} poin menjadi 1x Tiket Lucky Spin, putar roda hadiah berhadiah hingga 0.1 Gram, dan sinkronkan saldo Poin & Gram secara otomatis antara Web dan Telegram.`
-                : `Exchange ${spinCostPoints.toLocaleString()} points for 1x Lucky Spin Ticket, spin for up to 0.1 Gram rewards, and keep Points & Gram synced across Web and Telegram.`}
+                ? `Tukar ${spinCostPoints.toLocaleString('id-ID')} poin menjadi 1x Tiket Lucky Spin atau undang teman menonton min. ${referralSpinQualifyMinutes} menit (+1 Spin). Menangkan hingga 0.5 Token GRAM Telegram & sinkron otomatis antara Web dan Mini App.`
+                : `Swap ${spinCostPoints.toLocaleString()} points for 1x Lucky Spin or invite friends to watch ${referralSpinQualifyMinutes}+ min (+1 Spin). Win up to 0.5 Telegram GRAM Tokens synced across Web & Mini App.`}
             </p>
           </div>
 
@@ -677,7 +684,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={openAuthModal}
+                  onClick={() => openAuthModal()}
                   className="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 text-xs font-bold text-black hover:brightness-110 transition-all"
                 >
                   {isId ? 'Masuk / Daftar (+10.000 Poin)' : 'Sign In / Register (+10,000 Pts)'}
@@ -740,14 +747,14 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         <div className="rounded-xl border border-amber-500/30 bg-gradient-to-br from-[#1C140B] to-[#120D09] p-4 flex items-center justify-between">
           <div>
             <p className="text-[11px] uppercase tracking-wider text-amber-200/80 font-semibold">
-              {isId ? 'Saldo Hadiah Gram' : 'Gram Balance'}
+              {isId ? 'Saldo Token GRAM Telegram' : 'Telegram GRAM Balance'}
             </p>
             <p className="mt-1 text-2xl font-extrabold text-emerald-400 tabular-nums">
               {formatGramDisplay(wallet?.gramBalance ?? 0)}{' '}
-              <span className="text-sm font-bold text-emerald-300">Gram</span>
+              <span className="text-sm font-bold text-emerald-300">GRAM</span>
             </p>
-            <p className="text-[11px] text-[#9E9488] mt-0.5">
-              {isId ? `Min. klaim ${minClaimGram} Gram` : `Min. claim ${minClaimGram} Gram`}
+            <p className="text-[11px] text-[#9E9488] mt-0.5 tabular-nums">
+              {isId ? `Min. klaim ${minClaimGram} GRAM` : `Min. claim ${minClaimGram} GRAM`}
             </p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
@@ -764,12 +771,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             <div>
               <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-amber-400" />
-                <span>{isId ? 'Roda Keberuntungan Gram' : 'Gram Lucky Spin Wheel'}</span>
+                <span>{isId ? 'Roda Hadiah Token GRAM' : 'Telegram GRAM Lucky Spin'}</span>
               </h2>
               <p className="text-xs text-[#9E9488]">
                 {isId
-                  ? 'Probabilitas & hadiah dihitung aman oleh server.'
-                  : 'Odds and rewards are verified securely server-side.'}
+                  ? 'Probabilitas & hadiah Token GRAM diproses atomic di server.'
+                  : 'GRAM Token odds & payouts are verified atomically server-side.'}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-md bg-[#1F1813] border border-[#342820] text-xs font-semibold text-amber-300 tabular-nums">
@@ -845,7 +852,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
           <button
             type="button"
             onClick={() => void handleSpinWheel()}
-            disabled={spinning || (Boolean(wallet) && wallet.spinTickets <= 0)}
+            disabled={spinning || (wallet !== null && wallet.spinTickets <= 0)}
             className="mt-4 w-full max-w-sm py-3 px-5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-500 text-black font-extrabold text-sm shadow-lg hover:brightness-110 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
           >
             {spinning ? (
@@ -1026,19 +1033,127 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         </div>
       </div>
 
-      {/* Claim / Withdrawal Gram + Real-time History */}
+      {/* Referral & 15-Minute Valid Watch Tracker */}
+      <section className="rounded-2xl border border-[#2C221B] bg-[#140F0C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-sky-400" />
+              <span>
+                {isId
+                  ? `Referral & Progres Nonton (${referralSpinQualifyMinutes} Menit = +1 Spin)`
+                  : `Referrals & Watch Progress (${referralSpinQualifyMinutes} Min = +1 Spin)`}
+              </span>
+            </h2>
+            <p className="text-xs text-[#9E9488] mt-0.5">
+              {isId
+                ? `Setiap teman yang menonton video aktif minimal ${referralSpinQualifyMinutes} menit (${referralSpinQualifySeconds} detik) dihitung Valid Referral (+1 Spin, 1x per teman).`
+                : `Each invited friend reaching ${referralSpinQualifyMinutes} active watch minutes (${referralSpinQualifySeconds}s) becomes a Valid Referral (+1 Spin once per friend).`}
+            </p>
+          </div>
+
+          {wallet && (
+            <button
+              type="button"
+              onClick={() => void handleCopyReferral()}
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-extrabold hover:brightness-110 transition-all"
+            >
+              {copiedRef ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedRef ? (isId ? 'Link Disalin' : 'Copied') : (isId ? 'Salin Link Undang' : 'Copy Invite Link')}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-xl bg-[#1A130F] border border-[#2A2019] p-3">
+            <p className="text-[11px] text-[#9E9488]">{isId ? 'Total Diundang' : 'Invited'}</p>
+            <p className="text-lg font-extrabold text-white tabular-nums mt-0.5">
+              {wallet?.referralStats?.totalInvited ?? 0}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#1A130F] border border-sky-500/25 p-3">
+            <p className="text-[11px] text-sky-300">
+              {isId ? `Valid (≥${referralSpinQualifyMinutes}m)` : `Valid (≥${referralSpinQualifyMinutes}m)`}
+            </p>
+            <p className="text-lg font-extrabold text-sky-400 tabular-nums mt-0.5">
+              {wallet?.referralStats?.validSpinCount ?? 0}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#1A130F] border border-emerald-500/25 p-3">
+            <p className="text-[11px] text-emerald-300">{isId ? 'Spin Referral' : 'Referral Spins'}</p>
+            <p className="text-lg font-extrabold text-emerald-400 tabular-nums mt-0.5">
+              +{wallet?.referralStats?.totalSpinsEarned ?? 0}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+          {(wallet?.referrals ?? []).length === 0 ? (
+            <p className="text-xs text-[#8E8478] py-4 text-center">
+              {isId
+                ? 'Belum ada teman yang diundang. Bagikan link referral untuk dapatkan +1 Spin & +5.000 Poin!'
+                : 'No invited friends yet. Share your referral link to earn +1 Spin & +5,000 Pts!'}
+            </p>
+          ) : (
+            wallet!.referrals.map((ref) => {
+              const watchedSec = Math.max(0, ref.watchSeconds || 0);
+              const mins = Math.floor(watchedSec / 60);
+              const secs = watchedSec % 60;
+              const isValidSpin = Boolean(ref.spinRewardGranted || watchedSec >= referralSpinQualifySeconds);
+              const pct = isValidSpin
+                ? 100
+                : Math.min(99, Math.round((watchedSec / referralSpinQualifySeconds) * 100));
+              return (
+                <div
+                  key={ref.id}
+                  className="rounded-xl bg-[#1A130F] border border-[#2A2019] p-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white truncate">
+                      {ref.refereeDisplayName}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold tabular-nums ${
+                        isValidSpin
+                          ? 'bg-sky-500/15 border border-sky-400/35 text-sky-300'
+                          : 'bg-amber-500/15 border border-amber-500/30 text-amber-300'
+                      }`}
+                    >
+                      {isValidSpin
+                        ? isId
+                          ? 'Valid Referral · +1 Spin'
+                          : 'Valid Referral · +1 Spin'
+                        : `${mins}m ${secs}d / ${referralSpinQualifyMinutes}m`}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        isValidSpin ? 'bg-sky-400' : 'bg-amber-400'
+                      }`}
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      {/* Claim / Withdrawal Token GRAM + Real-time History */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Claim Gram Form */}
+        {/* Claim GRAM Form */}
         <section className="lg:col-span-5 rounded-2xl border border-[#2C221B] bg-[#140F0C] p-5 space-y-4">
           <div>
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <Wallet className="w-4 h-4 text-emerald-400" />
-              <span>{isId ? 'Klaim & Penarikan Saldo Gram' : 'Claim & Withdraw Gram'}</span>
+              <span>{isId ? 'Klaim Token GRAM Telegram' : 'Claim Telegram GRAM Tokens'}</span>
             </h2>
             <p className="text-xs text-[#9E9488] mt-0.5">
               {isId
-                ? `Minimal klaim ${minClaimGram} Gram. Saldo dipotong aman dan dicek admin.`
-                : `Minimum claim is ${minClaimGram} Gram. Requests are processed securely.`}
+                ? `Minimal klaim ${minClaimGram} GRAM ke Telegram Wallet, TON Wallet, e-wallet, atau bank.`
+                : `Minimum claim is ${minClaimGram} GRAM to Telegram Wallet, TON, e-wallet, or bank.`}
             </p>
           </div>
 
@@ -1050,7 +1165,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               <select
                 value={claimMethod}
                 onChange={(e) => setClaimMethod(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white focus:outline-none focus:border-amber-500"
+                className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white focus:outline-none focus:border-amber-500"
               >
                 {CLAIM_METHOD_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -1062,28 +1177,28 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
             <div>
               <label className="block text-[11px] font-semibold text-[#BDB3A8] mb-1">
-                {isId ? 'Jumlah Gram' : 'Gram Amount'}
+                {isId ? 'Jumlah Token GRAM' : 'GRAM Amount'}
               </label>
               <input
                 type="number"
-                step="0.001"
+                step="0.01"
                 min={minClaimGram}
                 value={claimGramInput}
                 onChange={(e) => setClaimGramInput(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white tabular-nums focus:outline-none focus:border-amber-500"
+                className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white tabular-nums focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-[#BDB3A8] mb-1">
-                {isId ? 'Nomor E-Wallet / Rekening / Alamat Wallet' : 'Account / Wallet Address'}
+                {isId ? 'Alamat Wallet TON / @Telegram / No. Rekening' : 'TON Wallet / @Telegram / Account'}
               </label>
               <input
                 type="text"
                 value={claimDestination}
                 onChange={(e) => setClaimDestination(e.target.value)}
-                placeholder={isId ? 'Contoh: 081234567890' : 'e.g. 0x... or account number'}
-                className="w-full px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white focus:outline-none focus:border-amber-500"
+                placeholder={isId ? 'Contoh: UQ... atau @username atau 0812...' : 'e.g. UQ..., @username, or account'}
+                className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1095,18 +1210,18 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 type="text"
                 value={claimHolder}
                 onChange={(e) => setClaimHolder(e.target.value)}
-                placeholder={isId ? 'Nama sesuai rekening' : 'Full legal name'}
-                className="w-full px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white focus:outline-none focus:border-amber-500"
+                placeholder={isId ? 'Nama sesuai wallet/rekening' : 'Full legal name'}
+                className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-[#0D0A08] border border-[#322720] text-xs text-white focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <button
               type="submit"
               disabled={submittingClaim || !wallet}
-              className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs md:text-sm disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs md:text-sm disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
             >
               {submittingClaim && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{isId ? 'Ajukan Klaim Gram' : 'Submit Gram Claim'}</span>
+              <span>{isId ? 'Ajukan Klaim Token GRAM' : 'Submit GRAM Claim'}</span>
             </button>
           </form>
         </section>
@@ -1124,14 +1239,14 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 [
                   { id: 'spins', label: isId ? 'Hadiah Spin' : 'Spin Wins' },
                   { id: 'exchanges', label: isId ? 'Tukar Poin' : 'Exchanges' },
-                  { id: 'claims', label: isId ? 'Klaim Gram' : 'Gram Claims' },
+                  { id: 'claims', label: isId ? 'Klaim GRAM' : 'GRAM Claims' },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setHistoryTab(tab.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                     historyTab === tab.id
                       ? 'bg-amber-500 text-black border-amber-400'
                       : 'bg-[#1D1611] text-[#BFB5AA] border-[#31261E] hover:border-amber-500/35'
@@ -1166,7 +1281,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                         item.isWin ? 'text-emerald-400' : 'text-zinc-400'
                       }`}
                     >
-                      {item.isWin ? `+${formatGramDisplay(item.gramAmount)} Gram` : 'Coba Lagi'}
+                      {item.isWin ? `+${formatGramDisplay(item.gramAmount)} GRAM` : 'Coba Lagi'}
                     </span>
                   </div>
                 ))
@@ -1202,7 +1317,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             {historyTab === 'claims' &&
               ((wallet?.gramClaims ?? []).length === 0 ? (
                 <p className="text-xs text-[#8E8478] py-8 text-center">
-                  {isId ? 'Belum ada pengajuan klaim Gram.' : 'No Gram claim requests yet.'}
+                  {isId ? 'Belum ada pengajuan klaim Token GRAM.' : 'No GRAM claim requests yet.'}
                 </p>
               ) : (
                 wallet!.gramClaims.map((cl) => (
@@ -1212,7 +1327,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   >
                     <div>
                       <p className="text-xs font-bold text-white">
-                        {formatGramDisplay(cl.gramAmount)} Gram · {cl.method.toUpperCase()}
+                        {formatGramDisplay(cl.gramAmount)} GRAM · {cl.method.toUpperCase()}
                       </p>
                       <p className="text-[11px] text-[#8E8478]">
                         {cl.destinationAccount} · {formatMiniAppTimestamp(cl.createdAt, isId)}

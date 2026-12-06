@@ -28,6 +28,8 @@ export const REWARDS_DEFAULTS = {
   episodeBonusPoints: 500, // Bonus selesai episode / misi ringan per episode terverifikasi
   episodeBonusMinWatchSeconds: 20,
   maxDailyEpisodeBonusCount: 3, // Maksimal 3 episode/hari = 1.500 poin/hari
+  referralSpinQualifySeconds: 900, // Minimal 15 menit (900 detik) tontonan terverifikasi = 1 Spin
+  referralSpinRewardTickets: 1, // +1 Spin per Valid Referral (>= 15 menit)
   referralQualifySeconds: 3_600, // 1 hour active verified watch
   referralBonusPoints: 5_000, // Bonus referral valid: 5.000 poin
   referralOngoingStepSeconds: 3_600, // Tiap +1 jam tambahan tontonan aktif referral yang sudah valid
@@ -51,11 +53,11 @@ export interface SpinSegmentConfig {
 
 export const SPIN_SEGMENTS: readonly SpinSegmentConfig[] = [
   {
-    id: 'gram_0001',
-    label: '0.001 Gram',
-    gramMicros: 1_000,
-    gramAmount: 0.001,
-    weight: 30,
+    id: 'gram_001',
+    label: '0.01 GRAM',
+    gramMicros: 10_000,
+    gramAmount: 0.01,
+    weight: 32,
     color: '#1C1614',
     accentColor: '#F59E0B',
     isWin: true,
@@ -65,57 +67,47 @@ export const SPIN_SEGMENTS: readonly SpinSegmentConfig[] = [
     label: 'Coba Lagi',
     gramMicros: 0,
     gramAmount: 0,
-    weight: 22,
+    weight: 26,
     color: '#261E1B',
     accentColor: '#9CA3AF',
     isWin: false,
   },
   {
-    id: 'gram_0002',
-    label: '0.002 Gram',
-    gramMicros: 2_000,
-    gramAmount: 0.002,
-    weight: 22,
+    id: 'gram_002',
+    label: '0.02 GRAM',
+    gramMicros: 20_000,
+    gramAmount: 0.02,
+    weight: 20,
     color: '#2A1818',
     accentColor: '#FBBF24',
     isWin: true,
   },
   {
-    id: 'gram_0005',
-    label: '0.005 Gram',
-    gramMicros: 5_000,
-    gramAmount: 0.005,
-    weight: 14,
+    id: 'gram_005',
+    label: '0.05 GRAM',
+    gramMicros: 50_000,
+    gramAmount: 0.05,
+    weight: 13,
     color: '#191412',
     accentColor: '#F59E0B',
     isWin: true,
   },
   {
-    id: 'gram_001',
-    label: '0.01 Gram',
-    gramMicros: 10_000,
-    gramAmount: 0.01,
-    weight: 8,
+    id: 'gram_01',
+    label: '0.1 GRAM',
+    gramMicros: 100_000,
+    gramAmount: 0.1,
+    weight: 7,
     color: '#3B1518',
     accentColor: '#FCD34D',
     isWin: true,
   },
   {
-    id: 'gram_005',
-    label: '0.05 Gram',
-    gramMicros: 50_000,
-    gramAmount: 0.05,
-    weight: 3,
-    color: '#2D1A0E',
-    accentColor: '#FDE68A',
-    isWin: true,
-  },
-  {
-    id: 'gram_01',
-    label: '0.1 Gram',
-    gramMicros: 100_000,
-    gramAmount: 0.1,
-    weight: 1,
+    id: 'gram_05',
+    label: '0.5 GRAM',
+    gramMicros: 500_000,
+    gramAmount: 0.5,
+    weight: 2,
     color: '#7F1D1D',
     accentColor: '#FEF08A',
     isWin: true,
@@ -413,6 +405,8 @@ export interface RewardsRuntimeValues {
   episodeBonusPoints: number;
   episodeBonusMinWatchSeconds: number;
   maxDailyEpisodeBonusCount: number;
+  referralSpinQualifySeconds: number;
+  referralSpinRewardTickets: number;
   referralQualifySeconds: number;
   referralBonusPoints: number;
   referralOngoingStepSeconds: number;
@@ -445,6 +439,8 @@ export function getRewardsRuntimeValues(): RewardsRuntimeValues {
     episodeBonusPoints,
     episodeBonusMinWatchSeconds,
     maxDailyEpisodeBonusCount,
+    referralSpinQualifySeconds,
+    referralSpinRewardTickets,
     referralQualifySeconds,
     referralBonusPoints,
     referralOngoingStepSeconds,
@@ -483,6 +479,8 @@ export function getRewardsRuntimeValues(): RewardsRuntimeValues {
     episodeBonusPoints,
     episodeBonusMinWatchSeconds,
     maxDailyEpisodeBonusCount,
+    referralSpinQualifySeconds,
+    referralSpinRewardTickets,
     referralQualifySeconds,
     referralBonusPoints,
     referralOngoingStepSeconds,

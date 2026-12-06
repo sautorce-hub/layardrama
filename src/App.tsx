@@ -3123,8 +3123,8 @@ export default function App() {
   ]);
 
   const trendingSearchPool = useMemo(() => {
-    if (trendingOnKanoItems.length > 0) {
-      return trendingOnKanoItems.slice(0, 10);
+    if (trendingOnLayarItems.length > 0) {
+      return trendingOnLayarItems.slice(0, 10);
     }
     if (homeCatalog && homeCatalog.trendingTop.length > 0) {
       return homeCatalog.trendingTop.slice(0, 10);
@@ -3136,7 +3136,7 @@ export default function App() {
       mlRankFeed.items
     ).slice(0, 10);
   }, [
-    trendingOnKanoItems,
+    trendingOnLayarItems,
     homeCatalog,
     dbRankingFeed.items,
     nsTrendingFeed.items,
@@ -3490,8 +3490,8 @@ export default function App() {
           const feed = b.rank.items.length > 0 ? b.rank : b.main;
           const adapter = ALL_PROVIDER_ADAPTERS[selectedExtra];
           const extraItems = dedupeDramaItems(
-            trendingOnKanoItems.length > 0
-              ? trendingOnKanoItems
+            trendingOnLayarItems.length > 0
+              ? trendingOnLayarItems
               : feed.items.length > 0
                 ? feed.items
                 : ssrFallbackPool.length > 0
@@ -3529,8 +3529,8 @@ export default function App() {
         }
 
         const primaryRankingItems =
-          trendingOnKanoItems.length > 0
-            ? trendingOnKanoItems
+          trendingOnLayarItems.length > 0
+            ? trendingOnLayarItems
             : selectedProvider === 'NetShort'
               ? nsTrendingFeed.items
               : selectedProvider === 'AnyReel'
@@ -4148,7 +4148,7 @@ export default function App() {
     selectedProvider,
     language,
     t,
-    trendingOnKanoItems,
+    trendingOnLayarItems,
     homeCatalog,
     homeLoading,
     homeError,
@@ -4355,7 +4355,7 @@ export default function App() {
                 dbDubbingFeed={dbDubbingFeed}
                 recommendedItems={recommendedItems}
                 newReleaseItems={newReleaseItems}
-                trendingItems={trendingOnKanoItems.slice(0, 12)}
+                trendingItems={trendingOnLayarItems.slice(0, 12)}
                 combinedAnimeItems={combinedAnimeItems}
                 combinedDubbingItems={combinedDubbingItems}
                 extraFeeds={extraFeeds}
@@ -4648,9 +4648,9 @@ export default function App() {
               <CarouselRow
                 title={t.sections.trendingNow}
                 icon={<Flame className="w-4 h-4 cd-accent-text shrink-0" />}
-                items={trendingOnKanoItems.slice(0, 12)}
-                loading={homeLoading && trendingOnKanoItems.length === 0}
-                error={trendingOnKanoItems.length > 0 ? null : homeError}
+                items={trendingOnLayarItems.slice(0, 12)}
+                loading={homeLoading && trendingOnLayarItems.length === 0}
+                error={trendingOnLayarItems.length > 0 ? null : homeError}
                 ranked
                 myListIds={myListIds}
                 onRetry={() => {
@@ -4825,6 +4825,8 @@ export default function App() {
                         { path: '/latest', label: t.sections.newReleases },
                         { path: '/trending', label: t.nav.trending },
                         { path: '/explore', label: t.nav.explore },
+                        { path: '/rewards', label: t.rewards.navLabel },
+                        { path: '/tg', label: t.nav.tgMiniApp },
                         { path: '/providers', label: t.nav.providers },
                         { path: '/genre/ceo-romance', label: 'CEO Romance' },
                         { path: '/genre/billionaire-revenge', label: 'Billionaire Revenge' },
@@ -4883,7 +4885,7 @@ export default function App() {
                           ...(homeCatalog?.trendingTop ?? []),
                           ...(homeCatalog?.hotReleases ?? []),
                           ...(homeCatalog?.catalogGrid ?? []),
-                          ...trendingOnKanoItems,
+                          ...trendingOnLayarItems,
                           ...recommendedItems,
                           ...newReleaseItems,
                           ...dbRankingFeed.items,

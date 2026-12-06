@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 
 process.env.KD_DISABLE_AUTO_LISTEN = '1';
 process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-audit';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 delete process.env.DATABASE_URL;
 
 import { createServerApp } from '../server';

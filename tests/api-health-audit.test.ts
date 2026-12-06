@@ -27,7 +27,7 @@ process.env.KD_DISABLE_DISK_CACHE = '1';
 process.env.KD_SKIP_EXTERNAL_FETCH = '1';
 process.env.ADMIN_PAYOUT_SECRET = 'test-admin-secret-api-audit';
 process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-api-audit';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 
 for (const key of SCRUBBED_ENV_KEYS) {
   delete process.env[key];
@@ -366,12 +366,12 @@ test('7. Dead/unreachable DB pool still serves 200 JSON on core public routes an
   const brokenPool = {
     connect: async () => {
       throw new Error(
-        'connect ECONNREFUSED postgres://secret_user:secret_pass@10.9.8.7:5432/kanodrama'
+        'connect ECONNREFUSED postgres://secret_user:secret_pass@10.9.8.7:5432/layardrama'
       );
     },
     query: async () => {
       throw new Error(
-        'connect ECONNREFUSED postgres://secret_user:secret_pass@10.9.8.7:5432/kanodrama'
+        'connect ECONNREFUSED postgres://secret_user:secret_pass@10.9.8.7:5432/layardrama'
       );
     },
   };

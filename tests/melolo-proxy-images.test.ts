@@ -12,7 +12,7 @@ process.env.KD_SKIP_DOTENV = '1';
 process.env.KD_DISABLE_DISK_CACHE = '1';
 process.env.ADMIN_PAYOUT_SECRET = 'test-admin-secret-melolo-proxy';
 process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-melolo-proxy';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 process.env.MOLA_API_TOKEN = 'test-mola-token-melolo-proxy';
 delete process.env.DATABASE_URL;
 

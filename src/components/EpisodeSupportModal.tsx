@@ -31,7 +31,7 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
     message:
-      'Dukung KanoDrama agar tetap gratis & lancar dengan melewati halaman sponsor sebelum melanjutkan episode berikutnya.',
+      'Dukung LayarDrama agar tetap gratis & lancar dengan melewati halaman sponsor sebelum melanjutkan episode berikutnya.',
     subNote:
       'Halaman sponsor akan terbuka di tab baru, dan episode pilihan Anda langsung diputar di sini.',
     continueBtn: (ep) => `Lanjut Nonton · Ep ${ep}`,
@@ -39,12 +39,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: 'Tutup',
   },
   en: {
-    brandTag: 'Support KanoDrama',
+    brandTag: 'Support LayarDrama',
     headingPrefix: 'Continue to Episode',
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
     message:
-      'Support KanoDrama to stay free and smooth by passing a brief sponsor page before continuing to the next episode.',
+      'Support LayarDrama to stay free and smooth by passing a brief sponsor page before continuing to the next episode.',
     subNote:
       'The sponsor page opens in a new tab while your selected episode starts playing right here.',
     continueBtn: (ep) => `Continue Watching · Ep ${ep}`,
@@ -52,12 +52,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: 'Close',
   },
   ms: {
-    brandTag: 'Sokong KanoDrama',
+    brandTag: 'Sokong LayarDrama',
     headingPrefix: 'Teruskan ke Episod',
     episodeLabel: 'Episod',
     ofEpisodes: (total) => `${total} Eps`,
     message:
-      'Sokong KanoDrama agar kekal percuma & lancar dengan melalui halaman penaja sebelum meneruskan ke episod seterusnya.',
+      'Sokong LayarDrama agar kekal percuma & lancar dengan melalui halaman penaja sebelum meneruskan ke episod seterusnya.',
     subNote:
       'Halaman penaja akan dibuka pada tab baharu dan episod anda akan terus dimainkan di sini.',
     continueBtn: (ep) => `Terus Menonton · Ep ${ep}`,
@@ -65,24 +65,24 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: 'Tutup',
   },
   cn: {
-    brandTag: '支持 KanoDrama',
+    brandTag: '支持 LayarDrama',
     headingPrefix: '继续观看第',
     episodeLabel: '第',
     ofEpisodes: (total) => `共 ${total} 集`,
     message:
-      '在继续观看下一集前浏览简短的赞助页面，支持 KanoDrama 保持免费与流畅播放。',
+      '在继续观看下一集前浏览简短的赞助页面，支持 LayarDrama 保持免费与流畅播放。',
     subNote: '赞助页面将在新标签页打开，当前剧集将立即在此播放。',
     continueBtn: (ep) => `继续观看 · 第 ${ep} 集`,
     cancelBtn: '取消',
     closeLabel: '关闭',
   },
   vi: {
-    brandTag: 'Ủng hộ KanoDrama',
+    brandTag: 'Ủng hộ LayarDrama',
     headingPrefix: 'Tiếp tục tới Tập',
     episodeLabel: 'Tập',
     ofEpisodes: (total) => `${total} Tập`,
     message:
-      'Ủng hộ KanoDrama luôn miễn phí và mượt mà bằng cách đi qua trang tài trợ ngắn trước khi xem tập tiếp theo.',
+      'Ủng hộ LayarDrama luôn miễn phí và mượt mà bằng cách đi qua trang tài trợ ngắn trước khi xem tập tiếp theo.',
     subNote:
       'Trang tài trợ sẽ mở ở tab mới và tập bạn chọn sẽ phát ngay tại đây.',
     continueBtn: (ep) => `Tiếp tục xem · Tập ${ep}`,
@@ -90,12 +90,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: 'Đóng',
   },
   es: {
-    brandTag: 'Apoya a KanoDrama',
+    brandTag: 'Apoya a LayarDrama',
     headingPrefix: 'Continuar al Episodio',
     episodeLabel: 'Episodio',
     ofEpisodes: (total) => `${total} Eps`,
     message:
-      'Apoya a KanoDrama para mantener el streaming gratuito y fluido pasando por una breve página patrocinada antes del siguiente episodio.',
+      'Apoya a LayarDrama para mantener el streaming gratuito y fluido pasando por una breve página patrocinada antes del siguiente episodio.',
     subNote:
       'La página patrocinada se abrirá en una nueva pestaña y tu episodio comenzará aquí mismo.',
     continueBtn: (ep) => `Seguir viendo · Ep ${ep}`,
@@ -103,12 +103,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: 'Cerrar',
   },
   ko: {
-    brandTag: 'KanoDrama 응원하기',
+    brandTag: 'LayarDrama 응원하기',
     headingPrefix: '다음 회차로 이동:',
     episodeLabel: '에피소드',
     ofEpisodes: (total) => `총 ${total}화`,
     message:
-      '다음 에피소드를 이어서 보기 전에 간단한 스폰서 페이지를 거쳐 KanoDrama가 무료로 원활하게 운영되도록 응원해 주세요.',
+      '다음 에피소드를 이어서 보기 전에 간단한 스폰서 페이지를 거쳐 LayarDrama가 무료로 원활하게 운영되도록 응원해 주세요.',
     subNote:
       '스폰서 페이지는 새 탭에서 열리며 선택한 에피소드가 바로 재생됩니다.',
     continueBtn: (ep) => `계속 시청하기 · ${ep}화`,
@@ -116,12 +116,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: '닫기',
   },
   ja: {
-    brandTag: 'KanoDrama を応援',
+    brandTag: 'LayarDrama を応援',
     headingPrefix: '次のエピソードへ:',
     episodeLabel: 'エピソード',
     ofEpisodes: (total) => `全${total}話`,
     message:
-      '次のエピソードを再生する前に短いスポンサーページを経由して、KanoDrama の無料・快適配信をご支援ください。',
+      '次のエピソードを再生する前に短いスポンサーページを経由して、LayarDrama の無料・快適配信をご支援ください。',
     subNote:
       'スポンサーページは新しいタブで開き、選択したエピソードがすぐ再生されます。',
     continueBtn: (ep) => `視聴を続ける · 第${ep}話`,
@@ -129,12 +129,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: '閉じる',
   },
   th: {
-    brandTag: 'สนับสนุน KanoDrama',
+    brandTag: 'สนับสนุน LayarDrama',
     headingPrefix: 'ดูต่อตอนที่',
     episodeLabel: 'ตอนที่',
     ofEpisodes: (total) => `${total} ตอน`,
     message:
-      'สนับสนุน KanoDrama ให้รับชมฟรีและลื่นไหลต่อไปโดยผ่านหน้าผู้สนับสนุนสั้นๆ ก่อนรับชมตอนถัดไป',
+      'สนับสนุน LayarDrama ให้รับชมฟรีและลื่นไหลต่อไปโดยผ่านหน้าผู้สนับสนุนสั้นๆ ก่อนรับชมตอนถัดไป',
     subNote:
       'หน้าผู้สนับสนุนจะเปิดในแท็บใหม่ และตอนที่คุณเลือกจะเริ่มเล่นที่นี่ทันที',
     continueBtn: (ep) => `ดูต่อ · ตอนที่ ${ep}`,
@@ -142,12 +142,12 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     closeLabel: 'ปิด',
   },
   tl: {
-    brandTag: 'Suportahan ang KanoDrama',
+    brandTag: 'Suportahan ang LayarDrama',
     headingPrefix: 'Magpatuloy sa Episode',
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
     message:
-      'Suportahan ang KanoDrama upang manatiling libre at maayos ang panonood sa pamamagitan ng pagdaan sa pahina ng sponsor bago ang susunod na episode.',
+      'Suportahan ang LayarDrama upang manatiling libre at maayos ang panonood sa pamamagitan ng pagdaan sa pahina ng sponsor bago ang susunod na episode.',
     subNote:
       'Magbubukas ang sponsor page sa bagong tab habang agad na tutugtog ang episode dito.',
     continueBtn: (ep) => `Magpatuloy Manood · Ep ${ep}`,

@@ -64,7 +64,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     h1: 'Best CEO Vertical Short Dramas Online in HD',
     title: 'Genre CEO Dramas — Watch Free Best Short Series HD | LayarDrama',
     description:
-      'Explore the CEO genre catalog: trending boss romances, secret tycoons, and office power-couple vertical short dramas in HD on KanoDrama.',
+      'Explore the CEO genre catalog: trending boss romances, secret tycoons, and office power-couple vertical short dramas in HD on LayarDrama.',
     intro:
       'Discover binge-worthy CEO short dramas featuring dominant tech moguls, contract marriages, hidden identities, and unforgettable boardroom twists across 82+ global platforms.',
     genre: 'CEO',
@@ -76,9 +76,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'romance',
     label: 'Romance',
     h1: 'Top Romance Vertical Short Dramas & Love Stories',
-    title: 'Genre Romance — Watch Free Top Love Stories HD | KanoDrama',
+    title: 'Genre Romance — Watch Free Top Love Stories HD | LayarDrama',
     description:
-      'Browse the Romance genre directory featuring second-chance love stories, sweet crushes, and flash marriage vertical dramas in HD on KanoDrama.',
+      'Browse the Romance genre directory featuring second-chance love stories, sweet crushes, and flash marriage vertical dramas in HD on LayarDrama.',
     intro:
       'Explore heartwarming first loves, whirlwind flash marriages, and passionate reunion mini-series crafted in crisp 9:16 vertical cinema quality with English and Indonesian subtitles.',
     genre: 'Romance',
@@ -90,9 +90,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'billionaire',
     label: 'Billionaire',
     h1: 'Trending Billionaire Short Dramas & Secret Heir Series',
-    title: 'Genre Billionaire — Watch Free Secret Heir Dramas HD | KanoDrama',
+    title: 'Genre Billionaire — Watch Free Secret Heir Dramas HD | LayarDrama',
     description:
-      'Explore the Billionaire genre hub for undercover tycoon sagas, luxury heiress twists, and secret empire short dramas in HD on KanoDrama.',
+      'Explore the Billionaire genre hub for undercover tycoon sagas, luxury heiress twists, and secret empire short dramas in HD on LayarDrama.',
     intro:
       'Watch underdog heroes reveal secret multi-billion empires and humble brides marry into the world’s wealthiest families—updated daily with fast episode streaming.',
     genre: 'Billionaire',
@@ -104,9 +104,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'revenge',
     label: 'Revenge',
     h1: 'Best Revenge & Rebirth Short Dramas Online',
-    title: 'Genre Revenge & Rebirth — Watch Free Short Dramas HD | KanoDrama',
+    title: 'Genre Revenge & Rebirth — Watch Free Short Dramas HD | LayarDrama',
     description:
-      'Stream the Revenge genre catalog packed with betrayal payback arcs, reborn heiresses, and high-stakes time-loop thrillers in HD on KanoDrama.',
+      'Stream the Revenge genre catalog packed with betrayal payback arcs, reborn heiresses, and high-stakes time-loop thrillers in HD on LayarDrama.',
     intro:
       'Experience gripping payback plots, reborn heiresses reclaiming their destiny, and poetic justice delivered minute-by-minute in sharp HD vertical episodes.',
     genre: 'Revenge',
@@ -118,9 +118,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'fantasy',
     label: 'Fantasy',
     h1: 'Fantasy, Cultivation & Supernatural Short Dramas',
-    title: 'Genre Fantasy & Cultivation — Watch Free Dramas HD | KanoDrama',
+    title: 'Genre Fantasy & Cultivation — Watch Free Dramas HD | LayarDrama',
     description:
-      'Dive into the Fantasy genre catalog with immortal cultivation, dragon gods, time travel, and supernatural romance mini-series on KanoDrama.',
+      'Dive into the Fantasy genre catalog with immortal cultivation, dragon gods, time travel, and supernatural romance mini-series on LayarDrama.',
     intro:
       'Step into worlds of immortal masters, hidden dragon kings, mythical systems, and supernatural romance with seamless multi-provider HD playback.',
     genre: 'Fantasy',
@@ -132,9 +132,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'historical',
     label: 'Historical',
     h1: 'Historical Palace & Royal Dynasty Short Dramas',
-    title: 'Genre Historical Palace — Watch Free Costume Dramas | KanoDrama',
+    title: 'Genre Historical Palace — Watch Free Costume Dramas | LayarDrama',
     description:
-      'Explore the Historical genre collection of royal palace intrigue, emperor romance, and ancient dynasty costume short dramas in HD on KanoDrama.',
+      'Explore the Historical genre collection of royal palace intrigue, emperor romance, and ancient dynasty costume short dramas in HD on LayarDrama.',
     intro:
       'Immerse yourself in royal court rivalries, noble generals, and forbidden palace love stories rendered with rich period costumes and dramatic cliffhangers.',
     genre: 'Historical',
@@ -146,9 +146,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'action',
     label: 'Action',
     h1: 'Action, Martial Arts & Undercover Agent Short Dramas',
-    title: 'Genre Action & Martial Arts — Watch Free Series HD | KanoDrama',
+    title: 'Genre Action & Martial Arts — Watch Free Series HD | LayarDrama',
     description:
-      'Watch the Action genre lineup of martial arts masters, special forces heroes, and undercover bodyguard vertical short dramas in HD on KanoDrama.',
+      'Watch the Action genre lineup of martial arts masters, special forces heroes, and undercover bodyguard vertical short dramas in HD on LayarDrama.',
     intro:
       'High-impact choreography, fearless lone warriors, and covert protectors defending those they love across explosive short-form episodes.',
     genre: 'Action',
@@ -160,9 +160,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'dubbed',
     label: 'Dubbed Series',
     h1: 'English & Multi-Language Dubbed Short Dramas',
-    title: 'Genre Dubbed Series — Watch Free Voiceover Dramas HD | KanoDrama',
+    title: 'Genre Dubbed Series — Watch Free Voiceover Dramas HD | LayarDrama',
     description:
-      'Browse the Dubbed genre catalog featuring clear voiceovers and synchronized subtitles across top Asian short-drama platforms on KanoDrama.',
+      'Browse the Dubbed genre catalog featuring clear voiceovers and synchronized subtitles across top Asian short-drama platforms on LayarDrama.',
     intro:
       'Prefer hands-free bingeing? Browse full-season dubbed short dramas ready for instant vertical playback without missing a single line of dialogue.',
     genre: 'Dubbed',
@@ -174,9 +174,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'ceo-romance',
     label: 'CEO Romance',
     h1: 'Best CEO Romance Short Dramas & Contract Marriage Hits',
-    title: 'Genre CEO Romance — Watch Free Boss Love Series HD | KanoDrama',
+    title: 'Genre CEO Romance — Watch Free Boss Love Series HD | LayarDrama',
     description:
-      'Watch top-rated CEO Romance genre vertical short dramas, cold boss falls first tropes, and secret office love stories in HD on KanoDrama.',
+      'Watch top-rated CEO Romance genre vertical short dramas, cold boss falls first tropes, and secret office love stories in HD on LayarDrama.',
     intro:
       'From icy billionaires falling head-over-heels to whirlwind contract marriages turned real love, stream the most popular CEO romance short dramas in one curated hub.',
     genre: 'CEO',
@@ -189,9 +189,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'billionaire-revenge',
     label: 'Billionaire Revenge',
     h1: 'Billionaire Revenge & Hidden Identity Payback Dramas',
-    title: 'Genre Billionaire Revenge — Watch Free Payback Hits | KanoDrama',
+    title: 'Genre Billionaire Revenge — Watch Free Payback Hits | LayarDrama',
     description:
-      'Watch explosive Billionaire Revenge genre short dramas where underestimated heirs expose traitors and reclaim their empire in HD on KanoDrama.',
+      'Watch explosive Billionaire Revenge genre short dramas where underestimated heirs expose traitors and reclaim their empire in HD on LayarDrama.',
     intro:
       'Nothing beats the moment a disguised tycoon drops the mask. Explore top billionaire revenge mini-series packed with high-society karma and fast-paced cliffhangers.',
     genre: 'Revenge',
@@ -204,9 +204,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'hidden-identity-ceo',
     label: 'Hidden Identity CEO',
     h1: 'Hidden Identity CEO & Undercover Tycoon Short Dramas',
-    title: 'Genre Hidden Identity CEO — Undercover Tycoon HD | KanoDrama',
+    title: 'Genre Hidden Identity CEO — Undercover Tycoon HD | LayarDrama',
     description:
-      'Watch undercover billionaire and Hidden Identity CEO genre vertical short dramas in HD with instant episode streaming on KanoDrama.',
+      'Watch undercover billionaire and Hidden Identity CEO genre vertical short dramas in HD with instant episode streaming on LayarDrama.',
     intro:
       'Disguised as delivery drivers, interns, or humble spouses—discover fan-favorite hidden identity CEO dramas that deliver unforgettable reveal scenes.',
     genre: 'CEO',
@@ -219,9 +219,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'flash-marriage-romance',
     label: 'Flash Marriage Romance',
     h1: 'Flash Marriage & Instant Husband Romance Short Dramas',
-    title: 'Genre Flash Marriage — Instant Husband Romance HD | KanoDrama',
+    title: 'Genre Flash Marriage — Instant Husband Romance HD | LayarDrama',
     description:
-      'Watch trending Flash Marriage Romance genre short dramas where strangers wed overnight and discover unexpected love and wealth on KanoDrama.',
+      'Watch trending Flash Marriage Romance genre short dramas where strangers wed overnight and discover unexpected love and wealth on LayarDrama.',
     intro:
       'Spontaneous courthouse weddings, secret billionaire grooms, and heartwarming slow-burn affection—binge complete flash marriage short dramas in HD.',
     genre: 'Romance',
@@ -234,9 +234,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'completed-ceo-romance',
     label: 'Completed CEO Romance',
     h1: 'Completed CEO Romance Short Dramas (Full Seasons)',
-    title: 'Genre Completed CEO Romance — Watch Full Seasons | KanoDrama',
+    title: 'Genre Completed CEO Romance — Watch Full Seasons | LayarDrama',
     description:
-      'Watch completed CEO Romance genre short dramas from Episode 1 to the finale with zero waiting on KanoDrama.',
+      'Watch completed CEO Romance genre short dramas from Episode 1 to the finale with zero waiting on LayarDrama.',
     intro:
       'Binge finished CEO romance seasons start-to-finish without cliffhanger delays. Every series here includes full completed episode arcs ready to stream.',
     genre: 'CEO',
@@ -249,9 +249,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'completed-short-dramas',
     label: 'Completed Full Series',
     h1: 'Completed Vertical Short Dramas — Watch Free Full Seasons',
-    title: 'Genre Completed Series — Watch Free Full Seasons | KanoDrama',
+    title: 'Genre Completed Series — Watch Free Full Seasons | LayarDrama',
     description:
-      'Watch 100% completed vertical short drama series from premiere to finale in crisp HD across 82+ platforms on KanoDrama.',
+      'Watch 100% completed vertical short drama series from premiere to finale in crisp HD across 82+ platforms on LayarDrama.',
     intro:
       'Skip the wait for weekly updates. Browse full-length completed short drama seasons sorted by top viewer ratings and ready for marathon streaming.',
     status: 'Completed',
@@ -263,9 +263,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'top-rated-romance',
     label: 'Top Rated Romance',
     h1: 'Highest Rated Romance Short Dramas of 2026',
-    title: 'Genre Top Rated Romance — Best Love Mini-Series | KanoDrama',
+    title: 'Genre Top Rated Romance — Best Love Mini-Series | LayarDrama',
     description:
-      'Watch the highest-rated Romance genre short dramas loved by global viewers—handpicked emotional hits in crisp HD on KanoDrama.',
+      'Watch the highest-rated Romance genre short dramas loved by global viewers—handpicked emotional hits in crisp HD on LayarDrama.',
     intro:
       'Curated by viewer ratings and repeat replays, these top-rated romance short dramas deliver unforgettable chemistry, sharp pacing, and high production value.',
     genre: 'Romance',
@@ -277,9 +277,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'rebirth-revenge',
     label: 'Rebirth & Time-Loop',
     h1: 'Rebirth & Second-Chance Revenge Short Dramas',
-    title: 'Genre Rebirth & Time-Loop — Second-Chance Dramas | KanoDrama',
+    title: 'Genre Rebirth & Time-Loop — Second-Chance Dramas | LayarDrama',
     description:
-      'Watch reborn heiress and second-chance time-travel Rebirth genre short dramas where heroes rewrite fate in HD on KanoDrama.',
+      'Watch reborn heiress and second-chance time-travel Rebirth genre short dramas where heroes rewrite fate in HD on LayarDrama.',
     intro:
       'Sent back in time after a tragic betrayal, watch fierce protagonists outsmart schemers, protect loved ones, and rise to the top.',
     genre: 'Revenge',
@@ -292,9 +292,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'royal-palace-drama',
     label: 'Royal Palace & Empress',
     h1: 'Royal Palace, Empress & Court Intrigue Short Dramas',
-    title: 'Genre Royal Palace & Empress — Watch Free Dramas HD | KanoDrama',
+    title: 'Genre Royal Palace & Empress — Watch Free Dramas HD | LayarDrama',
     description:
-      'Watch imperial palace intrigue, strong empress comebacks, and royal romance vertical short dramas in HD on KanoDrama.',
+      'Watch imperial palace intrigue, strong empress comebacks, and royal romance vertical short dramas in HD on LayarDrama.',
     intro:
       'Enter opulent imperial courts filled with strategic alliances, forbidden royal love, and dramatic throne room reversals.',
     genre: 'Historical',
@@ -307,9 +307,9 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'best-vertical-short-dramas',
     label: 'Best Vertical Dramas',
     h1: 'Best Vertical Short Dramas & Viral Mini-Series Worldwide',
-    title: 'Genre Best Vertical Dramas — Viral Short Series HD | KanoDrama',
+    title: 'Genre Best Vertical Dramas — Viral Short Series HD | LayarDrama',
     description:
-      'Watch the most-watched vertical 9:16 short dramas trending globally across DramaBox V2, NetShort, ReelShort V2, and 79+ platforms on KanoDrama.',
+      'Watch the most-watched vertical 9:16 short dramas trending globally across DramaBox V2, NetShort, ReelShort V2, and 79+ platforms on LayarDrama.',
     intro:
       'Your global gateway to the top vertical micro-dramas taking over mobile screens—ranked by real-time views, completion rates, and audience ratings.',
     sort: 'popular',
@@ -323,15 +323,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-china-terbaru',
     label: 'Drama China Terbaru',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama China Terbaru Sub Indo HD — Nonton Online | KanoDrama',
-    title: 'Drama China Terbaru — Latest Chinese Short Dramas | KanoDrama',
-    genreTitle: 'Koleksi Drama China Terbaru Sub Indo HD | KanoDrama',
+    titleId: 'Drama China Terbaru Sub Indo HD — Nonton Online | LayarDrama',
+    title: 'Drama China Terbaru — Latest Chinese Short Dramas | LayarDrama',
+    genreTitle: 'Koleksi Drama China Terbaru Sub Indo HD | LayarDrama',
     h1Id: 'Drama China Terbaru — Koleksi Short Drama Mandarin Sub Indo HD',
     h1: 'Drama China Terbaru — Latest Chinese Vertical Short Dramas HD',
     descriptionId:
-      'Nonton drama china terbaru sub Indo gratis kualitas HD di KanoDrama. Update harian serial pendek Mandarin penuh episode tanpa iklan.',
+      'Nonton drama china terbaru sub Indo gratis kualitas HD di LayarDrama. Update harian serial pendek Mandarin penuh episode tanpa iklan.',
     description:
-      'Watch Drama China Terbaru (latest Chinese short dramas) with Indonesian and English subtitles in crisp vertical HD on KanoDrama.',
+      'Watch Drama China Terbaru (latest Chinese short dramas) with Indonesian and English subtitles in crisp vertical HD on LayarDrama.',
     introId:
       'Temukan koleksi drama china terbaru sub Indo dengan alur cerita cepat, romansa CEO, kisah pewaris rahasia, dan rilis harian dari berbagai platform populer.',
     intro:
@@ -350,15 +350,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-korea-terbaru',
     label: 'Drama Korea Terbaru',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama Korea Terbaru Sub Indo HD — Streaming Gratis | KanoDrama',
-    title: 'Drama Korea Terbaru — Latest Korean Short Dramas | KanoDrama',
-    genreTitle: 'Koleksi Drama Korea Terbaru Sub Indo HD | KanoDrama',
+    titleId: 'Drama Korea Terbaru Sub Indo HD — Streaming Gratis | LayarDrama',
+    title: 'Drama Korea Terbaru — Latest Korean Short Dramas | LayarDrama',
+    genreTitle: 'Koleksi Drama Korea Terbaru Sub Indo HD | LayarDrama',
     h1Id: 'Drama Korea Terbaru — Serial Pendek & K-Drama Pilihan Sub Indo',
     h1: 'Drama Korea Terbaru — Trending Korean Short Dramas & Mini-Series',
     descriptionId:
-      'Streaming drama korea terbaru sub Indo HD gratis di KanoDrama. Temukan K-drama pendek romantis, balas dendam, dan cerita seru setiap hari.',
+      'Streaming drama korea terbaru sub Indo HD gratis di LayarDrama. Temukan K-drama pendek romantis, balas dendam, dan cerita seru setiap hari.',
     description:
-      'Stream Drama Korea Terbaru (latest Korean short dramas) with crisp HD video and multi-language subtitles ad-free on KanoDrama.',
+      'Stream Drama Korea Terbaru (latest Korean short dramas) with crisp HD video and multi-language subtitles ad-free on LayarDrama.',
     introId:
       'Nikmati pilihan drama korea terbaru sub Indo dengan episode ringkas penuh emosi, akting memikat, dan kualitas streaming HD yang lancar.',
     intro:
@@ -377,15 +377,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'nonton-film-pendek-online',
     label: 'Nonton Film Pendek Online',
     preferredBasePath: 'sub-menu',
-    titleId: 'Nonton Film Pendek Online Gratis HD Sub Indo | KanoDrama',
-    title: 'Nonton Film Pendek Online — Stream Short Films HD | KanoDrama',
-    genreTitle: 'Katalog Nonton Film Pendek Online HD | KanoDrama',
+    titleId: 'Nonton Film Pendek Online Gratis HD Sub Indo | LayarDrama',
+    title: 'Nonton Film Pendek Online — Stream Short Films HD | LayarDrama',
+    genreTitle: 'Katalog Nonton Film Pendek Online HD | LayarDrama',
     h1Id: 'Nonton Film Pendek Online — Streaming Vertikal HD Sub Indo',
     h1: 'Nonton Film Pendek Online — Free HD Vertical Short Films',
     descriptionId:
-      'Nonton film pendek online gratis tanpa iklan di KanoDrama. Koleksi micro-drama dan film pendek sub Indo kualitas HD siap tonton di ponsel maupun desktop.',
+      'Nonton film pendek online gratis tanpa iklan di LayarDrama. Koleksi micro-drama dan film pendek sub Indo kualitas HD siap tonton di ponsel maupun desktop.',
     description:
-      'Nonton Film Pendek Online free in Full HD on KanoDrama—instant streaming of vertical mini-movies and short dramas with subtitles.',
+      'Nonton Film Pendek Online free in Full HD on LayarDrama—instant streaming of vertical mini-movies and short dramas with subtitles.',
     introId:
       'Akses katalog lengkap untuk nonton film pendek online secara instan dengan pemutar adaptif 9:16, dukungan subtitle Indonesia, dan progres tontonan tersimpan.',
     intro:
@@ -403,15 +403,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'sinopsis-drama-pendek',
     label: 'Sinopsis Drama Pendek',
     preferredBasePath: 'sub-menu',
-    titleId: 'Sinopsis Drama Pendek Lengkap & Daftar Episode | KanoDrama',
-    title: 'Sinopsis Drama Pendek — Story Summaries & Guides | KanoDrama',
-    genreTitle: 'Panduan Sinopsis Drama Pendek Lengkap | KanoDrama',
+    titleId: 'Sinopsis Drama Pendek Lengkap & Daftar Episode | LayarDrama',
+    title: 'Sinopsis Drama Pendek — Story Summaries & Guides | LayarDrama',
+    genreTitle: 'Panduan Sinopsis Drama Pendek Lengkap | LayarDrama',
     h1Id: 'Sinopsis Drama Pendek — Ringkasan Cerita & Panduan Episode',
     h1: 'Sinopsis Drama Pendek — Complete Story Synopses & Episodes',
     descriptionId:
-      'Baca sinopsis drama pendek lengkap sebelum menonton di KanoDrama. Tersedia ringkasan alur cerita, jumlah episode, dan tautan streaming sub Indo HD.',
+      'Baca sinopsis drama pendek lengkap sebelum menonton di LayarDrama. Tersedia ringkasan alur cerita, jumlah episode, dan tautan streaming sub Indo HD.',
     description:
-      'Read complete Sinopsis Drama Pendek story summaries, character previews, and full episode guides before streaming on KanoDrama.',
+      'Read complete Sinopsis Drama Pendek story summaries, character previews, and full episode guides before streaming on LayarDrama.',
     introId:
       'Jelajahi halaman sinopsis drama pendek yang merangkum konflik utama, daftar episode, dan detail pemeran sebelum Anda mulai menonton episode pertama.',
     intro:
@@ -429,15 +429,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-romantis-pendek',
     label: 'Drama Romantis Pendek',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama Romantis Pendek Sub Indo HD — Kisah Cinta | KanoDrama',
-    title: 'Drama Romantis Pendek — Best Romance Mini-Series | KanoDrama',
-    genreTitle: 'Koleksi Drama Romantis Pendek Sub Indo | KanoDrama',
+    titleId: 'Drama Romantis Pendek Sub Indo HD — Kisah Cinta | LayarDrama',
+    title: 'Drama Romantis Pendek — Best Romance Mini-Series | LayarDrama',
+    genreTitle: 'Koleksi Drama Romantis Pendek Sub Indo | LayarDrama',
     h1Id: 'Drama Romantis Pendek — Serial Cinta & Pernikahan Kontrak',
     h1: 'Drama Romantis Pendek — Contract Marriage & Love Stories',
     descriptionId:
-      'Nonton drama romantis pendek sub Indo HD paling bikin baper di KanoDrama. Pilihan cinta pertama, pernikahan kontrak, dan CEO romantis full episode.',
+      'Nonton drama romantis pendek sub Indo HD paling bikin baper di LayarDrama. Pilihan cinta pertama, pernikahan kontrak, dan CEO romantis full episode.',
     description:
-      'Watch Drama Romantis Pendek featuring heartwarming love stories, flash marriages, and sweet CEO romances in HD on KanoDrama.',
+      'Watch Drama Romantis Pendek featuring heartwarming love stories, flash marriages, and sweet CEO romances in HD on LayarDrama.',
     introId:
       'Kumpulan drama romantis pendek pilihan dengan kisah cinta manis, pernikahan mendadak, dan chemistry kuat yang seru ditonton maraton.',
     intro:
@@ -456,15 +456,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-balas-dendam-pendek',
     label: 'Drama Balas Dendam Pendek',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama Balas Dendam Pendek Sub Indo HD — Karma | KanoDrama',
-    title: 'Drama Balas Dendam Pendek — Payback Short Series | KanoDrama',
-    genreTitle: 'Koleksi Drama Balas Dendam Pendek HD | KanoDrama',
+    titleId: 'Drama Balas Dendam Pendek Sub Indo HD — Karma | LayarDrama',
+    title: 'Drama Balas Dendam Pendek — Payback Short Series | LayarDrama',
+    genreTitle: 'Koleksi Drama Balas Dendam Pendek HD | LayarDrama',
     h1Id: 'Drama Balas Dendam Pendek — Kisah Reborn & Pengkhianatan',
     h1: 'Drama Balas Dendam Pendek — Rebirth & Payback Short Dramas',
     descriptionId:
-      'Streaming drama balas dendam pendek sub Indo HD di KanoDrama. Saksikan pembalikan nasib pewaris tersembunyi, kisah reborn, dan karma penuh ketegangan.',
+      'Streaming drama balas dendam pendek sub Indo HD di LayarDrama. Saksikan pembalikan nasib pewaris tersembunyi, kisah reborn, dan karma penuh ketegangan.',
     description:
-      'Stream Drama Balas Dendam Pendek packed with rebirth comebacks, secret heirs, and thrilling payback arcs in HD on KanoDrama.',
+      'Stream Drama Balas Dendam Pendek packed with rebirth comebacks, secret heirs, and thrilling payback arcs in HD on LayarDrama.',
     introId:
       'Saksikan drama balas dendam pendek paling menegangkan, mulai dari tokoh utama yang terlahir kembali hingga pewaris rahasia yang membongkar pengkhianatan.',
     intro:
@@ -483,15 +483,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'nonton-drama-tanpa-iklan',
     label: 'Nonton Drama Tanpa Iklan',
     preferredBasePath: 'sub-menu',
-    titleId: 'Nonton Drama Tanpa Iklan Gratis Full Episode HD | KanoDrama',
-    title: 'Nonton Drama Tanpa Iklan — Ad-Free Short Dramas | KanoDrama',
-    genreTitle: 'Portal Nonton Drama Tanpa Iklan HD | KanoDrama',
+    titleId: 'Nonton Drama Tanpa Iklan Gratis Full Episode HD | LayarDrama',
+    title: 'Nonton Drama Tanpa Iklan — Ad-Free Short Dramas | LayarDrama',
+    genreTitle: 'Portal Nonton Drama Tanpa Iklan HD | LayarDrama',
     h1Id: 'Nonton Drama Tanpa Iklan — Streaming Cepat & Jernih Full HD',
     h1: 'Nonton Drama Tanpa Iklan — Ad-Free HD Short Drama Streaming',
     descriptionId:
-      'Nikmati nonton drama tanpa iklan yang mengganggu di KanoDrama. Pemutaran cepat, episode lengkap sub Indo HD, dan bebas gangguan pop-up.',
+      'Nikmati nonton drama tanpa iklan yang mengganggu di LayarDrama. Pemutaran cepat, episode lengkap sub Indo HD, dan bebas gangguan pop-up.',
     description:
-      'Enjoy Nonton Drama Tanpa Iklan on KanoDrama with fast, uninterrupted ad-free HD vertical short drama streaming.',
+      'Enjoy Nonton Drama Tanpa Iklan on LayarDrama with fast, uninterrupted ad-free HD vertical short drama streaming.',
     introId:
       'Rasakan kenyamanan nonton drama tanpa iklan dengan transisi episode otomatis, pemuatan video cepat, dan kualitas gambar tajam hingga episode terakhir.',
     intro:
@@ -510,15 +510,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'daftar-drama-terbaru',
     label: 'Daftar Drama Terbaru',
     preferredBasePath: 'sub-menu',
-    titleId: 'Daftar Drama Terbaru Hari Ini — Rilis Sub Indo | KanoDrama',
-    title: 'Daftar Drama Terbaru — Fresh Short Drama Index | KanoDrama',
-    genreTitle: 'Indeks Daftar Drama Terbaru Sub Indo | KanoDrama',
+    titleId: 'Daftar Drama Terbaru Hari Ini — Rilis Sub Indo | LayarDrama',
+    title: 'Daftar Drama Terbaru — Fresh Short Drama Index | LayarDrama',
+    genreTitle: 'Indeks Daftar Drama Terbaru Sub Indo | LayarDrama',
     h1Id: 'Daftar Drama Terbaru — Update Serial Pendek Asia Terkini',
     h1: 'Daftar Drama Terbaru — Newest Short Drama Releases Index',
     descriptionId:
-      'Cek daftar drama terbaru yang baru rilis hari ini di KanoDrama. Katalog lengkap serial pendek China, Korea, dan Asia sub Indo kualitas HD.',
+      'Cek daftar drama terbaru yang baru rilis hari ini di LayarDrama. Katalog lengkap serial pendek China, Korea, dan Asia sub Indo kualitas HD.',
     description:
-      'Browse Daftar Drama Terbaru on KanoDrama featuring daily newly released Chinese, Korean, and Asian short dramas in HD.',
+      'Browse Daftar Drama Terbaru on LayarDrama featuring daily newly released Chinese, Korean, and Asian short dramas in HD.',
     introId:
       'Pantau daftar drama terbaru yang diperbarui setiap hari dari puluhan penyedia resmi—lengkap dengan jumlah episode, genre, dan akses tonton instan.',
     intro:
@@ -533,28 +533,28 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     ],
   },
   {
-    slug: 'kanodrama',
-    label: 'KanoDrama',
+    slug: 'layardrama',
+    label: 'LayarDrama',
     preferredBasePath: 'sub-menu',
-    titleId: 'KanoDrama — Nonton Drama Pendek & Serial Asia Sub Indo HD',
-    title: 'KanoDrama — Free Vertical Short Dramas & Asian Series HD',
-    genreTitle: 'Katalog Resmi KanoDrama — Drama Pendek Sub Indo HD',
-    h1Id: 'KanoDrama — Portal Resmi Drama Pendek & Streaming Asia HD',
-    h1: 'KanoDrama — Official Short Drama & Asian Series Hub in HD',
+    titleId: 'LayarDrama — Nonton Drama Pendek & Serial Asia Sub Indo HD',
+    title: 'LayarDrama — Free Vertical Short Dramas & Asian Series HD',
+    genreTitle: 'Katalog Resmi LayarDrama — Drama Pendek Sub Indo HD',
+    h1Id: 'LayarDrama — Portal Resmi Drama Pendek & Streaming Asia HD',
+    h1: 'LayarDrama — Official Short Drama & Asian Series Hub in HD',
     descriptionId:
-      'KanoDrama adalah platform streaming drama pendek vertikal, serial China, Korea, dan film Asia sub Indo gratis tanpa iklan dengan kualitas HD.',
+      'LayarDrama adalah platform streaming drama pendek vertikal, serial China, Korea, dan film Asia sub Indo gratis tanpa iklan dengan kualitas HD.',
     description:
-      'KanoDrama is your streaming destination for free ad-free vertical short dramas, Asian mini-series, and HD movies with subtitles.',
+      'LayarDrama is your streaming destination for free ad-free vertical short dramas, Asian mini-series, and HD movies with subtitles.',
     introId:
-      'Selamat datang di halaman resmi KanoDrama—jelajahi ribuan judul drama pendek vertikal, serial Asia terpopuler, dan fitur poin hadiah dalam satu tempat.',
+      'Selamat datang di halaman resmi LayarDrama—jelajahi ribuan judul drama pendek vertikal, serial Asia terpopuler, dan fitur poin hadiah dalam satu tempat.',
     intro:
-      'Welcome to KanoDrama—explore curated vertical short dramas, trending Asian series, and multi-provider HD streaming in one hub.',
+      'Welcome to LayarDrama—explore curated vertical short dramas, trending Asian series, and multi-provider HD streaming in one hub.',
     sort: 'popular',
     searchFallbackQuery: 'CEO',
     keywords: [
-      'kanodrama',
-      'kano drama live',
-      'nonton drama pendek kanodrama',
+      'layardrama',
+      'layar drama xyz',
+      'nonton drama pendek layardrama',
       'streaming drama asia sub indo',
     ],
   },
@@ -562,15 +562,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'watch-short-dramas-online',
     label: 'Watch Short Dramas Online',
     preferredBasePath: 'sub-menu',
-    titleId: 'Watch Short Dramas Online Sub Indo & English HD | KanoDrama',
-    title: 'Watch Short Dramas Online Free in Full HD | KanoDrama',
-    genreTitle: 'Watch Short Dramas Online — Vertical Series | KanoDrama',
+    titleId: 'Watch Short Dramas Online Sub Indo & English HD | LayarDrama',
+    title: 'Watch Short Dramas Online Free in Full HD | LayarDrama',
+    genreTitle: 'Watch Short Dramas Online — Vertical Series | LayarDrama',
     h1Id: 'Watch Short Dramas Online — Streaming Drama Pendek HD Gratis',
     h1: 'Watch Short Dramas Online — Free Vertical Mini-Series in HD',
     descriptionId:
-      'Watch short dramas online gratis di KanoDrama dengan subtitle Indonesia dan Inggris. Ribuan episode drama vertikal HD siap tonton instan.',
+      'Watch short dramas online gratis di LayarDrama dengan subtitle Indonesia dan Inggris. Ribuan episode drama vertikal HD siap tonton instan.',
     description:
-      'Watch short dramas online free in Full HD on KanoDrama with English and Indonesian subtitles across 82+ vertical drama catalogs.',
+      'Watch short dramas online free in Full HD on LayarDrama with English and Indonesian subtitles across 82+ vertical drama catalogs.',
     introId:
       'Watch short dramas online dengan kualitas HD tajam, episode 1–2 menit yang seru, serta pilihan subtitle Inggris dan Bahasa Indonesia langsung di browser.',
     intro:
@@ -588,15 +588,15 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'asian-short-drama-sub-indo',
     label: 'Asian Short Drama Sub Indo',
     preferredBasePath: 'sub-menu',
-    titleId: 'Asian Short Drama Sub Indo HD — Streaming Gratis | KanoDrama',
-    title: 'Asian Short Drama Sub Indo — Chinese & Korean Series | KanoDrama',
-    genreTitle: 'Katalog Asian Short Drama Sub Indo HD | KanoDrama',
+    titleId: 'Asian Short Drama Sub Indo HD — Streaming Gratis | LayarDrama',
+    title: 'Asian Short Drama Sub Indo — Chinese & Korean Series | LayarDrama',
+    genreTitle: 'Katalog Asian Short Drama Sub Indo HD | LayarDrama',
     h1Id: 'Asian Short Drama Sub Indo — Pilihan Serial China & Korea',
     h1: 'Asian Short Drama Sub Indo — Curated Asian Mini-Series HD',
     descriptionId:
-      'Streaming asian short drama sub Indo HD di KanoDrama. Koleksi lengkap drama pendek China, Korea, dan Asia dengan terjemahan Bahasa Indonesia.',
+      'Streaming asian short drama sub Indo HD di LayarDrama. Koleksi lengkap drama pendek China, Korea, dan Asia dengan terjemahan Bahasa Indonesia.',
     description:
-      'Stream Asian Short Drama Sub Indo in HD on KanoDrama—curated Chinese, Korean, and Asian mini-series with Indonesian & English subtitles.',
+      'Stream Asian Short Drama Sub Indo in HD on LayarDrama—curated Chinese, Korean, and Asian mini-series with Indonesian & English subtitles.',
     introId:
       'Kurasi Asian short drama sub Indo terbaik lintas negara dan penyedia—mulai dari kisah modern perkotaan hingga drama istana kolosal.',
     intro:
@@ -694,7 +694,7 @@ function buildGenreKeywords(
         `katalog ${label} sub Indo HD`,
         `serial ${subject} terpopuler`,
         `drama China ${subject} sub Indo`,
-        'KanoDrama',
+        'LayarDrama',
         'layar-drama.xyz',
       ]
     : [
@@ -706,8 +706,8 @@ function buildGenreKeywords(
         `best ${subject} vertical dramas`,
         `completed ${subject} mini series`,
         ...extraSeed,
-        'KanoDrama',
-        'kano-drama.live',
+        'LayarDrama',
+        'layar-drama.xyz',
       ];
   return Array.from(new Set(candidates.map((c) => c.trim()).filter(Boolean))).join(', ');
 }
@@ -727,8 +727,8 @@ function buildTagKeywords(
         `${label} short drama trope playlist`,
         `update episode ${label} terbaru`,
         `kompilasi drama pendek ${subject}`,
-        'KanoDrama',
-        'kano-drama.live',
+        'LayarDrama',
+        'layar-drama.xyz',
       ]
     : [
         `#${label} tag`,
@@ -738,8 +738,8 @@ function buildTagKeywords(
         `tema drama pendek ${label} sub Indo`,
         `cross-genre ${subject} mini series`,
         `fresh ${label} episode drops`,
-        'KanoDrama',
-        'kano-drama.live',
+        'LayarDrama',
+        'layar-drama.xyz',
       ];
   return Array.from(new Set(candidates.map((c) => c.trim()).filter(Boolean))).join(', ');
 }
@@ -752,16 +752,16 @@ function buildTopicLongDescription(
   const isId = lang === 'id';
   if (isId) {
     if (basePath === 'tag') {
-      return `Koleksi tema #${topicTitle} di KanoDrama mengumpulkan serial drama pendek vertikal dengan fokus trope dan konflik cerita yang paling dicari penonton Indonesia. Setiap judul disusun rapi bersama informasi penyedia resmi, jumlah episode, status rilis bila tersedia, serta tautan langsung ke halaman detail dan pemutar episode agar Anda mudah memilih tontonan berikutnya. Anda juga dapat membandingkan rilis terbaru dengan serial berperingkat tinggi melalui filter status maupun urutan popularitas. Untuk judul yang mendukung subtitle Indonesia (Sub Indo) atau bahasa lain, opsi subtitle dapat dipilih langsung di pemutar tanpa langkah rumit, sambil menelusuri topik terkait seperti CEO Romance, Flash Marriage, dan Revenge.`;
+      return `Koleksi tema #${topicTitle} di LayarDrama mengumpulkan serial drama pendek vertikal dengan fokus trope dan konflik cerita yang paling dicari penonton Indonesia. Setiap judul disusun rapi bersama informasi penyedia resmi, jumlah episode, status rilis bila tersedia, serta tautan langsung ke halaman detail dan pemutar episode agar Anda mudah memilih tontonan berikutnya. Anda juga dapat membandingkan rilis terbaru dengan serial berperingkat tinggi melalui filter status maupun urutan popularitas. Untuk judul yang mendukung subtitle Indonesia (Sub Indo) atau bahasa lain, opsi subtitle dapat dipilih langsung di pemutar tanpa langkah rumit, sambil menelusuri topik terkait seperti CEO Romance, Flash Marriage, dan Revenge.`;
     }
     if (basePath === 'category' || basePath === 'sub-menu') {
-      return `Direktori ${basePath === 'sub-menu' ? 'sub-menu' : 'kategori'} ${topicTitle} di KanoDrama membantu penonton Indonesia menemukan pilihan drama pendek China, Korea, dan Asia vertikal dari beragam penyedia dalam satu halaman terstruktur. Daftar serial di halaman ini mencakup ringkasan cerita, penyedia sumber, serta navigasi episode yang jelas di komputer maupun ponsel. Jika ingin mempersempit pencarian, gunakan filter status Completed untuk serial yang sudah tamat atau Ongoing bagi judul yang masih berjalan, lalu urutkan berdasarkan populer atau terbaru. Ketersediaan subtitle Bahasa Indonesia (Sub Indo) dan kualitas HD mengikuti dukungan masing-masing penyedia pada setiap judul yang ditampilkan.`;
+      return `Direktori ${basePath === 'sub-menu' ? 'sub-menu' : 'kategori'} ${topicTitle} di LayarDrama membantu penonton Indonesia menemukan pilihan drama pendek China, Korea, dan Asia vertikal dari beragam penyedia dalam satu halaman terstruktur. Daftar serial di halaman ini mencakup ringkasan cerita, penyedia sumber, serta navigasi episode yang jelas di komputer maupun ponsel. Jika ingin mempersempit pencarian, gunakan filter status Completed untuk serial yang sudah tamat atau Ongoing bagi judul yang masih berjalan, lalu urutkan berdasarkan populer atau terbaru. Ketersediaan subtitle Bahasa Indonesia (Sub Indo) dan kualitas HD mengikuti dukungan masing-masing penyedia pada setiap judul yang ditampilkan.`;
     }
-    return `Halaman genre ${topicTitle} di KanoDrama merangkum pilihan drama pendek vertikal bertema ${topicTitle} dari berbagai penyedia populer agar penonton Indonesia tidak perlu berpindah-pindah platform. Setiap kartu serial terhubung langsung ke halaman detail resmi yang memuat ringkasan cerita, penyedia, jumlah episode, serta daftar episode yang mudah diikuti dari awal hingga akhir. Penonton dapat menyaring katalog genre ${topicTitle} berdasarkan status penayangan seperti tamat (Completed) atau masih berlangsung (Ongoing), maupun mengurutkan berdasarkan popularitas, rating penonton, dan rilis terbaru. Ketersediaan subtitle Bahasa Indonesia (Sub Indo) dapat diaktifkan langsung di pemutar pada judul yang menyediakan trek terjemahan tersebut.`;
+    return `Halaman genre ${topicTitle} di LayarDrama merangkum pilihan drama pendek vertikal bertema ${topicTitle} dari berbagai penyedia populer agar penonton Indonesia tidak perlu berpindah-pindah platform. Setiap kartu serial terhubung langsung ke halaman detail resmi yang memuat ringkasan cerita, penyedia, jumlah episode, serta daftar episode yang mudah diikuti dari awal hingga akhir. Penonton dapat menyaring katalog genre ${topicTitle} berdasarkan status penayangan seperti tamat (Completed) atau masih berlangsung (Ongoing), maupun mengurutkan berdasarkan popularitas, rating penonton, dan rilis terbaru. Ketersediaan subtitle Bahasa Indonesia (Sub Indo) dapat diaktifkan langsung di pemutar pada judul yang menyediakan trek terjemahan tersebut.`;
   }
 
   const labelKind = basePath === 'sub-menu' ? 'sub-menu' : basePath;
-  return `The ${topicTitle} ${labelKind} directory on KanoDrama brings together vertical short dramas and serialized mini-hits from multiple streaming providers into one organized hub. Each listed title links directly to its detail page featuring clean story synopses, provider attribution, episode counts, and playback navigation tailored for both mobile portrait and desktop viewing. You can refine the ${topicTitle} lineup using status filters (Completed or Ongoing where reported by the provider) and sorting options including Most Popular, Highest Rated, and Newest Releases. Available subtitles—including English and Indonesian (Sub Indo) where supplied by the source catalog—load cleanly inside the player alongside quick links to adjacent genres and providers.`;
+  return `The ${topicTitle} ${labelKind} directory on LayarDrama brings together vertical short dramas and serialized mini-hits from multiple streaming providers into one organized hub. Each listed title links directly to its detail page featuring clean story synopses, provider attribution, episode counts, and playback navigation tailored for both mobile portrait and desktop viewing. You can refine the ${topicTitle} lineup using status filters (Completed or Ongoing where reported by the provider) and sorting options including Most Popular, Highest Rated, and Newest Releases. Available subtitles—including English and Indonesian (Sub Indo) where supplied by the source catalog—load cleanly inside the player alongside quick links to adjacent genres and providers.`;
 }
 
 function buildDynamicFaqs(
@@ -774,12 +774,12 @@ function buildDynamicFaqs(
     return isId
       ? [
           {
-            q: `Apa keunggulan koleksi topik & trope #${topicTitle} di KanoDrama?`,
-            a: `Halaman tag #${topicTitle} menghimpun serial pendek berfokus alur cerita dan trope spesifik dari berbagai platform di KanoDrama, diurutkan dari update episode terbaru.`,
+            q: `Apa keunggulan koleksi topik & trope #${topicTitle} di LayarDrama?`,
+            a: `Halaman tag #${topicTitle} menghimpun serial pendek berfokus alur cerita dan trope spesifik dari berbagai platform di LayarDrama, diurutkan dari update episode terbaru.`,
           },
           {
             q: `Apakah daftar drama pada tema #${topicTitle} tersedia dengan Sub Indo?`,
-            a: `Ya. KanoDrama menyediakan subtitle Bahasa Indonesia (Sub Indo) serta pilihan subtitle multibahasa di pemutar HD untuk setiap judul tema #${topicTitle} yang menyertakan trek terjemahan tersebut.`,
+            a: `Ya. LayarDrama menyediakan subtitle Bahasa Indonesia (Sub Indo) serta pilihan subtitle multibahasa di pemutar HD untuk setiap judul tema #${topicTitle} yang menyertakan trek terjemahan tersebut.`,
           },
           {
             q: `Apa perbedaan halaman Topik / Tag #${topicTitle} dengan halaman Genre?`,
@@ -792,8 +792,8 @@ function buildDynamicFaqs(
         ]
       : [
           {
-            q: `What makes the #${topicTitle} trope & tag playlist unique on KanoDrama?`,
-            a: `The #${topicTitle} tag hub curates trope-focused vertical short dramas ranked by newest episode drops and cross-genre storylines across KanoDrama's connected platforms.`,
+            q: `What makes the #${topicTitle} trope & tag playlist unique on LayarDrama?`,
+            a: `The #${topicTitle} tag hub curates trope-focused vertical short dramas ranked by newest episode drops and cross-genre storylines across LayarDrama's connected platforms.`,
           },
           {
             q: `Do #${topicTitle} tagged mini-series include English and Indonesian subtitles?`,
@@ -814,11 +814,11 @@ function buildDynamicFaqs(
     ? [
         {
           q: `Di mana nonton drama pendek genre ${topicTitle} sub Indo HD gratis?`,
-          a: `Anda dapat menonton katalog lengkap genre ${topicTitle} secara gratis di KanoDrama dalam mode layar vertikal 9:16 maupun sinema penuh sesuai ketersediaan penyedia.`,
+          a: `Anda dapat menonton katalog lengkap genre ${topicTitle} secara gratis di LayarDrama dalam mode layar vertikal 9:16 maupun sinema penuh sesuai ketersediaan penyedia.`,
         },
         {
           q: `Apakah serial genre ${topicTitle} dilengkapi subtitle Indonesia?`,
-          a: `Ya. KanoDrama menyediakan subtitle Bahasa Indonesia (Sub Indo) serta pilihan subtitle multibahasa di pemutar sesuai ketersediaan trek pada setiap judul genre ${topicTitle}.`,
+          a: `Ya. LayarDrama menyediakan subtitle Bahasa Indonesia (Sub Indo) serta pilihan subtitle multibahasa di pemutar sesuai ketersediaan trek pada setiap judul genre ${topicTitle}.`,
         },
         {
           q: `Bisakah menyaring genre ${topicTitle} berdasarkan status Tamat atau Rating?`,
@@ -826,17 +826,17 @@ function buildDynamicFaqs(
         },
         {
           q: `Genre apa saja yang berhubungan dengan ${topicTitle}?`,
-          a: `Selain ${topicTitle}, Anda dapat menjelajahi genre terkait seperti Romance, CEO Romance, Billionaire, Revenge, Flash Marriage Romance, dan Hidden Identity CEO langsung dari daftar tautan terkait di KanoDrama.`,
+          a: `Selain ${topicTitle}, Anda dapat menjelajahi genre terkait seperti Romance, CEO Romance, Billionaire, Revenge, Flash Marriage Romance, dan Hidden Identity CEO langsung dari daftar tautan terkait di LayarDrama.`,
         },
       ]
     : [
         {
           q: `Where can I watch free ${topicTitle} genre short dramas online in HD?`,
-          a: `You can watch the ${topicTitle} genre catalog directly on KanoDrama in crisp 9:16 vertical theater or cinema mode across connected platforms.`,
+          a: `You can watch the ${topicTitle} genre catalog directly on LayarDrama in crisp 9:16 vertical theater or cinema mode across connected platforms.`,
         },
         {
           q: `Are ${topicTitle} genre series updated with English and Indonesian subtitles?`,
-          a: `Yes. KanoDrama supports multi-language subtitles (including English, Indonesian, Mandarin, and Vietnamese) whenever supplied by the source release for ${topicTitle} titles.`,
+          a: `Yes. LayarDrama supports multi-language subtitles (including English, Indonesian, Mandarin, and Vietnamese) whenever supplied by the source release for ${topicTitle} titles.`,
         },
         {
           q: `Can I filter ${topicTitle} genre titles by completed seasons or top ratings?`,
@@ -844,7 +844,7 @@ function buildDynamicFaqs(
         },
         {
           q: `What genres are related to ${topicTitle}?`,
-          a: `Related collections on KanoDrama include CEO Romance, Billionaire Revenge, Flash Marriage Romance, Hidden Identity CEO, Romance, and Rebirth Revenge.`,
+          a: `Related collections on LayarDrama include CEO Romance, Billionaire Revenge, Flash Marriage Romance, Hidden Identity CEO, Romance, and Rebirth Revenge.`,
         },
       ];
 }
@@ -861,36 +861,36 @@ export function buildProviderSeoLanding(
   const isId = lang === 'id';
 
   const h1 = isId
-    ? `${displayName} — Katalog Drama Pendek & Rilis Terbaru di KanoDrama`
-    : `${displayName} — Short Drama Catalog & Latest Releases on KanoDrama`;
+    ? `${displayName} — Katalog Drama Pendek & Rilis Terbaru di LayarDrama`
+    : `${displayName} — Short Drama Catalog & Latest Releases on LayarDrama`;
 
   const intro = isId
-    ? `Telusuri katalog resmi ${displayName} di KanoDrama melalui berbagai tab feed seperti For You, Trending, Terbaru, hingga kategori tematik dalam satu halaman yang mudah dijelajahi.`
-    : `Explore the ${displayName} catalog on KanoDrama across curated discovery tabs including For You, Trending, Latest Releases, and themed collections in one fast directory.`;
+    ? `Telusuri katalog resmi ${displayName} di LayarDrama melalui berbagai tab feed seperti For You, Trending, Terbaru, hingga kategori tematik dalam satu halaman yang mudah dijelajahi.`
+    : `Explore the ${displayName} catalog on LayarDrama across curated discovery tabs including For You, Trending, Latest Releases, and themed collections in one fast directory.`;
 
   const longDescription = isId
-    ? `Halaman penyedia ${displayName} di KanoDrama menyajikan daftar serial pendek pilihan yang disinkronkan secara berkala untuk memudahkan penonton Indonesia menemukan tontonan favorit tanpa harus berpindah aplikasi. Setiap tab kategori menampilkan judul dengan poster resmi, jumlah episode, serta tautan langsung ke halaman detail dan pemutar episode. Anda dapat berpindah antara feed populer, peringkat teratas, maupun rilis terbaru dari ${displayName}, lalu melanjutkan tontonan kapan saja melalui riwayat pemutaran. Ketersediaan subtitle Bahasa Indonesia (Sub Indo) atau bahasa lain serta status penayangan tamat atau berlangsung mengikuti data aktual pada masing-masing judul dari ${displayName}.`
-    : `The ${displayName} provider hub on KanoDrama organizes short drama and serialized releases into quick discovery tabs so viewers can browse trending hits, curated feeds, and new arrivals without switching apps. Every listed title opens a dedicated detail page with cleaned story synopses, episode counts, and direct episode watch links optimized for vertical portrait and desktop screens. Available subtitles—including Indonesian (Sub Indo) and English—and release status follow the actual metadata provided per title by ${displayName}.`;
+    ? `Halaman penyedia ${displayName} di LayarDrama menyajikan daftar serial pendek pilihan yang disinkronkan secara berkala untuk memudahkan penonton Indonesia menemukan tontonan favorit tanpa harus berpindah aplikasi. Setiap tab kategori menampilkan judul dengan poster resmi, jumlah episode, serta tautan langsung ke halaman detail dan pemutar episode. Anda dapat berpindah antara feed populer, peringkat teratas, maupun rilis terbaru dari ${displayName}, lalu melanjutkan tontonan kapan saja melalui riwayat pemutaran. Ketersediaan subtitle Bahasa Indonesia (Sub Indo) atau bahasa lain serta status penayangan tamat atau berlangsung mengikuti data aktual pada masing-masing judul dari ${displayName}.`
+    : `The ${displayName} provider hub on LayarDrama organizes short drama and serialized releases into quick discovery tabs so viewers can browse trending hits, curated feeds, and new arrivals without switching apps. Every listed title opens a dedicated detail page with cleaned story synopses, episode counts, and direct episode watch links optimized for vertical portrait and desktop screens. Available subtitles—including Indonesian (Sub Indo) and English—and release status follow the actual metadata provided per title by ${displayName}.`;
 
   const faqs: ProgrammaticFaqItem[] = isId
     ? [
         {
-          q: `Bagaimana cara menonton drama ${displayName} di KanoDrama?`,
+          q: `Bagaimana cara menonton drama ${displayName} di LayarDrama?`,
           a: `Pilih tab kategori di atas atau klik salah satu poster serial ${displayName} untuk membuka halaman detail, membaca sinopsis, lalu memulai pemutaran dari episode pertama maupun episode pilihan Anda.`,
         },
         {
           q: `Apakah judul dari ${displayName} mendukung subtitle Indonesia (Sub Indo)?`,
-          a: `Setiap judul ${displayName} yang menyertakan trek terjemahan Bahasa Indonesia (Sub Indo) atau bahasa lain dapat diaktifkan langsung melalui pengaturan subtitle di pemutar KanoDrama.`,
+          a: `Setiap judul ${displayName} yang menyertakan trek terjemahan Bahasa Indonesia (Sub Indo) atau bahasa lain dapat diaktifkan langsung melalui pengaturan subtitle di pemutar LayarDrama.`,
         },
         {
-          q: `Apakah katalog ${displayName} di KanoDrama selalu diperbarui?`,
+          q: `Apakah katalog ${displayName} di LayarDrama selalu diperbarui?`,
           a: `Ya. Feed penyedia ${displayName} memuat kategori populer, pilihan editor, dan rilis terbaru secara dinamis, serta dapat dikombinasikan dengan penelusuran genre seperti CEO Romance maupun halaman Terbaru.`,
         },
       ]
     : [
         {
-          q: `How can I watch ${displayName} series on KanoDrama?`,
-          a: `Select any discovery tab above or open a ${displayName} drama card to read the synopsis, inspect available episodes, and start streaming directly in the KanoDrama player.`,
+          q: `How can I watch ${displayName} series on LayarDrama?`,
+          a: `Select any discovery tab above or open a ${displayName} drama card to read the synopsis, inspect available episodes, and start streaming directly in the LayarDrama player.`,
         },
         {
           q: `Do ${displayName} titles include Indonesian or English subtitles?`,
@@ -898,7 +898,7 @@ export function buildProviderSeoLanding(
         },
         {
           q: `How do I find the newest releases from ${displayName}?`,
-          a: `Switch across the category tabs at the top of this page or visit the KanoDrama Latest Releases hub to see newly indexed episodes and series.`,
+          a: `Switch across the category tabs at the top of this page or visit the LayarDrama Latest Releases hub to see newly indexed episodes and series.`,
         },
       ];
 
@@ -950,15 +950,15 @@ export function resolveProgrammaticLanding(
       const tagSort: 'popular' | 'rating' | 'newest' =
         exactPreset.sort === 'newest' ? 'rating' : 'newest';
       const title = isId
-        ? clampMeta(`Tema #${exactPreset.label}: Trope & Episode Terbaru | KanoDrama`, 72)
-        : clampMeta(`#${exactPreset.label} Tag: Trope Playlist & Fresh Dramas | KanoDrama`, 72);
+        ? clampMeta(`Tema #${exactPreset.label}: Trope & Episode Terbaru | LayarDrama`, 72)
+        : clampMeta(`#${exactPreset.label} Tag: Trope Playlist & Fresh Dramas | LayarDrama`, 72);
       const description = isId
         ? clampMeta(
-            `Kurasi tema & trope #${exactPreset.label} lintas genre dengan update episode drama pendek sub Indo & short drama terbaru di KanoDrama.`,
+            `Kurasi tema & trope #${exactPreset.label} lintas genre dengan update episode drama pendek sub Indo & short drama terbaru di LayarDrama.`,
             160
           )
         : clampMeta(
-            `Curated #${exactPreset.label} trope & story theme playlist featuring fresh vertical short drama episodes to watch online on KanoDrama.`,
+            `Curated #${exactPreset.label} trope & story theme playlist featuring fresh vertical short drama episodes to watch online on LayarDrama.`,
             160
           );
       return {
@@ -997,17 +997,17 @@ export function resolveProgrammaticLanding(
       const title = exactPreset.titleId
         ? clampMeta(isId ? exactPreset.titleId : exactPreset.title, 72)
         : isId
-          ? clampMeta(`Kategori ${exactPreset.label}: Koleksi Serial Pendek HD | KanoDrama`, 72)
-          : clampMeta(`Category ${exactPreset.label}: Curated Drama Series HD | KanoDrama`, 72);
+          ? clampMeta(`Kategori ${exactPreset.label}: Koleksi Serial Pendek HD | LayarDrama`, 72)
+          : clampMeta(`Category ${exactPreset.label}: Curated Drama Series HD | LayarDrama`, 72);
       const description = exactPreset.descriptionId
         ? clampMeta(isId ? exactPreset.descriptionId : exactPreset.description, 160)
         : isId
           ? clampMeta(
-              `Katalog kategori ${exactPreset.label} sub Indo full episode HD. Streaming drama pendek vertikal gratis lintas 82+ platform hanya di KanoDrama.`,
+              `Katalog kategori ${exactPreset.label} sub Indo full episode HD. Streaming drama pendek vertikal gratis lintas 82+ platform hanya di LayarDrama.`,
               160
             )
           : clampMeta(
-              `Browse the ${exactPreset.label} category hub with curated full-season short dramas and multi-language subtitles on KanoDrama.`,
+              `Browse the ${exactPreset.label} category hub with curated full-season short dramas and multi-language subtitles on LayarDrama.`,
               160
             );
       return {
@@ -1062,13 +1062,13 @@ export function resolveProgrammaticLanding(
     const genreTitle = exactPreset.genreTitle
       ? clampMeta(isId ? exactPreset.genreTitle : exactPreset.title, 72)
       : isId
-        ? clampMeta(`Genre ${exactPreset.label}: Katalog Drama Pendek Sub Indo HD | KanoDrama`, 72)
+        ? clampMeta(`Genre ${exactPreset.label}: Katalog Drama Pendek Sub Indo HD | LayarDrama`, 72)
         : clampMeta(exactPreset.title, 72);
     const genreDesc = exactPreset.descriptionId
       ? clampMeta(isId ? exactPreset.descriptionId : exactPreset.description, 160)
       : isId
         ? clampMeta(
-            `Jelajahi katalog utama genre ${exactPreset.label} terpopuler sub Indo HD. Nonton online full episode & rating tertinggi di KanoDrama.`,
+            `Jelajahi katalog utama genre ${exactPreset.label} terpopuler sub Indo HD. Nonton online full episode & rating tertinggi di LayarDrama.`,
             160
           )
         : clampMeta(exactPreset.description, 160);
@@ -1098,7 +1098,7 @@ export function resolveProgrammaticLanding(
           ? exactPreset.introId
           : exactPreset.intro
         : isId
-          ? `Jelajahi katalog utama genre ${exactPreset.label} terpopuler di KanoDrama dalam kualitas HD vertikal 9:16, dilengkapi filter status tamat dan peringkat rating penonton.`
+          ? `Jelajahi katalog utama genre ${exactPreset.label} terpopuler di LayarDrama dalam kualitas HD vertikal 9:16, dilengkapi filter status tamat dan peringkat rating penonton.`
           : exactPreset.intro,
       longDescription: buildTopicLongDescription(exactPreset.label, 'genre', lang),
       filter: {
@@ -1155,15 +1155,15 @@ export function resolveProgrammaticLanding(
 
   if (basePath === 'tag') {
     const title = isId
-      ? clampMeta(`Tema #${readableLabel} — Trope & Episode Terbaru | KanoDrama`, 72)
-      : clampMeta(`#${readableLabel} Tag — Trope Playlist & Short Dramas | KanoDrama`, 72);
+      ? clampMeta(`Tema #${readableLabel} — Trope & Episode Terbaru | LayarDrama`, 72)
+      : clampMeta(`#${readableLabel} Tag — Trope Playlist & Short Dramas | LayarDrama`, 72);
     const description = isId
       ? clampMeta(
-          `Kurasi tema & trope #${readableLabel} dengan update episode drama pendek sub Indo & short drama terbaru di KanoDrama.`,
+          `Kurasi tema & trope #${readableLabel} dengan update episode drama pendek sub Indo & short drama terbaru di LayarDrama.`,
           160
         )
       : clampMeta(
-          `Curated #${readableLabel} trope & story theme playlist sorted by latest episode updates to watch online in HD on KanoDrama.`,
+          `Curated #${readableLabel} trope & story theme playlist sorted by latest episode updates to watch online in HD on LayarDrama.`,
           160
         );
     return {
@@ -1179,8 +1179,8 @@ export function resolveProgrammaticLanding(
       description,
       keywords: buildTagKeywords(readableLabel, primarySubject, isId),
       intro: isId
-        ? `Kumpulan serial pendek bertema & trope #${readableLabel} lintas genre dengan update episode terbaru, alur cerita seru, dan dukungan subtitle Indonesia di KanoDrama.`
-        : `Discover vertical mini-series tagged #${readableLabel} featuring recent episode updates, cross-genre trope highlights, and instant HD streaming on KanoDrama.`,
+        ? `Kumpulan serial pendek bertema & trope #${readableLabel} lintas genre dengan update episode terbaru, alur cerita seru, dan dukungan subtitle Indonesia di LayarDrama.`
+        : `Discover vertical mini-series tagged #${readableLabel} featuring recent episode updates, cross-genre trope highlights, and instant HD streaming on LayarDrama.`,
       longDescription: buildTopicLongDescription(readableLabel, 'tag', lang),
       filter: {
         genre: matchedGenre,
@@ -1196,15 +1196,15 @@ export function resolveProgrammaticLanding(
 
   if (basePath === 'category' || basePath === 'sub-menu') {
     const title = isId
-      ? clampMeta(`${readableLabel} — Koleksi Drama Pendek HD | KanoDrama`, 72)
-      : clampMeta(`${readableLabel} — Vertical Short Dramas HD | KanoDrama`, 72);
+      ? clampMeta(`${readableLabel} — Koleksi Drama Pendek HD | LayarDrama`, 72)
+      : clampMeta(`${readableLabel} — Vertical Short Dramas HD | LayarDrama`, 72);
     const description = isId
       ? clampMeta(
-          `Katalog ${readableLabel} sub Indo HD di KanoDrama. Tonton serial pendek gratis dari 82+ platform resmi tanpa iklan.`,
+          `Katalog ${readableLabel} sub Indo HD di LayarDrama. Tonton serial pendek gratis dari 82+ platform resmi tanpa iklan.`,
           160
         )
       : clampMeta(
-          `Explore the ${readableLabel} catalog of vertical short dramas and Asian mini-series in HD on KanoDrama.`,
+          `Explore the ${readableLabel} catalog of vertical short dramas and Asian mini-series in HD on LayarDrama.`,
           160
         );
     return {
@@ -1227,7 +1227,7 @@ export function resolveProgrammaticLanding(
       description,
       keywords: buildGenreKeywords(readableLabel, primarySubject, isId),
       intro: isId
-        ? `Telusuri katalog ${readableLabel} di KanoDrama dengan pemutaran HD vertikal, dukungan subtitle Indonesia, dan peringkat popularitas langsung.`
+        ? `Telusuri katalog ${readableLabel} di LayarDrama dengan pemutaran HD vertikal, dukungan subtitle Indonesia, dan peringkat popularitas langsung.`
         : `Browse our curated ${readableLabel} directory featuring crisp vertical HD playback, episode-by-episode cloud progress sync, and live popularity rankings across top global streaming providers.`,
       longDescription: buildTopicLongDescription(readableLabel, basePath, lang),
       filter: {
@@ -1243,15 +1243,15 @@ export function resolveProgrammaticLanding(
   }
 
   const genreTitle = isId
-    ? clampMeta(`Genre ${readableLabel} — Katalog Drama Pendek Sub Indo HD | KanoDrama`, 72)
-    : clampMeta(`${readableLabel} Genre — Best Vertical Short Dramas HD | KanoDrama`, 72);
+    ? clampMeta(`Genre ${readableLabel} — Katalog Drama Pendek Sub Indo HD | LayarDrama`, 72)
+    : clampMeta(`${readableLabel} Genre — Best Vertical Short Dramas HD | LayarDrama`, 72);
   const genreDesc = isId
     ? clampMeta(
-        `Nonton online katalog utama genre ${readableLabel} sub Indo full episode HD. Serial lengkap & rating tertinggi di KanoDrama.`,
+        `Nonton online katalog utama genre ${readableLabel} sub Indo full episode HD. Serial lengkap & rating tertinggi di LayarDrama.`,
         160
       )
     : clampMeta(
-        `Explore the ${readableLabel} genre catalog featuring top-ranked short dramas, full episodes & completed mini-series in HD on KanoDrama.`,
+        `Explore the ${readableLabel} genre catalog featuring top-ranked short dramas, full episodes & completed mini-series in HD on LayarDrama.`,
         160
       );
 
@@ -1268,7 +1268,7 @@ export function resolveProgrammaticLanding(
     description: genreDesc,
     keywords: buildGenreKeywords(readableLabel, primarySubject, isId),
     intro: isId
-      ? `Jelajahi direktori genre ${readableLabel} terpopuler di KanoDrama dengan pemutaran HD vertikal, sinkronisasi riwayat tontonan, dan peringkat popularitas langsung.`
+      ? `Jelajahi direktori genre ${readableLabel} terpopuler di LayarDrama dengan pemutaran HD vertikal, sinkronisasi riwayat tontonan, dan peringkat popularitas langsung.`
       : `Browse our curated ${readableLabel} genre catalog featuring crisp vertical HD playback, episode-by-episode cloud progress sync, and live popularity rankings across top global streaming providers.`,
     longDescription: buildTopicLongDescription(readableLabel, 'genre', lang),
     filter: {

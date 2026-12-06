@@ -887,8 +887,19 @@ export async function notifyAdminTelegramGramClaim(
   },
   options?: TelegramSendOptions
 ): Promise<TelegramSendResult> {
+  const methodLabels: Record<string, string> = {
+    telegram_wallet: 'Telegram Wallet',
+    ton_wallet: 'TON Wallet',
+    dana: 'DANA',
+    ovo: 'OVO',
+    gopay: 'GoPay',
+    shopeepay: 'ShopeePay',
+    bank: 'Transfer Bank',
+    usdt: 'USDT (BEP20/TRC20)',
+  };
+  const methodDisplay = methodLabels[String(input.method || '').toLowerCase()] || input.method;
   const lines = [
-    '<b>LayarDrama Mini App — Klaim Saldo Gram Baru</b>',
+    '<b>LayarDrama Mini App — Klaim Token GRAM Telegram</b>',
     '',
     `• <b>ID Klaim:</b> <code>${escapeTelegramHtml(input.claimId)}</code>`,
     `• <b>User ID:</b> <code>${escapeTelegramHtml(input.userId)}</code>`,
@@ -896,8 +907,8 @@ export async function notifyAdminTelegramGramClaim(
     ...(input.telegramUsername
       ? [`• <b>Telegram:</b> @${escapeTelegramHtml(input.telegramUsername)}`]
       : []),
-    `• <b>Nominal:</b> <b>${escapeTelegramHtml(input.gramAmount.toFixed(4).replace(/\.?0+$/, ''))} Gram</b>`,
-    `• <b>Metode:</b> ${escapeTelegramHtml(input.method)}`,
+    `• <b>Nominal:</b> <b>${escapeTelegramHtml(input.gramAmount.toFixed(4).replace(/\.?0+$/, ''))} GRAM</b>`,
+    `• <b>Metode:</b> ${escapeTelegramHtml(methodDisplay)}`,
     `• <b>Tujuan:</b> <code>${escapeTelegramHtml(input.destinationAccount)}</code>`,
     `• <b>Penerima:</b> ${escapeTelegramHtml(input.accountHolderName)}`,
     `• <b>Waktu Klaim:</b> ${escapeTelegramHtml(formatWibDateTime(input.createdAt))}`,

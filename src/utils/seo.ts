@@ -1881,47 +1881,47 @@ export function buildDramaFallbackDescription(
 
   if (input.isMovie && epCount <= 1 && (!hasSpecificEpisode || epNum <= 1)) {
     const movieTemplates: Record<LanguageCode, string> = {
-      id: `Tonton film ${title} HD di KanoDrama${providerPhraseId ? ` (${providerLabel})` : ''} dengan dukungan subtitle sesuai ketersediaan rilis.${tagsSuffix}`,
-      en: `Watch ${title} in HD on KanoDrama with available subtitles.${tagsSuffix}`,
-      cn: `在 KanoDrama 免费无广告高清在线观看电影《${title}》。${tagsSuffix}`,
-      vi: `Xem miễn phí phim ${title} Full HD không quảng cáo với phụ đề tại KanoDrama.${tagsSuffix}`,
-      es: `Ver gratis la película ${title} en Full HD sin anuncios en KanoDrama.${tagsSuffix}`,
-      ko: `KanoDrama에서 영화 ${title}을(를) 광고 없이 Full HD로 무료 감상하세요.${tagsSuffix}`,
-      ja: `KanoDramaで映画『${title}』を広告なしFull HD字幕付きで無料視聴。${tagsSuffix}`,
-      th: `ดูฟรีภาพยนตร์ ${title} ความคมชัด Full HD ไม่มีโฆษณาที่ KanoDrama${tagsSuffix}`,
-      ms: `Tonton percuma filem ${title} dalam kualiti Full HD tanpa iklan di KanoDrama.${tagsSuffix}`,
-      tl: `Panoorin nang libre at walang ads ang ${title} sa Full HD sa KanoDrama.${tagsSuffix}`,
+      id: `Tonton film ${title} HD di LayarDrama${providerPhraseId ? ` (${providerLabel})` : ''} dengan dukungan subtitle sesuai ketersediaan rilis.${tagsSuffix}`,
+      en: `Watch ${title} in HD on LayarDrama with available subtitles.${tagsSuffix}`,
+      cn: `在 LayarDrama 免费无广告高清在线观看电影《${title}》。${tagsSuffix}`,
+      vi: `Xem miễn phí phim ${title} Full HD không quảng cáo với phụ đề tại LayarDrama.${tagsSuffix}`,
+      es: `Ver gratis la película ${title} en Full HD sin anuncios en LayarDrama.${tagsSuffix}`,
+      ko: `LayarDrama에서 영화 ${title}을(를) 광고 없이 Full HD로 무료 감상하세요.${tagsSuffix}`,
+      ja: `LayarDramaで映画『${title}』を広告なしFull HD字幕付きで無料視聴。${tagsSuffix}`,
+      th: `ดูฟรีภาพยนตร์ ${title} ความคมชัด Full HD ไม่มีโฆษณาที่ LayarDrama${tagsSuffix}`,
+      ms: `Tonton percuma filem ${title} dalam kualiti Full HD tanpa iklan di LayarDrama.${tagsSuffix}`,
+      tl: `Panoorin nang libre at walang ads ang ${title} sa Full HD sa LayarDrama.${tagsSuffix}`,
     };
     return (movieTemplates[lang] || movieTemplates.en).trim();
   }
 
   if (hasSpecificEpisode) {
     const epTemplates: Record<LanguageCode, string> = {
-      id: `Streaming ${title} Episode ${epNum}${epTitlePart} (${epCount} ep) HD${providerPhraseId} di KanoDrama dengan pilihan subtitle di pemutar.${tagsSuffix}`,
-      en: `Stream ${title} Episode ${epNum}${epTitlePart} (${epCount} eps) in crisp HD${providerPhraseEn} with available subtitles on KanoDrama.${tagsSuffix}`,
-      cn: `在 KanoDrama 免费无广告高清观看 ${title} 第${epNum}集${epTitlePart}（全${epCount}集）。${tagsSuffix}`,
-      vi: `Xem miễn phí ${title} Tập ${epNum}${epTitlePart} (${epCount} tập) chất lượng HD tại KanoDrama.${tagsSuffix}`,
-      es: `Ver gratis ${title} Episodio ${epNum}${epTitlePart} (${epCount} episodios) sin anuncios en HD en KanoDrama.${tagsSuffix}`,
-      ko: `KanoDrama에서 ${title} ${epNum}화${epTitlePart} (총 ${epCount}부작)을 선명한 HD 화질로 무료 감상하세요.${tagsSuffix}`,
-      ja: `KanoDramaで${title} 第${epNum}話${epTitlePart}（全${epCount}話）を高画質HDで無料視聴。${tagsSuffix}`,
-      th: `ดูฟรี ${title} ตอนที่ ${epNum}${epTitlePart} (ทั้งหมด ${epCount} ตอน) คมชัดระดับ HD ได้ที่ KanoDrama${tagsSuffix}`,
-      ms: `Tonton percuma ${title} Episod ${epNum}${epTitlePart} (${epCount} episod) dalam kualiti HD di KanoDrama.${tagsSuffix}`,
-      tl: `Panoorin nang libre ang ${title} Episode ${epNum}${epTitlePart} (${epCount} episodes) sa malinaw na HD sa KanoDrama.${tagsSuffix}`,
+      id: `Streaming ${title} Episode ${epNum}${epTitlePart} (${epCount} ep) HD${providerPhraseId} di LayarDrama dengan pilihan subtitle di pemutar.${tagsSuffix}`,
+      en: `Stream ${title} Episode ${epNum}${epTitlePart} (${epCount} eps) in crisp HD${providerPhraseEn} with available subtitles on LayarDrama.${tagsSuffix}`,
+      cn: `在 LayarDrama 免费无广告高清观看 ${title} 第${epNum}集${epTitlePart}（全${epCount}集）。${tagsSuffix}`,
+      vi: `Xem miễn phí ${title} Tập ${epNum}${epTitlePart} (${epCount} tập) chất lượng HD tại LayarDrama.${tagsSuffix}`,
+      es: `Ver gratis ${title} Episodio ${epNum}${epTitlePart} (${epCount} episodios) sin anuncios en HD en LayarDrama.${tagsSuffix}`,
+      ko: `LayarDrama에서 ${title} ${epNum}화${epTitlePart} (총 ${epCount}부작)을 선명한 HD 화질로 무료 감상하세요.${tagsSuffix}`,
+      ja: `LayarDramaで${title} 第${epNum}話${epTitlePart}（全${epCount}話）を高画質HDで無料視聴。${tagsSuffix}`,
+      th: `ดูฟรี ${title} ตอนที่ ${epNum}${epTitlePart} (ทั้งหมด ${epCount} ตอน) คมชัดระดับ HD ได้ที่ LayarDrama${tagsSuffix}`,
+      ms: `Tonton percuma ${title} Episod ${epNum}${epTitlePart} (${epCount} episod) dalam kualiti HD di LayarDrama.${tagsSuffix}`,
+      tl: `Panoorin nang libre ang ${title} Episode ${epNum}${epTitlePart} (${epCount} episodes) sa malinaw na HD sa LayarDrama.${tagsSuffix}`,
     };
     return (epTemplates[lang] || epTemplates.en).trim();
   }
 
   const seriesTemplates: Record<LanguageCode, string> = {
-    id: `${title}${epMetaId ? ` (${epMetaId})` : ''} — Nonton drama pendek full episode online HD${providerPhraseId} gratis tanpa iklan di KanoDrama.`,
-    en: `${title}${epMetaEn ? ` (${epMetaEn})` : ''} — Watch short drama full episodes online HD${providerPhraseEn} ad-free with available subtitles on KanoDrama.`,
-    cn: `${title}（共${epCount}集）— 在 KanoDrama 免费无广告高清观看热门短剧全集。${tagsSuffix}`,
-    vi: `${title} (${epCount} tập) — Xem miễn phí trọn bộ phim ngắn chất lượng HD tại KanoDrama.${tagsSuffix}`,
-    es: `${title} (${epCount} episodios) — Ver gratis todos los episodios del drama corto en HD en KanoDrama.${tagsSuffix}`,
-    ko: `${title} (총 ${epCount}부작) — KanoDrama에서 인기 숏드라마 전편을 선명한 HD로 무료 시청하세요.${tagsSuffix}`,
-    ja: `${title}（全${epCount}話）— KanoDramaで話題のショートドラマ全話を高画質HDで無料視聴。${tagsSuffix}`,
-    th: `${title} (${epCount} ตอน) — ดูฟรีมินิซีรีส์ครบทุกตอน คมชัดระดับ HD ที่ KanoDrama${tagsSuffix}`,
-    ms: `${title} (${epCount} episod) — Tonton percuma drama pendek episod penuh dalam kualiti HD di KanoDrama.${tagsSuffix}`,
-    tl: `${title} (${epCount} episodes) — Panoorin nang libre ang buong episode ng short drama sa HD sa KanoDrama.${tagsSuffix}`,
+    id: `${title}${epMetaId ? ` (${epMetaId})` : ''} — Nonton drama pendek full episode online HD${providerPhraseId} gratis tanpa iklan di LayarDrama.`,
+    en: `${title}${epMetaEn ? ` (${epMetaEn})` : ''} — Watch short drama full episodes online HD${providerPhraseEn} ad-free with available subtitles on LayarDrama.`,
+    cn: `${title}（共${epCount}集）— 在 LayarDrama 免费无广告高清观看热门短剧全集。${tagsSuffix}`,
+    vi: `${title} (${epCount} tập) — Xem miễn phí trọn bộ phim ngắn chất lượng HD tại LayarDrama.${tagsSuffix}`,
+    es: `${title} (${epCount} episodios) — Ver gratis todos los episodios del drama corto en HD en LayarDrama.${tagsSuffix}`,
+    ko: `${title} (총 ${epCount}부작) — LayarDrama에서 인기 숏드라마 전편을 선명한 HD로 무료 시청하세요.${tagsSuffix}`,
+    ja: `${title}（全${epCount}話）— LayarDramaで話題のショートドラマ全話を高画質HDで無料視聴。${tagsSuffix}`,
+    th: `${title} (${epCount} ตอน) — ดูฟรีมินิซีรีส์ครบทุกตอน คมชัดระดับ HD ที่ LayarDrama${tagsSuffix}`,
+    ms: `${title} (${epCount} episod) — Tonton percuma drama pendek episod penuh dalam kualiti HD di LayarDrama.${tagsSuffix}`,
+    tl: `${title} (${epCount} episodes) — Panoorin nang libre ang buong episode ng short drama sa HD sa LayarDrama.${tagsSuffix}`,
   };
   return (seriesTemplates[lang] || seriesTemplates.en).trim();
 }
@@ -2001,11 +2001,11 @@ export function resolveDramaSeoDescriptionFields(input: {
 
   return {
     seriesDescription:
-      seriesDescription || `Watch ${cleanTitle} ad-free in HD on KanoDrama.`,
+      seriesDescription || `Watch ${cleanTitle} ad-free in HD on LayarDrama.`,
     episodeLabel,
     episodeDescription:
       episodeDescription ||
-      `Watch ${episodeLabel} ad-free in HD on KanoDrama.`,
+      `Watch ${episodeLabel} ad-free in HD on LayarDrama.`,
   };
 }
 
@@ -2217,7 +2217,7 @@ export function buildUniqueIndonesianDetailSummary(input: {
     ? formatProviderDisplayName(input.providerName)
     : '';
   const providerDisplay =
-    rawProv && rawProv !== 'All Providers' ? rawProv : 'KanoDrama';
+    rawProv && rawProv !== 'All Providers' ? rawProv : 'LayarDrama';
   const mappedGenres = Array.from(
     new Set(
       (input.genres || [])
@@ -2305,10 +2305,10 @@ export function buildUniqueIndonesianDetailSummary(input: {
       ? 'pemutaran video berkualitas HD yang nyaman di layar ponsel maupun desktop'
       : 'pemutaran video berkualitas HD dengan pilihan subtitle di pemutar sesuai ketersediaan rilis';
   const guideVariants = [
-    `Di KanoDrama, halaman detail ${cleanTitle} menyajikan informasi alur cerita dalam bahasa Indonesia, daftar urutan episode yang rapi, serta navigasi cepat ke halaman penyedia ${providerDisplay} dan kategori genre terkait. Pemirsa di Indonesia dapat langsung menikmati ${subPhrase} agar setiap dialog dan perkembangan karakter terasa jelas sejak episode perdana.`,
-    `Penonton di Indonesia dapat menelusuri panduan sinopsis ${cleanTitle}, memeriksa jumlah episode yang tersedia, serta menindaklanjuti rekomendasi serial sejenis langsung dari halaman resmi KanoDrama. Layanan pemutaran mendukung tampilan layar penuh lewat ${subPhrase}, ditambah tautan balik ke katalog ${providerDisplay} serta arsip genre terkait untuk memperluas daftar tontonanmu.`,
-    `Halaman detail ${cleanTitle} di KanoDrama membantu penonton Indonesia mengikuti garis besar konflik tanpa merusak kejutan alur aslinya, sekaligus memudahkan lompatan antar-episode secara berurutan. Kamu cukup memilih episode awal dengan ${subPhrase}, lalu menjelajahi tautan penyedia ${providerDisplay} serta genre serupa yang terhubung di bawahnya.`,
-    `Melalui KanoDrama, seluruh navigasi episode ${cleanTitle} tersusun praktis agar penonton dapat memahami konteks cerita sebelum memulai maraton dari episode pertama hingga bagian akhir tayangan. Selain menghadirkan ${subPhrase}, halaman ini juga menghubungkan kamu ke daftar drama ${providerDisplay} lainnya beserta kategori genre yang paling relevan.`,
+    `Di LayarDrama, halaman detail ${cleanTitle} menyajikan informasi alur cerita dalam bahasa Indonesia, daftar urutan episode yang rapi, serta navigasi cepat ke halaman penyedia ${providerDisplay} dan kategori genre terkait. Pemirsa di Indonesia dapat langsung menikmati ${subPhrase} agar setiap dialog dan perkembangan karakter terasa jelas sejak episode perdana.`,
+    `Penonton di Indonesia dapat menelusuri panduan sinopsis ${cleanTitle}, memeriksa jumlah episode yang tersedia, serta menindaklanjuti rekomendasi serial sejenis langsung dari halaman resmi LayarDrama. Layanan pemutaran mendukung tampilan layar penuh lewat ${subPhrase}, ditambah tautan balik ke katalog ${providerDisplay} serta arsip genre terkait untuk memperluas daftar tontonanmu.`,
+    `Halaman detail ${cleanTitle} di LayarDrama membantu penonton Indonesia mengikuti garis besar konflik tanpa merusak kejutan alur aslinya, sekaligus memudahkan lompatan antar-episode secara berurutan. Kamu cukup memilih episode awal dengan ${subPhrase}, lalu menjelajahi tautan penyedia ${providerDisplay} serta genre serupa yang terhubung di bawahnya.`,
+    `Melalui LayarDrama, seluruh navigasi episode ${cleanTitle} tersusun praktis agar penonton dapat memahami konteks cerita sebelum memulai maraton dari episode pertama hingga bagian akhir tayangan. Selain menghadirkan ${subPhrase}, halaman ini juga menghubungkan kamu ke daftar drama ${providerDisplay} lainnya beserta kategori genre yang paling relevan.`,
   ];
 
   return {
@@ -2387,7 +2387,7 @@ export function buildUniqueEnglishDetailSummary(input: {
     ? formatProviderDisplayName(input.providerName)
     : '';
   const providerDisplay =
-    rawProv && rawProv !== 'All Providers' ? rawProv : 'KanoDrama';
+    rawProv && rawProv !== 'All Providers' ? rawProv : 'LayarDrama';
   const cleanGenres = Array.from(
     new Set(
       (input.genres || [])
@@ -2429,7 +2429,7 @@ export function buildUniqueEnglishDetailSummary(input: {
   const headingVariants = [
     `Contextual Summary: ${cleanTitle}`,
     `Story Overview & Watch Guide: ${cleanTitle}`,
-    `About ${cleanTitle} on KanoDrama`,
+    `About ${cleanTitle} on LayarDrama`,
     `Series Context & Episode Guide: ${cleanTitle}`,
   ];
 
@@ -2475,10 +2475,10 @@ export function buildUniqueEnglishDetailSummary(input: {
       ? 'adaptive HD streaming tailored for mobile and desktop screens'
       : 'adaptive HD playback with selectable in-player subtitles where available';
   const guideVariants = [
-    `On KanoDrama, the ${cleanTitle} detail page organizes episode order, provider metadata, and quick links to the ${providerDisplay} hub alongside related genres. Viewers can start streaming immediately with ${subPhrase} and follow every turning point seamlessly.`,
-    `Audiences on KanoDrama can review the ${cleanTitle} overview, check the full episode index, and jump into matching recommendations right from this page. Playback supports ${subPhrase}, plus direct navigation back to ${providerDisplay} and similar genre collections.`,
-    `This ${cleanTitle} overview on KanoDrama outlines the central premise without spoiling late-series twists while keeping every episode accessible in sequence. Select any chapter to launch ${subPhrase}, or explore related ${providerDisplay} titles linked below.`,
-    `Through KanoDrama, all episode links for ${cleanTitle} stay clearly structured so you can pick up from Episode 1 or resume your latest chapter anytime. Enjoy ${subPhrase} and browse connected ${providerDisplay} series and topic pages across the catalog.`,
+    `On LayarDrama, the ${cleanTitle} detail page organizes episode order, provider metadata, and quick links to the ${providerDisplay} hub alongside related genres. Viewers can start streaming immediately with ${subPhrase} and follow every turning point seamlessly.`,
+    `Audiences on LayarDrama can review the ${cleanTitle} overview, check the full episode index, and jump into matching recommendations right from this page. Playback supports ${subPhrase}, plus direct navigation back to ${providerDisplay} and similar genre collections.`,
+    `This ${cleanTitle} overview on LayarDrama outlines the central premise without spoiling late-series twists while keeping every episode accessible in sequence. Select any chapter to launch ${subPhrase}, or explore related ${providerDisplay} titles linked below.`,
+    `Through LayarDrama, all episode links for ${cleanTitle} stay clearly structured so you can pick up from Episode 1 or resume your latest chapter anytime. Enjoy ${subPhrase} and browse connected ${providerDisplay} series and topic pages across the catalog.`,
   ];
 
   return {
@@ -2540,7 +2540,7 @@ export function buildDramaSeoMetadata(
       ...(hasVerifiedSub
         ? [`Nonton ${cleanTitle} Sub Indo`, `Streaming ${cleanTitle} Subtitle Indonesia`]
         : [`Sinopsis ${cleanTitle}`, `Nonton ${cleanTitle} HD`]),
-      'KanoDrama',
+      'LayarDrama',
       built.provider,
       ...built.genre,
       ...(drama.year ? [String(drama.year)] : []),
@@ -2715,7 +2715,7 @@ export function buildDramaJsonLd(
       },
       isPartOf: {
         '@type': 'WebSite',
-        name: 'KanoDrama',
+        name: 'LayarDrama',
         url: `${brandOrigin}/`,
       },
     },
@@ -3068,7 +3068,7 @@ export function syncSectionDocumentSeo(
       inLanguage: meta.inLanguage,
       isPartOf: {
         '@type': 'WebSite',
-        name: 'KanoDrama',
+        name: 'LayarDrama',
         url: `${origin}/`,
       },
     },
@@ -3170,7 +3170,7 @@ export function syncProviderDocumentSeo(
         inLanguage: meta.inLanguage,
         isPartOf: {
           '@type': 'WebSite',
-          name: 'KanoDrama',
+          name: 'LayarDrama',
           url: `${origin}/`,
         },
       },
@@ -3220,7 +3220,7 @@ export function syncTagDocumentSeo(tag: string, lang: LanguageCode = 'id') {
         inLanguage: meta.inLanguage,
         isPartOf: {
           '@type': 'WebSite',
-          name: 'KanoDrama',
+          name: 'LayarDrama',
           url: `${origin}/`,
         },
       },
@@ -3250,7 +3250,7 @@ export function syncProgrammaticLandingSeo(
   upsertMetaTag('name', 'description', landing.description);
   upsertMetaTag('name', 'keywords', landing.keywords);
   upsertMetaTag('name', 'robots', 'index, follow, max-image-preview:large');
-  upsertMetaTag('property', 'og:site_name', 'KanoDrama');
+  upsertMetaTag('property', 'og:site_name', 'LayarDrama');
   upsertMetaTag('property', 'og:locale', getOgLocaleTag(lang));
   upsertMetaTag('property', 'og:title', landing.title);
   upsertMetaTag('property', 'og:description', landing.description);
@@ -3280,7 +3280,7 @@ export function syncProgrammaticLandingSeo(
         inLanguage: getHtmlLangTag(lang),
         isPartOf: {
           '@type': 'WebSite',
-          name: 'KanoDrama',
+          name: 'LayarDrama',
           url: `${origin}/`,
         },
         mainEntity: {
@@ -3386,7 +3386,7 @@ export function syncDramaDocumentSeo(
       ...(hasVerifiedSub
         ? [`Nonton ${cleanTitle} Sub Indo`, `Streaming ${cleanTitle} Subtitle Indonesia`]
         : [`Sinopsis ${cleanTitle}`, `Nonton ${cleanTitle} HD`]),
-      'KanoDrama',
+      'LayarDrama',
       built.provider,
       ...built.genre,
       ...(drama.year ? [String(drama.year)] : []),
@@ -3474,7 +3474,7 @@ export function syncEpisodePlayerSeo(
       ...(hasVerifiedSub
         ? [`Nonton ${drama.title} Sub Indo`]
         : [`Nonton ${drama.title} HD`]),
-      'KanoDrama',
+      'LayarDrama',
       formatProviderDisplayName(drama.provider),
       ...drama.tags,
       ...(drama.year ? [String(drama.year)] : []),
@@ -3489,7 +3489,7 @@ export function syncEpisodePlayerSeo(
   upsertMetaTag('name', 'description', meta.description);
   upsertMetaTag('name', 'keywords', meta.keywords);
   upsertMetaTag('name', 'robots', 'noindex, nofollow');
-  upsertMetaTag('property', 'og:site_name', 'KanoDrama');
+  upsertMetaTag('property', 'og:site_name', 'LayarDrama');
   upsertMetaTag('property', 'og:locale', meta.ogLocale);
   upsertMetaTag('property', 'og:title', meta.title);
   upsertMetaTag('property', 'og:description', meta.description);
@@ -3573,7 +3573,7 @@ export const HOME_EDITORIAL_INTRO_ID = {
   subheading:
     'Nonton Drama Pendek & Streaming Drama Asia — Pilihan Drama Pendek Sub Indo HD',
   description:
-    'Temukan kisah penuh intrik, romansa, aksi, dan kejutan untuk nonton serial pendek HD di KanoDrama. Jelajahi pilihan untuk nonton drama pendek, menikmati drama pendek sub indo, dan mengikuti streaming drama asia episode lengkap dalam pengalaman menonton yang praktis.',
+    'Temukan kisah penuh intrik, romansa, aksi, dan kejutan untuk nonton serial pendek HD di LayarDrama. Jelajahi pilihan untuk nonton drama pendek, menikmati drama pendek sub indo, dan mengikuti streaming drama asia episode lengkap dalam pengalaman menonton yang praktis.',
 } as const;
 
 export const HOME_EDITORIAL_SPOTLIGHTS: readonly HomeEditorialSpotlightItem[] = [
@@ -3585,7 +3585,7 @@ export const HOME_EDITORIAL_SPOTLIGHTS: readonly HomeEditorialSpotlightItem[] = 
   {
     title: '(Sulih Suara) Ayah Pendiam, Dewa Kematian',
     description:
-      'Kisah tentang sosok ayah pendiam dengan rahasia dan kemampuan yang mengejutkan. Saksikan dalam mode teater HD vertikal di KanoDrama.',
+      'Kisah tentang sosok ayah pendiam dengan rahasia dan kemampuan yang mengejutkan. Saksikan dalam mode teater HD vertikal di LayarDrama.',
   },
   {
     title: 'Surga Kejam Obsesi Gelap',

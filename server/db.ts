@@ -899,9 +899,23 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE referrals ALTER COLUMN bonus_points SET DEFAULT 5000`,
   `ALTER TABLE referrals ADD COLUMN IF NOT EXISTS ongoing_bonus_points INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE referrals ADD COLUMN IF NOT EXISTS ongoing_steps_awarded INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE referrals ADD COLUMN IF NOT EXISTS watch_seconds INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE referrals ADD COLUMN IF NOT EXISTS spin_reward_granted BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE referrals ADD COLUMN IF NOT EXISTS spin_reward_granted_at TIMESTAMPTZ`,
   `CREATE INDEX IF NOT EXISTS idx_referrals_referrer_created ON referrals (referrer_uid, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_referrals_referrer_status ON referrals (referrer_uid, status, qualified_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_referrals_code ON referrals (referral_code)`,
+
+  `CREATE TABLE IF NOT EXISTS referral_spin_logs (
+    id TEXT PRIMARY KEY,
+    referral_id TEXT UNIQUE NOT NULL,
+    referrer_uid TEXT NOT NULL,
+    referee_uid TEXT UNIQUE NOT NULL,
+    watch_seconds_at_grant INTEGER NOT NULL DEFAULT 900,
+    spins_granted INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_referral_spin_logs_referrer_created ON referral_spin_logs (referrer_uid, created_at DESC)`,
 
   `CREATE TABLE IF NOT EXISTS watch_telemetry (
     user_id TEXT PRIMARY KEY,
@@ -5315,6 +5329,8 @@ export interface PayoutRuntimeConfig {
   episodeBonusPoints: number;
   episodeBonusMinWatchSeconds: number;
   maxDailyEpisodeBonusCount: number;
+  referralSpinQualifySeconds: number;
+  referralSpinRewardTickets: number;
   referralQualifySeconds: number;
   referralBonusPoints: number;
   referralOngoingStepSeconds: number;
@@ -5749,7 +5765,12 @@ export interface UserReferralItemView {
   ongoingMaxSteps: number;
   nextOngoingTargetSeconds: number | null;
   verifiedWatchSeconds: number;
+  watchSeconds: number;
   requiredWatchSeconds: number;
+  spinQualifySeconds: number;
+  spinRewardGranted: boolean;
+  spinQualifiedAt: string | null;
+  spinsAwarded: number;
   riskFlag?: string;
   qualifiedAt: string | null;
   createdAt: string;
@@ -5757,6 +5778,8 @@ export interface UserReferralItemView {
 
 export interface UserReferralSummary {
   referralCode: string;
+  referralSpinQualifySeconds: number;
+  referralSpinRewardTickets: number;
   referralQualifySeconds: number;
   referralBonusPoints: number;
   bindReferralBonusPoints: number;
@@ -5777,11 +5800,13 @@ export interface UserReferralSummary {
   stats: {
     totalInvited: number;
     pendingCount: number;
+    validSpinCount: number;
     qualifiedCount: number;
     rejectedCount: number;
     mainBonusEarned: number;
     ongoingBonusEarned: number;
     totalBonusEarned: number;
+    totalSpinsEarned: number;
   };
   referrals: UserReferralItemView[];
 }
@@ -9166,6 +9191,7 @@ export async function recordWatchHeartbeatInDb(input: {
   pointsBalance: number | null;
   levelInfo?: AccountLevelStatus;
   referralQualified: boolean;
+  referralSpinAwarded?: boolean;
   referralOngoingBonusAwarded?: number;
   referralReferrerUid?: string;
   referralOngoingStep?: number;
@@ -9782,11 +9808,105 @@ export async function recordWatchHeartbeatInDb(input: {
       addedSeconds > 0
     );
 
-    // 8. Auto-qualify referral if verifiedWatchSeconds >= 3600 (1 hour)
+    // Sync cumulative verified watch_seconds onto referrals record (authoritative server counter)
+    if (addedSeconds > 0 && !hasRiskFlag) {
+      await client.query(
+        `UPDATE referrals
+         SET watch_seconds = GREATEST(COALESCE(watch_seconds, 0), $2),
+             updated_at = NOW()
+         WHERE referee_uid = $1 AND status <> 'rejected_fraud'`,
+        [input.userId, verifiedWatchSeconds]
+      );
+    }
+
+    // 8a. Valid Referral Spin grant: minimum 15 minutes (900s) verified watch -> +1 Spin (once per referral)
+    let referralSpinAwarded = false;
     let referralQualified = false;
     let referralOngoingBonusAwarded = 0;
     let referralReferrerUid: string | undefined;
     let referralOngoingStep: number | undefined;
+
+    if (
+      !hasRiskFlag &&
+      verifiedWatchSeconds >= cfg.referralSpinQualifySeconds
+    ) {
+      const spinRefRes = await client.query<{
+        id: string;
+        referrer_uid: string;
+        status: string;
+        spin_reward_granted: boolean | null;
+      }>(
+        `SELECT id, referrer_uid, status, COALESCE(spin_reward_granted, FALSE) AS spin_reward_granted
+         FROM referrals
+         WHERE referee_uid = $1
+         FOR UPDATE`,
+        [input.userId]
+      );
+      const spinRef = spinRefRes.rows[0];
+      if (
+        spinRef &&
+        spinRef.status !== 'rejected_fraud' &&
+        !spinRef.spin_reward_granted
+      ) {
+        const spinQuotaRes = await client.query<{
+          daily_cnt: string;
+          weekly_cnt: string;
+        }>(
+          `SELECT
+             COUNT(*) FILTER (WHERE created_at >= $2 AND created_at < $3)::text AS daily_cnt,
+             COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::text AS weekly_cnt
+           FROM referral_spin_logs
+           WHERE referrer_uid = $1`,
+          [spinRef.referrer_uid, periodStartAt, nextResetAt]
+        );
+        const dailySpinCnt = Number(spinQuotaRes.rows[0]?.daily_cnt) || 0;
+        const weeklySpinCnt = Number(spinQuotaRes.rows[0]?.weekly_cnt) || 0;
+
+        if (
+          dailySpinCnt < cfg.maxDailyReferrals &&
+          weeklySpinCnt < cfg.maxWeeklyReferrals
+        ) {
+          await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+            `points:${spinRef.referrer_uid}`,
+          ]);
+          const spinLogIns = await client.query(
+            `INSERT INTO referral_spin_logs (id, referral_id, referrer_uid, referee_uid, watch_seconds_at_grant, spins_granted, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NOW())
+             ON CONFLICT (referee_uid) DO NOTHING`,
+            [
+              crypto.randomUUID(),
+              spinRef.id,
+              spinRef.referrer_uid,
+              input.userId,
+              verifiedWatchSeconds,
+              cfg.referralSpinRewardTickets,
+            ]
+          );
+          if ((spinLogIns.rowCount ?? 0) > 0) {
+            await client.query(
+              `UPDATE referrals
+               SET spin_reward_granted = TRUE,
+                   spin_reward_granted_at = NOW(),
+                   watch_seconds = GREATEST(COALESCE(watch_seconds, 0), $2),
+                   updated_at = NOW()
+               WHERE id = $1`,
+              [spinRef.id, verifiedWatchSeconds]
+            );
+            await client.query(
+              `UPDATE users
+               SET spin_tickets = COALESCE(spin_tickets, 0) + $2,
+                   updated_at = NOW()
+               WHERE uid = $1`,
+              [spinRef.referrer_uid, cfg.referralSpinRewardTickets]
+            );
+            referralSpinAwarded = true;
+            referralReferrerUid = spinRef.referrer_uid;
+          }
+        }
+      }
+    }
+
+    // 8b. Auto-qualify referral if verifiedWatchSeconds >= 3600 (1 hour) -> +5,000 pts
     if (verifiedWatchSeconds >= cfg.referralQualifySeconds) {
       const refRes = await client.query<{
         id: string;
@@ -9997,6 +10117,7 @@ export async function recordWatchHeartbeatInDb(input: {
       pointsBalance: missionGrant.pointsBalance,
       levelInfo: missionGrant.levelInfo,
       referralQualified,
+      referralSpinAwarded,
       referralOngoingBonusAwarded,
       ...(referralReferrerUid ? { referralReferrerUid } : {}),
       ...(referralOngoingStep ? { referralOngoingStep } : {}),
@@ -10064,6 +10185,9 @@ export async function getUserReferralSummaryFromDb(
       bonus_points: number;
       ongoing_bonus_points: number | null;
       ongoing_steps_awarded: number | null;
+      watch_seconds: number | null;
+      spin_reward_granted: boolean | null;
+      spin_reward_granted_at: Date | null;
       risk_flag: string;
       qualified_at: Date | null;
       created_at: Date;
@@ -10073,6 +10197,9 @@ export async function getUserReferralSummaryFromDb(
       `SELECT r.id, r.referee_uid, r.status, r.bonus_points,
               COALESCE(r.ongoing_bonus_points, 0) AS ongoing_bonus_points,
               COALESCE(r.ongoing_steps_awarded, 0) AS ongoing_steps_awarded,
+              COALESCE(r.watch_seconds, 0) AS watch_seconds,
+              COALESCE(r.spin_reward_granted, FALSE) AS spin_reward_granted,
+              r.spin_reward_granted_at,
               r.risk_flag, r.qualified_at, r.created_at,
               u.display_name AS referee_name,
               COALESCE(t.verified_watch_seconds, 0) AS verified_watch_seconds
@@ -10091,6 +10218,12 @@ export async function getUserReferralSummaryFromDb(
         : 'pending_watch') as ReferralStatus;
       const ongoingStepsAwarded = Math.max(0, Number(r.ongoing_steps_awarded) || 0);
       const ongoingBonusEarned = Math.max(0, Number(r.ongoing_bonus_points) || 0);
+      const verifiedSec = Math.max(
+        0,
+        Number(r.verified_watch_seconds) || 0,
+        Number(r.watch_seconds) || 0
+      );
+      const spinRewardGranted = Boolean(r.spin_reward_granted);
       const nextOngoingTargetSeconds =
         status === 'qualified' && ongoingStepsAwarded < cfg.referralOngoingMaxSteps
           ? cfg.referralQualifySeconds +
@@ -10105,8 +10238,16 @@ export async function getUserReferralSummaryFromDb(
         ongoingStepsAwarded,
         ongoingMaxSteps: cfg.referralOngoingMaxSteps,
         nextOngoingTargetSeconds,
-        verifiedWatchSeconds: Math.max(0, Number(r.verified_watch_seconds) || 0),
+        verifiedWatchSeconds: verifiedSec,
+        watchSeconds: verifiedSec,
         requiredWatchSeconds: cfg.referralQualifySeconds,
+        spinQualifySeconds: cfg.referralSpinQualifySeconds,
+        spinRewardGranted,
+        spinQualifiedAt:
+          r.spin_reward_granted_at instanceof Date
+            ? r.spin_reward_granted_at.toISOString()
+            : null,
+        spinsAwarded: spinRewardGranted ? cfg.referralSpinRewardTickets : 0,
         riskFlag: r.risk_flag || undefined,
         qualifiedAt:
           r.qualified_at instanceof Date ? r.qualified_at.toISOString() : null,
@@ -10138,6 +10279,7 @@ export async function getUserReferralSummaryFromDb(
 
     const tRow = selfTel.rows[0];
     const qualifiedItems = items.filter((i) => i.status === 'qualified');
+    const validSpinItems = items.filter((i) => i.spinRewardGranted);
     const mainBonusEarned = qualifiedItems.reduce((acc, i) => acc + i.bonusPoints, 0);
     const ongoingBonusEarned = qualifiedItems.reduce(
       (acc, i) => acc + i.ongoingBonusEarned,
@@ -10145,6 +10287,8 @@ export async function getUserReferralSummaryFromDb(
     );
     return {
       referralCode,
+      referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
+      referralSpinRewardTickets: cfg.referralSpinRewardTickets,
       referralQualifySeconds: cfg.referralQualifySeconds,
       referralBonusPoints: cfg.referralBonusPoints,
       bindReferralBonusPoints: cfg.bindReferralBonusPoints,
@@ -10175,11 +10319,13 @@ export async function getUserReferralSummaryFromDb(
       stats: {
         totalInvited: items.length,
         pendingCount: items.filter((i) => i.status === 'pending_watch').length,
+        validSpinCount: validSpinItems.length,
         qualifiedCount: qualifiedItems.length,
         rejectedCount: items.filter((i) => i.status === 'rejected_fraud').length,
         mainBonusEarned,
         ongoingBonusEarned,
         totalBonusEarned: mainBonusEarned + ongoingBonusEarned,
+        totalSpinsEarned: validSpinItems.reduce((acc, i) => acc + i.spinsAwarded, 0),
       },
       referrals: items,
     };

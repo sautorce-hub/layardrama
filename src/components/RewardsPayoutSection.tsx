@@ -16,10 +16,13 @@ import {
   Compass,
   Copy,
   Database,
+  ExternalLink,
   Flame,
+  Gem,
   Gift,
   Globe2,
   Link2,
+  Loader2,
   Lock,
   MessageCircle,
   Play,
@@ -32,13 +35,22 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Ticket,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
-import { getClientDeviceFingerprint, getProductionReferralUrl } from '../config/auth';
+import {
+  exchangePointsForSpinsApi,
+  fetchTelegramConfig,
+  fetchTelegramWallet,
+  getClientDeviceFingerprint,
+  getProductionReferralUrl,
+  getTelegramMiniAppLink,
+} from '../config/auth';
 import { DEFAULT_SITE_ORIGIN, getLanguageIntlLocale } from '../i18n/helpers';
+import type { TgRuntimeConfig, TgWalletSummary } from '../types/drama';
 import { PaymentMethodLogo } from './PaymentMethodLogo';
 import { RewardsSeoContent } from './RewardsSeoContent';
 
@@ -282,6 +294,8 @@ interface PayoutConfig {
   maxDailyEpisodeBonusCount?: number;
   referralQualifySeconds: number;
   referralBonusPoints: number;
+  referralSpinQualifySeconds?: number;
+  referralSpinRewardTickets?: number;
   referralOngoingStepSeconds?: number;
   referralOngoingBonusPoints?: number;
   referralOngoingMaxSteps?: number;
@@ -306,7 +320,12 @@ interface UserReferralItemView {
   ongoingMaxSteps?: number;
   nextOngoingTargetSeconds?: number | null;
   verifiedWatchSeconds: number;
+  watchSeconds?: number;
   requiredWatchSeconds: number;
+  spinQualifySeconds?: number;
+  spinRewardGranted?: boolean;
+  spinQualifiedAt?: string | null;
+  spinsAwarded?: number;
   riskFlag?: string;
   qualifiedAt: string | null;
   createdAt: string;
@@ -316,6 +335,8 @@ interface UserReferralSummary {
   referralCode: string;
   referralQualifySeconds: number;
   referralBonusPoints: number;
+  referralSpinQualifySeconds?: number;
+  referralSpinRewardTickets?: number;
   bindReferralBonusPoints?: number;
   referralOngoingStepSeconds?: number;
   referralOngoingBonusPoints?: number;
@@ -325,6 +346,8 @@ interface UserReferralSummary {
     status: ReferralStatus;
     referralCode: string;
     bindBonusAwarded: boolean;
+    spinRewardGranted?: boolean;
+    watchSeconds?: number;
     createdAt: string;
   } | null;
   verifiedWatchSeconds: number;
@@ -335,6 +358,8 @@ interface UserReferralSummary {
     totalInvited: number;
     pendingCount: number;
     qualifiedCount: number;
+    validSpinCount?: number;
+    totalSpinsEarned?: number;
     rejectedCount: number;
     totalBonusEarned: number;
     ongoingBonusEarned?: number;
@@ -455,10 +480,10 @@ const DEFAULT_CONFIG: PayoutConfig = {
   maxDailyEarnPoints: 25000,
   maxDailyWatchPoints: 5500,
   claimCooldownSeconds: 45,
-  firstLoginBonusPoints: 25000,
+  firstLoginBonusPoints: 10000,
   bindReferralBonusPoints: 200,
-  dailySocialSharePoints: 1000,
-  dailyCheckinPoints: 1000,
+  dailySocialSharePoints: 500,
+  dailyCheckinPoints: 500,
   dailyCheckinDay7Points: 2000,
   watchMinutePoints: 40,
   dailyMissionMaxWatchSeconds: 3600,
@@ -472,6 +497,8 @@ const DEFAULT_CONFIG: PayoutConfig = {
   maxDailyEpisodeBonusCount: 3,
   referralQualifySeconds: 3600,
   referralBonusPoints: 5000,
+  referralSpinQualifySeconds: 900,
+  referralSpinRewardTickets: 1,
   referralOngoingStepSeconds: 3600,
   referralOngoingBonusPoints: 500,
   referralOngoingMaxSteps: 10,
@@ -488,7 +515,7 @@ const DEFAULT_CONFIG: PayoutConfig = {
       multiplier: 1.0,
       bonusPercent: 0,
       watchMinutePoints: 40,
-      dailyCheckinPoints: 1000,
+      dailyCheckinPoints: 500,
       dailyCheckinDay7Points: 2000,
       dailyMissionMilestones: [
         { minutes: 15, bonusPoints: 300 },
@@ -996,6 +1023,7 @@ export const RewardsPayoutSection: React.FC = () => {
     t,
     language,
     user,
+    authToken,
     authLoading,
     pointsDbConnected,
     pointsDbError,
@@ -1015,6 +1043,10 @@ export const RewardsPayoutSection: React.FC = () => {
 
   const [summary, setSummary] = useState<UserPointsSummary | null>(null);
   const [referralSummary, setReferralSummary] = useState<UserReferralSummary | null>(null);
+  const [tgConfig, setTgConfig] = useState<TgRuntimeConfig | null>(null);
+  const [tgWallet, setTgWallet] = useState<TgWalletSummary | null>(null);
+  const [swapSpinCount, setSwapSpinCount] = useState<number>(1);
+  const [swappingToSpin, setSwappingToSpin] = useState(false);
   const [liveFeed, setLiveFeed] = useState<LivePayoutFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [claimingCheckin, setClaimingCheckin] = useState(false);
@@ -1232,12 +1264,39 @@ export const RewardsPayoutSection: React.FC = () => {
           }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
         : Promise.resolve(null);
 
-      const [cfgRes, meRes, refRes] = await Promise.all([
+      const tgCfgPromise = fetchTelegramConfig().catch(() => null);
+      const tgWalletPromise = user
+        ? fetchTelegramWallet(authToken).catch(() => null)
+        : Promise.resolve(null);
+
+      const [cfgRes, meRes, refRes, tgCfgRes, tgWalletRes] = await Promise.all([
         cfgPromise,
         mePromise,
         refPromise,
+        tgCfgPromise,
+        tgWalletPromise,
         loadLiveFeed(),
       ]);
+
+      if (tgCfgRes && tgCfgRes.ok) {
+        setTgConfig({
+          botUsername: tgCfgRes.botUsername || 'LayarDramaBot',
+          webAppUrl: tgCfgRes.webAppUrl || 'https://layar-drama.xyz/tg',
+          spinCostPoints: tgCfgRes.spinCostPoints || 1000,
+          minClaimGramMicros: tgCfgRes.minClaimGramMicros || 50000,
+          minClaimGram: tgCfgRes.minClaimGram || 0.05,
+          referralSpinQualifySeconds: tgCfgRes.referralSpinQualifySeconds || 900,
+          segments: tgCfgRes.segments || [],
+          botTokenConfigured: Boolean(tgCfgRes.botTokenConfigured),
+          dbConnected: Boolean(tgCfgRes.dbConnected),
+        });
+      }
+
+      if (tgWalletRes) {
+        setTgWallet(tgWalletRes);
+      } else if (!user) {
+        setTgWallet(null);
+      }
 
       if (cfgRes?.ok && cfgRes.config) {
         setConfig({
@@ -1294,7 +1353,7 @@ export const RewardsPayoutSection: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [user, getAuthHeaders, loadLiveFeed, isId]);
+  }, [user, authToken, getAuthHeaders, loadLiveFeed, isId]);
 
   useEffect(() => {
     void loadPointsData();
@@ -1698,10 +1757,10 @@ export const RewardsPayoutSection: React.FC = () => {
     ) {
       try {
         await navigator.share({
-          title: isId ? 'Nonton Drama Gratis di KanoDrama' : 'Watch Asian Dramas on KanoDrama',
+          title: isId ? 'Nonton Drama Gratis di LayarDrama' : 'Watch Asian Dramas on LayarDrama',
           text: isId
-            ? 'Nonton drama China & short drama sub Indo HD di KanoDrama!'
-            : 'Stream Asian & short dramas in HD on KanoDrama!',
+            ? 'Nonton drama China & short drama sub Indo HD di LayarDrama!'
+            : 'Stream Asian & short dramas in HD on LayarDrama!',
           url: shareTargetUrl,
         });
       } catch (err) {
@@ -1989,6 +2048,53 @@ export const RewardsPayoutSection: React.FC = () => {
     }
   };
 
+  const spinCostPoints = tgWallet?.spinCostPoints || tgConfig?.spinCostPoints || 1000;
+  const availablePointsForSpin = summary?.balance ?? tgWallet?.pointsBalance ?? 0;
+  const maxAffordableSpins = Math.max(1, Math.floor(availablePointsForSpin / Math.max(1, spinCostPoints)));
+
+  const handleSwapPointsToSpin = async () => {
+    if (!user) {
+      openGuestInviteModal({ source: 'rewards_action', force: true });
+      return;
+    }
+    const count = Math.max(1, Math.min(50, Math.floor(swapSpinCount || 1)));
+    const requiredPts = count * spinCostPoints;
+    if (availablePointsForSpin < requiredPts) {
+      pushToast(
+        isId
+          ? `Poin belum mencukupi. Butuh ${requiredPts.toLocaleString('id-ID')} poin.`
+          : `Insufficient points. Required ${requiredPts.toLocaleString()} pts.`,
+        'error'
+      );
+      return;
+    }
+    setSwappingToSpin(true);
+    try {
+      const res = await exchangePointsForSpinsApi(count, authToken);
+      if (res.wallet) {
+        setTgWallet(res.wallet);
+      }
+      await Promise.all([refreshPointsBalance(), loadPointsData()]);
+      pushToast(
+        isId
+          ? `Berhasil tukar ${requiredPts.toLocaleString('id-ID')} poin menjadi ${count}x Tiket Spin Token GRAM!`
+          : `Swapped ${requiredPts.toLocaleString()} pts for ${count}x Token GRAM Spin Ticket!`,
+        'gold'
+      );
+    } catch (err) {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : isId
+          ? 'Gagal menukar poin ke tiket spin.'
+          : 'Failed to swap points for spin.',
+        'error'
+      );
+    } finally {
+      setSwappingToSpin(false);
+    }
+  };
+
   const referralShareUrl = useMemo(() => {
     if (!referralSummary?.referralCode) return '';
     return getProductionReferralUrl(referralSummary.referralCode);
@@ -2009,11 +2115,11 @@ export const RewardsPayoutSection: React.FC = () => {
   const handleShareReferralLink = async () => {
     if (!referralShareUrl) return;
     const shareTitle = isId
-      ? 'Nonton Drama Dapat Saldo di KanoDrama'
-      : 'Earn Points Watching Dramas on KanoDrama';
+      ? 'Nonton Drama Dapat Saldo di LayarDrama'
+      : 'Earn Points Watching Dramas on LayarDrama';
     const shareText = isId
-      ? `Yuk gabung KanoDrama pakai link referral saya & tonton 1 jam untuk bonus +${config.referralBonusPoints.toLocaleString()} poin!`
-      : `Join KanoDrama with my referral link & watch 1h to unlock +${config.referralBonusPoints.toLocaleString()} pts!`;
+      ? `Yuk gabung LayarDrama pakai link referral saya & tonton 1 jam untuk bonus +${config.referralBonusPoints.toLocaleString()} poin!`
+      : `Join LayarDrama with my referral link & watch 1h to unlock +${config.referralBonusPoints.toLocaleString()} pts!`;
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -2298,9 +2404,22 @@ export const RewardsPayoutSection: React.FC = () => {
     };
   }, [summary?.levelInfo, levelTiers, config]);
 
-  const effectiveFirstLoginBonusPoints = Math.max(0, config.firstLoginBonusPoints ?? 25000);
+  const effectiveFirstLoginBonusPoints = Math.max(0, config.firstLoginBonusPoints ?? 10000);
   const effectiveWatchMinutePoints = activeLevelInfo.watchMinutePoints || config.watchMinutePoints || 40;
-  const effectiveDailyCheckinPoints = activeLevelInfo.dailyCheckinPoints || config.dailyCheckinPoints || 1000;
+  const effectiveDailyCheckinPoints = activeLevelInfo.dailyCheckinPoints || config.dailyCheckinPoints || 500;
+  const spinQualifySeconds = Math.max(
+    60,
+    referralSummary?.referralSpinQualifySeconds ??
+      config.referralSpinQualifySeconds ??
+      tgWallet?.referralSpinQualifySeconds ??
+      tgConfig?.referralSpinQualifySeconds ??
+      900
+  );
+  const spinQualifyMinutes = Math.max(1, Math.round(spinQualifySeconds / 60));
+  const referralSpinTicketsPerValid = Math.max(
+    1,
+    referralSummary?.referralSpinRewardTickets ?? config.referralSpinRewardTickets ?? 1
+  );
   const effectiveDailyCheckinDay7Points =
     activeLevelInfo.dailyCheckinDay7Points ||
     config.dailyCheckinDay7Points ||
@@ -2688,6 +2807,152 @@ export const RewardsPayoutSection: React.FC = () => {
               )}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Points-to-Spin Swap & Token GRAM Telegram Hub */}
+      <section className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-[#19120D] via-[#151116] to-[#101622] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/25 to-rose-500/20 border border-amber-400/35 flex items-center justify-center shrink-0">
+              <Ticket className="w-5 h-5 text-amber-300" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="font-bold uppercase tracking-wider text-amber-300">
+                  {isId ? 'Tukar Poin ke Spin' : 'Points to Spin Swap'}
+                </span>
+                <span className="text-[#71717A]">·</span>
+                <span className="font-medium text-sky-300">
+                  {isId ? 'Hadiah Token GRAM Telegram' : 'Telegram GRAM Token Rewards'}
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
+                {isId
+                  ? 'Swap Poin ke Tiket Spin & Putar Roda Token GRAM'
+                  : 'Swap Points for Spin Tickets & Win GRAM Tokens'}
+              </h2>
+              <p className="text-xs text-[#C8C2BA] leading-relaxed">
+                {isId
+                  ? `Tukar ${spinCostPoints.toLocaleString('id-ID')} poin menjadi 1x Tiket Spin langsung dari sini atau lewat Telegram Mini App. Menangkan hingga 0.5 GRAM dan sinkron otomatis.`
+                  : `Swap ${spinCostPoints.toLocaleString()} points for 1x Spin Ticket right here or via Telegram Mini App. Win up to 0.5 GRAM with real-time wallet sync.`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <a
+              href={`${DEFAULT_SITE_ORIGIN}/tg`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                window.dispatchEvent(
+                  new CustomEvent('kd:navigate-path', {
+                    detail: { path: '/tg' },
+                  })
+                );
+              }}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:brightness-110 text-white text-xs font-bold shadow-lg whitespace-nowrap transition-all"
+            >
+              <Gem className="w-4 h-4 shrink-0" />
+              <span>{isId ? 'Putar Spin Token GRAM' : 'Spin GRAM Wheel'}</span>
+            </a>
+            <a
+              href={getTelegramMiniAppLink(referralSummary?.referralCode || undefined)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-xs font-semibold whitespace-nowrap transition-colors"
+            >
+              <Send className="w-3.5 h-3.5 shrink-0" />
+              <span>@{tgWallet?.botUsername || tgConfig?.botUsername || 'LayarDramaBot'}</span>
+              <ExternalLink className="w-3 h-3 opacity-80" />
+            </a>
+          </div>
+        </div>
+
+        {/* Live Balances + Direct Swap Control */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-4 border-t border-white/10">
+          <div className="lg:col-span-5 grid grid-cols-3 gap-2.5">
+            <div className="rounded-xl bg-[#0D0B10] border border-white/10 p-3 flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">
+                {isId ? 'Saldo Poin' : 'Points'}
+              </span>
+              <span className="mt-1 text-base sm:text-lg font-extrabold text-amber-300 tabular-nums">
+                {availablePointsForSpin.toLocaleString(isId ? 'id-ID' : 'en-US')}
+              </span>
+            </div>
+            <div className="rounded-xl bg-[#0D0B10] border border-white/10 p-3 flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">
+                {isId ? 'Tiket Spin' : 'Spin Tickets'}
+              </span>
+              <span className="mt-1 text-base sm:text-lg font-extrabold text-sky-300 tabular-nums">
+                {tgWallet?.spinTickets ?? 0}x
+              </span>
+            </div>
+            <div className="rounded-xl bg-[#0D0B10] border border-emerald-500/25 p-3 flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Token GRAM</span>
+              <span className="mt-1 text-base sm:text-lg font-extrabold text-emerald-400 tabular-nums">
+                {(tgWallet?.gramBalance ?? 0).toFixed(4).replace(/\.?0+$/, '') || '0'}
+              </span>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 rounded-xl bg-[#0D0B10] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[1, 3, 5, 10].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setSwapSpinCount(preset)}
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-bold border tabular-nums transition-colors ${
+                    swapSpinCount === preset
+                      ? 'bg-amber-400 text-[#09090B] border-amber-300'
+                      : 'bg-[#17141C] text-[#E4E4E7] border-white/10 hover:border-amber-400/40'
+                  }`}
+                >
+                  {preset}x
+                </button>
+              ))}
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={swapSpinCount}
+                aria-label={isId ? 'Jumlah tiket spin' : 'Spin ticket count'}
+                onChange={(e) =>
+                  setSwapSpinCount(
+                    Math.max(1, Math.min(50, Math.floor(Number(e.target.value) || 1)))
+                  )
+                }
+                className="w-16 min-h-[40px] px-2.5 rounded-lg bg-[#17141C] border border-white/10 text-xs font-bold text-white text-center tabular-nums focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => setSwapSpinCount(Math.min(50, maxAffordableSpins))}
+                className="min-h-[40px] px-2.5 rounded-lg bg-[#17141C] border border-white/10 text-[11px] font-semibold text-amber-300 hover:border-amber-400/40 tabular-nums"
+              >
+                Max
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleSwapPointsToSpin()}
+              disabled={swappingToSpin}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-[#09090B] text-xs font-extrabold disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap tabular-nums shrink-0"
+            >
+              {swappingToSpin ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Ticket className="w-4 h-4" />
+              )}
+              <span>
+                {isId
+                  ? `Tukar ${(swapSpinCount * spinCostPoints).toLocaleString('id-ID')} Poin → ${swapSpinCount}x Spin`
+                  : `Swap ${(swapSpinCount * spinCostPoints).toLocaleString()} Pts → ${swapSpinCount}x Spin`}
+              </span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -3190,14 +3455,14 @@ export const RewardsPayoutSection: React.FC = () => {
         ) : (() => {
           const shareUrl = referralShareUrl || DEFAULT_SITE_ORIGIN;
           const shareCaption = isId
-            ? `Nonton drama China & short drama HD gratis di KanoDrama + kumpulkan poin saldo! ${shareUrl}`
-            : `Stream Asian & short dramas in HD on KanoDrama and earn daily rewards! ${shareUrl}`;
+            ? `Nonton drama China & short drama HD gratis di LayarDrama + kumpulkan poin saldo! ${shareUrl}`
+            : `Stream Asian & short dramas in HD on LayarDrama and earn daily rewards! ${shareUrl}`;
           const waHref = `https://wa.me/?text=${encodeURIComponent(shareCaption)}`;
           const tgHref = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(
-            isId ? 'Nonton drama HD gratis di KanoDrama!' : 'Watch Asian dramas in HD on KanoDrama!'
+            isId ? 'Nonton drama HD gratis di LayarDrama!' : 'Watch Asian dramas in HD on LayarDrama!'
           )}`;
           const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-            isId ? 'Nonton drama HD gratis di KanoDrama!' : 'Watch Asian dramas in HD on KanoDrama!'
+            isId ? 'Nonton drama HD gratis di LayarDrama!' : 'Watch Asian dramas in HD on LayarDrama!'
           )}&url=${encodeURIComponent(shareUrl)}`;
           const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
           const claimedToday = Boolean(summary?.dailySocialShareClaimedToday);
@@ -3364,7 +3629,9 @@ export const RewardsPayoutSection: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs text-[#A1A1AA] leading-relaxed">
-              {t.rewards.referralSubtitle}
+              {isId
+                ? `Valid Referral (nonton video aktif minimal ${spinQualifyMinutes} menit = +${referralSpinTicketsPerValid} Spin) · Lanjutkan hingga ${qualifyMinutes} menit untuk +${(referralSummary?.referralBonusPoints ?? config.referralBonusPoints).toLocaleString()} Poin & bonus lanjutan.`
+                : `Valid Referral (watch ${spinQualifyMinutes}+ active min = +${referralSpinTicketsPerValid} Spin) · Reach ${qualifyMinutes} min for +${(referralSummary?.referralBonusPoints ?? config.referralBonusPoints).toLocaleString()} Pts & ongoing bonuses.`}
             </p>
           </div>
 
@@ -3372,7 +3639,7 @@ export const RewardsPayoutSection: React.FC = () => {
             type="button"
             onClick={() => setShowReferralDetails((prev) => !prev)}
             aria-expanded={showReferralDetails}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A1A1AA] hover:text-white transition-colors shrink-0"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A1A1AA] hover:text-white transition-colors shrink-0 min-h-[36px]"
           >
             <span>{isId ? 'Rincian bonus' : 'Bonus details'}</span>
             <ChevronDown
@@ -3383,13 +3650,29 @@ export const RewardsPayoutSection: React.FC = () => {
           </button>
         </div>
 
-        {/* Collapsible 3-Tier Referral, Bind & Ongoing Breakdown */}
+        {/* Collapsible 4-Tier Referral Rules (15m Spin, 60m Points, Bind, Ongoing) */}
         {showReferralDetails && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-sky-500/25 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-sky-300">
+                  {isId ? '1. Valid Referral (Spin)' : '1. Valid Referral (Spin)'}
+                </span>
+                <span className="text-xs font-bold text-white tabular-nums">
+                  +{referralSpinTicketsPerValid}x Spin
+                </span>
+              </div>
+              <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
+                {isId
+                  ? `Teman menonton video aktif minimal ${spinQualifyMinutes} menit (900 detik) -> otomatis +${referralSpinTicketsPerValid} Spin (1x/akun, anti-dobel).`
+                  : `Friend watches ${spinQualifyMinutes} active min (900s) -> grants +${referralSpinTicketsPerValid} Spin once (idempotent log).`}
+              </p>
+            </div>
+
             <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#FDE68A]">
-                  {isId ? '1. Bonus Referral Utama' : '1. Main Referral'}
+                  {isId ? '2. Bonus Referral Utama' : '2. Main Referral'}
                 </span>
                 <span className="text-xs font-bold text-white tabular-nums">
                   +{(referralSummary?.referralBonusPoints ?? config.referralBonusPoints).toLocaleString()}{' '}
@@ -3406,7 +3689,7 @@ export const RewardsPayoutSection: React.FC = () => {
             <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-emerald-300">
-                  {isId ? '2. Bonus Bind Kode' : '2. Bind Bonus'}
+                  {isId ? '3. Bonus Bind Kode' : '3. Bind Bonus'}
                 </span>
                 <span className="text-xs font-bold text-white tabular-nums">
                   +
@@ -3427,8 +3710,8 @@ export const RewardsPayoutSection: React.FC = () => {
 
             <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-sky-300">
-                  {isId ? '3. Bonus Lanjutan' : '3. Ongoing Watch'}
+                <span className="text-xs font-bold text-amber-300">
+                  {isId ? '4. Bonus Lanjutan' : '4. Ongoing Watch'}
                 </span>
                 <span className="text-xs font-bold text-white tabular-nums">
                   +{ongoingBonusPerStep.toLocaleString()} / {ongoingStepMinutes}{' '}
@@ -3460,17 +3743,19 @@ export const RewardsPayoutSection: React.FC = () => {
             <div className="space-y-1">
               <p className="text-xs sm:text-sm font-bold text-white">
                 {isId
-                  ? 'Ambil Link Referral KanoDrama'
-                  : 'Get Your KanoDrama Referral Link'}
+                  ? 'Ambil Link Referral LayarDrama'
+                  : 'Get Your LayarDrama Referral Link'}
               </p>
               <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                {t.rewards.referralRule1h}
+                {isId
+                  ? `Undang teman menonton video minimal ${spinQualifyMinutes} menit untuk dapat +${referralSpinTicketsPerValid} Spin, dan +${config.referralBonusPoints.toLocaleString()} poin setelah 60 menit nonton aktif.`
+                  : t.rewards.referralRule1h}
               </p>
             </div>
             <button
               type="button"
               onClick={() => openGuestInviteModal({ source: 'rewards_action', force: true })}
-              className="px-5 py-2.5 min-h-[40px] rounded-xl bg-[#D4AF37] text-[#09090B] text-xs font-extrabold hover:brightness-110 transition-all whitespace-nowrap shrink-0"
+              className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#D4AF37] text-[#09090B] text-xs font-extrabold hover:brightness-110 transition-all whitespace-nowrap shrink-0"
             >
               {isId ? 'Masuk & Ambil Kode' : 'Sign In for Code'}
             </button>
@@ -3514,12 +3799,12 @@ export const RewardsPayoutSection: React.FC = () => {
                     value={referralShareUrl}
                     onFocus={(e) => e.currentTarget.select()}
                     aria-label={t.rewards.referralLinkLabel}
-                    className="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-[#16151C] border border-white/10 text-xs text-white font-mono truncate focus:outline-none"
+                    className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-lg bg-[#16151C] border border-white/10 text-xs text-white font-mono truncate focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => void handleCopyReferralLink()}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg bg-[#D4AF37] text-[#09090B] text-xs font-extrabold hover:brightness-110 transition-all whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[42px] rounded-lg bg-[#D4AF37] text-[#09090B] text-xs font-extrabold hover:brightness-110 transition-all whitespace-nowrap shrink-0"
                   >
                     {copiedRef ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedRef ? (isId ? 'Disalin' : 'Copied') : t.rewards.copyReferralLink}</span>
@@ -3527,7 +3812,7 @@ export const RewardsPayoutSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleShareReferralLink()}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition-all whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[42px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition-all whitespace-nowrap shrink-0"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     <span>{isId ? 'Bagikan' : 'Share'}</span>
@@ -3556,20 +3841,14 @@ export const RewardsPayoutSection: React.FC = () => {
                           : renderReferralStatusBadge(referralSummary.referredBy.status)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
+                    <p className="text-[11px] text-[#A1A1AA] leading-relaxed tabular-nums">
                       {referralSummary.referredBy.status === 'qualified'
                         ? isId
-                          ? 'Target nonton 60 menit selesai dan bonus referral sudah masuk.'
-                          : '60-minute active watch target met and referral bonus credited.'
+                          ? 'Target nonton 60 menit selesai dan semua hadiah referral telah cair.'
+                          : '60-minute active watch target met and referral rewards credited.'
                         : isId
-                        ? `Nonton aktif kamu: ${Math.min(
-                            qualifyMinutes,
-                            Math.floor(referralSummary.verifiedWatchSeconds / 60)
-                          )} / ${qualifyMinutes} menit.`
-                        : `Your active watch progress: ${Math.min(
-                            qualifyMinutes,
-                            Math.floor(referralSummary.verifiedWatchSeconds / 60)
-                          )} / ${qualifyMinutes} min.`}
+                        ? `Nonton aktif kamu: ${Math.floor(referralSummary.verifiedWatchSeconds / 60)} mnt (${spinQualifyMinutes} mnt = +1 Spin pengundang · ${qualifyMinutes} mnt = +5.000 Poin).`
+                        : `Your active watch: ${Math.floor(referralSummary.verifiedWatchSeconds / 60)}m (${spinQualifyMinutes}m = +1 Spin for inviter · ${qualifyMinutes}m = +5,000 Pts).`}
                     </p>
                   </div>
                 ) : (
@@ -3592,14 +3871,14 @@ export const RewardsPayoutSection: React.FC = () => {
                         type="text"
                         value={bindCodeInput}
                         onChange={(e) => setBindCodeInput(e.target.value.toUpperCase())}
-                        placeholder="KDXXXXXXXX"
+                        placeholder="LDXXXXXXXX"
                         maxLength={20}
-                        className="flex-1 min-w-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#16151C] border border-white/10 text-xs font-mono text-white uppercase placeholder:text-[#71717A] focus:border-[#D4AF37] focus:outline-none"
+                        className="flex-1 min-w-0 min-h-[40px] px-3 py-1.5 rounded-lg bg-[#16151C] border border-white/10 text-xs font-mono text-white uppercase placeholder:text-[#71717A] focus:border-[#D4AF37] focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={bindingRef || !bindCodeInput.trim()}
-                        className="inline-flex items-center gap-1 px-3 min-h-[36px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white disabled:opacity-45 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-3.5 min-h-[40px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white disabled:opacity-45 whitespace-nowrap shrink-0"
                       >
                         <Link2 className="w-3.5 h-3.5" />
                         <span>{bindingRef ? '...' : isId ? 'Bind Kode' : 'Bind'}</span>
@@ -3625,16 +3904,24 @@ export const RewardsPayoutSection: React.FC = () => {
                     {referralSummary.stats.totalInvited}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 flex flex-col justify-center">
-                  <p className="text-[11px] text-[#A1A1AA]">{t.rewards.referralPendingCount}</p>
-                  <p className="text-xl font-extrabold text-amber-300 tabular-nums mt-1">
-                    {referralSummary.stats.pendingCount}
+                <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-sky-500/25 flex flex-col justify-center">
+                  <p className="text-[11px] text-sky-300">
+                    {isId ? `Valid ≥${spinQualifyMinutes}m` : `Valid ≥${spinQualifyMinutes}m`}
+                  </p>
+                  <p className="text-xl font-extrabold text-sky-300 tabular-nums mt-1">
+                    {referralSummary.stats.validSpinCount ?? 0}
+                  </p>
+                  <p className="text-[10px] text-[#A1A1AA] tabular-nums mt-0.5">
+                    +{referralSummary.stats.totalSpinsEarned ?? 0} Spin
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 flex flex-col justify-center">
                   <p className="text-[11px] text-[#A1A1AA]">{t.rewards.referralQualifiedCount}</p>
                   <p className="text-xl font-extrabold text-emerald-300 tabular-nums mt-1">
                     {referralSummary.stats.qualifiedCount}
+                  </p>
+                  <p className="text-[10px] text-[#A1A1AA] tabular-nums mt-0.5">
+                    {isId ? `${referralSummary.stats.pendingCount} menunggu` : `${referralSummary.stats.pendingCount} pending`}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 flex flex-col justify-center">
@@ -3659,9 +3946,19 @@ export const RewardsPayoutSection: React.FC = () => {
                 <span>{t.rewards.referralEmpty}</span>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[340px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
                 {referralSummary.referrals.map((ref) => {
-                  const totalWatchedMin = Math.floor(ref.verifiedWatchSeconds / 60);
+                  const watchedSec = Math.max(0, ref.watchSeconds ?? ref.verifiedWatchSeconds ?? 0);
+                  const watchedMins = Math.floor(watchedSec / 60);
+                  const watchedRemSec = watchedSec % 60;
+                  const refSpinTargetSec = Math.max(60, ref.spinQualifySeconds ?? spinQualifySeconds);
+                  const refSpinTargetMin = Math.max(1, Math.round(refSpinTargetSec / 60));
+                  const spinGranted = Boolean(ref.spinRewardGranted || watchedSec >= refSpinTargetSec);
+                  const spinPct = spinGranted
+                    ? 100
+                    : Math.min(99, Math.round((watchedSec / refSpinTargetSec) * 100));
+
+                  const totalWatchedMin = Math.floor(watchedSec / 60);
                   const watchedMin = Math.min(qualifyMinutes, totalWatchedMin);
                   const reqMin = Math.max(1, Math.round(ref.requiredWatchSeconds / 60));
                   const ongoingSteps = Math.max(0, ref.ongoingStepsAwarded ?? 0);
@@ -3678,44 +3975,86 @@ export const RewardsPayoutSection: React.FC = () => {
                       : Math.min(
                           99,
                           Math.round(
-                            (ref.verifiedWatchSeconds / Math.max(1, ref.requiredWatchSeconds)) *
-                              100
+                            (watchedSec / Math.max(1, ref.requiredWatchSeconds)) * 100
                           )
                         );
                   return (
                     <div
                       key={ref.id}
-                      className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 space-y-2"
+                      className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-white">
+                        <span className="text-xs font-bold text-white truncate">
                           {ref.maskedReferee}
                         </span>
-                        {renderReferralStatusBadge(ref.status)}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {spinGranted && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300 tabular-nums">
+                              <Ticket className="w-3 h-3" />
+                              <span>Valid Referral · +{ref.spinsAwarded || 1} Spin</span>
+                            </span>
+                          )}
+                          {renderReferralStatusBadge(ref.status)}
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] tabular-nums">
-                        <span>
-                          {ref.status === 'qualified'
-                            ? `${totalWatchedMin} ${t.rewards.minutesUnit}`
-                            : `${watchedMin} / ${reqMin} ${t.rewards.minutesUnit}`}
-                        </span>
-                        <span className="text-[#D4AF37] font-bold">
-                          +{(ref.status === 'qualified' ? totalItemBonus : ref.bonusPoints).toLocaleString()}{' '}
-                          {t.rewards.pointsUnit}
-                        </span>
+
+                      {/* Milestone 1: 15-Minute Valid Referral (+1 Spin) */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                          <span className="text-[#BDB6AD]">
+                            {isId
+                              ? `Progres Spin (${refSpinTargetMin} mnt): ${watchedMins}m ${watchedRemSec}d`
+                              : `Spin Watch (${refSpinTargetMin}m): ${watchedMins}m ${watchedRemSec}s`}
+                          </span>
+                          <span className={spinGranted ? 'text-sky-300 font-bold' : 'text-[#A1A1AA]'}>
+                            {spinGranted
+                              ? isId
+                                ? '+1 Spin Masuk'
+                                : '+1 Spin Granted'
+                              : `${Math.min(watchedMins, refSpinTargetMin)} / ${refSpinTargetMin} ${t.rewards.minutesUnit}`}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              ref.status === 'rejected_fraud'
+                                ? 'bg-rose-500'
+                                : spinGranted
+                                ? 'bg-sky-400'
+                                : 'bg-amber-400'
+                            }`}
+                            style={{ width: `${Math.max(4, spinPct)}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            ref.status === 'rejected_fraud'
-                              ? 'bg-rose-500'
-                              : ref.status === 'qualified'
-                              ? 'bg-emerald-400'
-                              : 'bg-[#D4AF37]'
-                          }`}
-                          style={{ width: `${Math.max(4, pct)}%` }}
-                        />
+
+                      {/* Milestone 2: 60-Minute Main Points Bonus (+5,000 Pts) */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] tabular-nums">
+                          <span>
+                            {ref.status === 'qualified'
+                              ? `${totalWatchedMin} ${t.rewards.minutesUnit} (60m+)`
+                              : `${watchedMin} / ${reqMin} ${t.rewards.minutesUnit}`}
+                          </span>
+                          <span className="text-[#D4AF37] font-bold">
+                            +{(ref.status === 'qualified' ? totalItemBonus : ref.bonusPoints).toLocaleString()}{' '}
+                            {t.rewards.pointsUnit}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              ref.status === 'rejected_fraud'
+                                ? 'bg-rose-500'
+                                : ref.status === 'qualified'
+                                ? 'bg-emerald-400'
+                                : 'bg-[#D4AF37]'
+                            }`}
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
                       </div>
+
                       {ref.status === 'qualified' && (
                         <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-sky-300/90 tabular-nums pt-0.5">
                           <span>

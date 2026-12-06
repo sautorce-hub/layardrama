@@ -1476,27 +1476,6 @@ function runHeicCliConvert(
       const out = Buffer.concat(chunks);
       if (code === 0 && out.length > 0 && detectImageMimeType(out) === 'image/webp') {
         resolve(out);
-      } else if (lowerCleanPath === '/tg') {
-        isPrivateResponse = true;
-        const tgMetaTitle =
-          ssrLang === 'id'
-            ? 'LayarDrama Mini App Telegram — Tukar Poin, Lucky Spin & Hadiah Gram'
-            : 'LayarDrama Telegram Mini App — Exchange Points, Lucky Spin & Gram Rewards';
-        const tgMetaDesc =
-          ssrLang === 'id'
-            ? 'Putar Lucky Spin di Telegram Mini App LayarDrama, tukarkan 1.000 poin menjadi tiket spin, menangkan hadiah Gram, dan ajukan klaim saldo langsung.'
-            : 'Play Lucky Spin in LayarDrama Telegram Mini App, exchange 1,000 points per spin ticket, win Gram rewards, and claim your Gram balance.';
-        html = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
-          '</head>',
-          `
-    <title>${escapeHtmlAttr(tgMetaTitle)}</title>
-    <meta name="description" content="${escapeHtmlAttr(tgMetaDesc)}" />
-    <meta name="robots" content="noindex, nofollow" />
-    <meta property="og:site_name" content="LayarDrama" />
-    <meta property="og:title" content="${escapeHtmlAttr(tgMetaTitle)}" />
-    <meta property="og:description" content="${escapeHtmlAttr(tgMetaDesc)}" />
-  </head>`
-        );
       } else {
         reject(new Error(`${binary} exited with code ${code}`));
       }
@@ -9569,6 +9548,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
   app.get('/api/tg/config', (_req: Request, res: Response) => {
     const botUsername = getTelegramBotUsername();
+    const payoutCfg = getPayoutRuntimeConfig();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -9577,6 +9557,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       spinCostPoints: getSpinCostPoints(),
       minClaimGramMicros: getMinClaimGramMicros(),
       minClaimGram: Number((getMinClaimGramMicros() / 1_000_000).toFixed(4)),
+      referralSpinQualifySeconds: payoutCfg.referralSpinQualifySeconds,
       segments: SPIN_SEGMENTS,
       botTokenConfigured: Boolean(getTelegramBotToken()),
       dbConnected: isDatabaseEnabled(),
@@ -12973,6 +12954,31 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ).replace(/<\/script>/gi, '<\\/script>')};</script>`;
           html = html.replace('</head>', `${trendingBootstrapScript}\n  </head>`);
         }
+      } else if (
+        lowerCleanPath === '/tg' ||
+        lowerCleanPath.startsWith('/tg/') ||
+        lowerCleanPath === '/telegram'
+      ) {
+        isPrivateResponse = true;
+        const tgMetaTitle =
+          ssrLang === 'id'
+            ? 'LayarDrama Mini App Telegram — Tukar Poin, Lucky Spin & Hadiah Gram'
+            : 'LayarDrama Telegram Mini App — Exchange Points, Lucky Spin & Gram Rewards';
+        const tgMetaDesc =
+          ssrLang === 'id'
+            ? 'Putar Lucky Spin di Telegram Mini App LayarDrama, tukarkan 1.000 poin menjadi tiket spin, menangkan hadiah Gram, dan ajukan klaim saldo langsung.'
+            : 'Play Lucky Spin in LayarDrama Telegram Mini App, exchange 1,000 points per spin ticket, win Gram rewards, and claim your Gram balance.';
+        html = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
+          '</head>',
+          `
+    <title>${escapeHtmlAttr(tgMetaTitle)}</title>
+    <meta name="description" content="${escapeHtmlAttr(tgMetaDesc)}" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta property="og:site_name" content="LayarDrama" />
+    <meta property="og:title" content="${escapeHtmlAttr(tgMetaTitle)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(tgMetaDesc)}" />
+  </head>`
+        );
       } else if (cleanPath === '/' || cleanPath === '') {
         let homeFeatured: HomeSsrFeaturedData | undefined;
         let initialHomeSsr: Awaited<ReturnType<typeof peekCachedHomeDataForSsr>> = null;

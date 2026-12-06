@@ -516,6 +516,17 @@ export interface TgGramClaimRecord {
   createdAt: string;
 }
 
+export interface MiniAppReferralItem {
+  id: string;
+  refereeUid: string;
+  refereeDisplayName: string;
+  status: string;
+  watchSeconds: number;
+  spinRewardGranted: boolean;
+  qualifiedAt: string | null;
+  createdAt: string;
+}
+
 export interface TgWalletSummary {
   userId: string;
   displayName: string;
@@ -531,6 +542,14 @@ export interface TgWalletSummary {
   spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
+  referralSpinQualifySeconds: number;
+  referralStats: {
+    totalInvited: number;
+    validSpinCount: number;
+    qualifiedCount: number;
+    totalSpinsEarned: number;
+  };
+  referrals: MiniAppReferralItem[];
   dailyCheckinClaimedToday: boolean;
   dailySocialShareClaimedToday: boolean;
   checkinStreakDay: number;
@@ -549,6 +568,7 @@ export interface TgRuntimeConfig {
   spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
+  referralSpinQualifySeconds?: number;
   segments: SpinSegmentItem[];
   botTokenConfigured: boolean;
   dbConnected: boolean;

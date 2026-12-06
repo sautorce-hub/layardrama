@@ -52,25 +52,25 @@ import type {
   WatchStatusFilter,
 } from '../types/drama';
 
-const MOVIE_WATCHLIST_STORAGE_PREFIX = 'kano_drama_movie_watchlist_v1_';
-const DRAMA_WATCHLIST_STORAGE_KEY = 'kano_drama_drama_watchlist_v1';
-const LIKED_DRAMAS_STORAGE_KEY = 'kano_drama_liked_v1';
-const COMPLETED_DRAMAS_STORAGE_KEY = 'kano_drama_completed_v1';
-const HISTORY_STORAGE_KEY = 'kano_drama_history_v2';
-const WATCHED_EPS_STORAGE_KEY = 'kano_drama_watched_eps_v1';
-const RECENT_SEARCH_STORAGE_KEY = 'kano_drama_recent_searches_v1';
-const LANG_STORAGE_KEY = 'kano_drama_lang_v3';
-const LANG_PREF_STORAGE_KEY = 'kano_drama_lang_pref_v1';
-const THEME_STORAGE_KEY = 'kano_drama_theme_v1';
-const SUBTITLE_STORAGE_KEY = 'kano_drama_subtitle_style_v1';
-const FOLDERS_STORAGE_KEY = 'kano_drama_folders_v1';
-const ITEM_FOLDER_STORAGE_KEY = 'kano_drama_item_folders_v1';
-const RATINGS_STORAGE_KEY = 'kano_drama_ratings_v1';
-const REACTIONS_STORAGE_KEY = 'kano_drama_reactions_v1';
-const COMMENTS_STORAGE_KEY = 'kano_drama_comments_v1';
-const UNLOCKED_VIP_STORAGE_KEY = 'kano_drama_unlocked_eps_v1';
-const WATCHED_COUNT_STORAGE_KEY = 'kano_drama_watched_count_v1';
-const GUEST_INVITE_SESSION_KEY = 'kd_guest_invite_session_v1';
+const MOVIE_WATCHLIST_STORAGE_PREFIX = 'layar_drama_movie_watchlist_v1_';
+const DRAMA_WATCHLIST_STORAGE_KEY = 'layar_drama_drama_watchlist_v1';
+const LIKED_DRAMAS_STORAGE_KEY = 'layar_drama_liked_v1';
+const COMPLETED_DRAMAS_STORAGE_KEY = 'layar_drama_completed_v1';
+const HISTORY_STORAGE_KEY = 'layar_drama_history_v2';
+const WATCHED_EPS_STORAGE_KEY = 'layar_drama_watched_eps_v1';
+const RECENT_SEARCH_STORAGE_KEY = 'layar_drama_recent_searches_v1';
+const LANG_STORAGE_KEY = 'layar_drama_lang_v3';
+const LANG_PREF_STORAGE_KEY = 'layar_drama_lang_pref_v1';
+const THEME_STORAGE_KEY = 'layar_drama_theme_v1';
+const SUBTITLE_STORAGE_KEY = 'layar_drama_subtitle_style_v1';
+const FOLDERS_STORAGE_KEY = 'layar_drama_folders_v1';
+const ITEM_FOLDER_STORAGE_KEY = 'layar_drama_item_folders_v1';
+const RATINGS_STORAGE_KEY = 'layar_drama_ratings_v1';
+const REACTIONS_STORAGE_KEY = 'layar_drama_reactions_v1';
+const COMMENTS_STORAGE_KEY = 'layar_drama_comments_v1';
+const UNLOCKED_VIP_STORAGE_KEY = 'layar_drama_unlocked_eps_v1';
+const WATCHED_COUNT_STORAGE_KEY = 'layar_drama_watched_count_v1';
+const GUEST_INVITE_SESSION_KEY = 'ld_guest_invite_session_v1';
 const GUEST_INVITE_COOLDOWN_MS = 480_000;
 const GUEST_INVITE_DISMISS_COOLDOWN_MS = 240_000;
 const GUEST_INVITE_MAX_SHOWS_PER_SESSION = 2;
@@ -160,7 +160,7 @@ const DEFAULT_SUBTITLE_STYLE: SubtitleStyleConfig = {
 const EMPTY_STREAK: DailyStreakState = {
   count: 0,
   lastVisitDate: '',
-  isVipCoffeeLover: false,
+  isVipLayarLover: false,
 };
 
 const AVATAR_COLORS = ['#EF4444', '#D4AF37', '#10B981', '#E11D48', '#3B82F6'];
@@ -184,7 +184,7 @@ function mapServerUser(srvUser: ServerAuthenticatedUser): GoogleUser {
   const displayName =
     (srvUser.displayName || '').trim() ||
     email.split('@')[0] ||
-    'Kano Viewer';
+    'Layar Viewer';
   const color =
     AVATAR_COLORS[
       Math.abs(
@@ -217,6 +217,7 @@ interface DramaContextValue {
     apiLang?: string | null
   ) => LanguageCode;
   user: GoogleUser | null;
+  authToken: string | null;
   authLoading: boolean;
   authError: string | null;
   authModalOpen: boolean;
@@ -231,6 +232,11 @@ interface DramaContextValue {
     displayName?: string
   ) => Promise<GoogleUser | null>;
   completeGoogleSignIn: (result: GoogleAuthResult) => GoogleUser;
+  applyTelegramAuthSession: (payload: {
+    user: ServerAuthenticatedUser;
+    sessionToken?: string | null;
+    pointsBalance?: number | null;
+  }) => void;
   signOut: () => Promise<void>;
   requireAuth: (reason: string, action: (u: GoogleUser) => void) => Promise<void>;
   spotlightPopup: SpotlightPopupState | null;
@@ -515,8 +521,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         if (cookieData.pref) return cookieData.pref;
 
         const savedLang = normalizeLanguageCode(
-          localStorage.getItem(LANG_STORAGE_KEY) ||
-            localStorage.getItem('coffee_drama_lang_v3')
+          localStorage.getItem(LANG_STORAGE_KEY)
         );
         if (savedLang) return savedLang;
       } catch {
@@ -563,8 +568,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
             return cookieData.lang;
           }
           const savedLang = normalizeLanguageCode(
-            localStorage.getItem(LANG_STORAGE_KEY) ||
-              localStorage.getItem('coffee_drama_lang_v3')
+            localStorage.getItem(LANG_STORAGE_KEY)
           );
           if (savedLang) {
             setActiveAppLanguage(savedLang);
@@ -598,6 +602,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     gmailLoginCountRef.current = gmailLoginCount;
   }, [gmailLoginCount]);
   const sessionTokenRef = useRef<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const activeActorUidRef = useRef<string | null>(null);
   const languageRef = useRef<LanguageCode>(language);
   useEffect(() => {
@@ -677,7 +682,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     const deviceFp = getClientDeviceFingerprint();
     const userTimezone = languageRef.current === 'id' ? 'Asia/Jakarta' : 'UTC';
     const headers: Record<string, string> = {
-      'X-Requested-With': 'KanoDrama',
+      'X-Requested-With': 'LayarDrama',
       'X-User-Timezone': userTimezone,
       ...(deviceFp ? { 'X-Device-Fingerprint': deviceFp } : {}),
       ...(extra || {}),
@@ -800,7 +805,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           setStreak((prev) => ({
             ...prev,
             count: Math.max(prev.count, Math.floor(data.summary!.checkinStreak!)),
-            isVipCoffeeLover: prev.isVipCoffeeLover || data.summary!.checkinStreak! >= 3,
+            isVipLayarLover: prev.isVipLayarLover || data.summary!.checkinStreak! >= 3,
           }));
         }
         if (typeof data.summary.balance === 'number') {
@@ -832,7 +837,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       const activeUid = user?.uid || '';
-      const tabSessionStorageKey = activeUid ? `kanodrama_watch_sess_v1:${activeUid}` : '';
+      const tabSessionStorageKey = activeUid ? `layardrama_watch_sess_v1:${activeUid}` : '';
       let storedPrevToken = '';
       if (!cached?.token && tabSessionStorageKey && typeof window !== 'undefined') {
         try {
@@ -903,8 +908,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const [accentTheme, setAccentThemeState] = useState<AccentThemeId>(() => {
     const saved = readJsonStorage<{ accent?: AccentThemeId; contrast?: boolean }>(
       THEME_STORAGE_KEY,
-      {},
-      'coffee_drama_theme_v1'
+      {}
     );
     return saved.accent &&
       ['crimson', 'gold', 'rose', 'emerald'].includes(saved.accent)
@@ -915,8 +919,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const [highContrast, setHighContrastState] = useState<boolean>(() => {
     const saved = readJsonStorage<{ accent?: AccentThemeId; contrast?: boolean }>(
       THEME_STORAGE_KEY,
-      {},
-      'coffee_drama_theme_v1'
+      {}
     );
     return Boolean(saved.contrast);
   });
@@ -925,8 +928,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     () =>
       readJsonStorage(
         SUBTITLE_STORAGE_KEY,
-        DEFAULT_SUBTITLE_STYLE,
-        'coffee_drama_subtitle_style_v1'
+        DEFAULT_SUBTITLE_STYLE
       )
   );
 
@@ -934,16 +936,14 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const [dramaListItems, setDramaListItems] = useState<DramaItem[]>(() =>
     readJsonStorage<DramaItem[]>(
       DRAMA_WATCHLIST_STORAGE_KEY,
-      [],
-      'coffee_drama_mylist_v1'
+      []
     ).filter((d) => d && d.bookId && !isMovieMedia(d))
   );
 
   const [likedDramaIds, setLikedDramaIds] = useState<string[]>(() =>
     readJsonStorage<string[]>(
       LIKED_DRAMAS_STORAGE_KEY,
-      [],
-      'coffee_drama_liked_v1'
+      []
     )
   );
   const likedDramaIdsRef = useRef<string[]>(likedDramaIds);
@@ -960,8 +960,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const [completedDramaIds, setCompletedDramaIds] = useState<string[]>(() =>
     readJsonStorage<string[]>(
       COMPLETED_DRAMAS_STORAGE_KEY,
-      [],
-      'coffee_drama_completed_v1'
+      []
     )
   );
 
@@ -969,8 +968,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     () => {
       const saved = readJsonStorage<WatchlistFolder[]>(
         FOLDERS_STORAGE_KEY,
-        DEFAULT_WATCHLIST_FOLDERS,
-        'coffee_drama_folders_v1'
+        DEFAULT_WATCHLIST_FOLDERS
       );
       return Array.isArray(saved) && saved.length > 0
         ? saved
@@ -980,15 +978,12 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [itemFolderMap, setItemFolderMap] = useState<Record<string, string>>(
     () =>
-      readJsonStorage(ITEM_FOLDER_STORAGE_KEY, {}, 'coffee_drama_item_folders_v1')
+      readJsonStorage(ITEM_FOLDER_STORAGE_KEY, {})
   );
 
   const [watchHistory, setWatchHistory] = useState<WatchHistoryEntry[]>(() => {
     try {
-      const raw =
-        localStorage.getItem(HISTORY_STORAGE_KEY) ||
-        localStorage.getItem('coffee_drama_history_v2') ||
-        localStorage.getItem('coffee_drama_history_v1');
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -1046,48 +1041,36 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   const [watchedMap, setWatchedMap] = useState<Record<string, number[]>>(() =>
-    readJsonStorage(WATCHED_EPS_STORAGE_KEY, {}, 'coffee_drama_watched_eps_v1')
+    readJsonStorage(WATCHED_EPS_STORAGE_KEY, {})
   );
 
   const [ratingsMap, setRatingsMap] = useState<Record<string, number>>(() =>
-    readJsonStorage(RATINGS_STORAGE_KEY, {}, 'coffee_drama_ratings_v1')
+    readJsonStorage(RATINGS_STORAGE_KEY, {})
   );
 
   const [reactionsMap, setReactionsMap] = useState<
     Record<string, Record<ReactionKey, number>>
   >(() =>
-    readJsonStorage(REACTIONS_STORAGE_KEY, {}, 'coffee_drama_reactions_v1')
+    readJsonStorage(REACTIONS_STORAGE_KEY, {})
   );
 
   const [commentsMap, setCommentsMap] = useState<
     Record<string, EpisodeComment[]>
   >(() =>
-    readJsonStorage(COMMENTS_STORAGE_KEY, {}, 'coffee_drama_comments_v1')
+    readJsonStorage(COMMENTS_STORAGE_KEY, {})
   );
 
   const [unlockedVipList, setUnlockedVipList] = useState<string[]>(() =>
-    readJsonStorage(
-      UNLOCKED_VIP_STORAGE_KEY,
-      [],
-      'coffee_drama_unlocked_eps_v1'
-    )
+    readJsonStorage(UNLOCKED_VIP_STORAGE_KEY, [])
   );
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
-    readJsonStorage(
-      RECENT_SEARCH_STORAGE_KEY,
-      [],
-      'coffee_drama_recent_searches_v1'
-    )
+    readJsonStorage(RECENT_SEARCH_STORAGE_KEY, [])
   );
 
   const [episodesWatchedCount, setEpisodesWatchedCount] = useState<number>(
     () =>
-      readJsonStorage<number>(
-        WATCHED_COUNT_STORAGE_KEY,
-        0,
-        'coffee_drama_watched_count_v1'
-      )
+      readJsonStorage<number>(WATCHED_COUNT_STORAGE_KEY, 0)
   );
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -1335,7 +1318,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         const pendingRefCode = getPendingReferralCode();
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'KanoDrama',
+          'X-Requested-With': 'LayarDrama',
         };
         if (deviceFingerprint) {
           headers['X-Device-Fingerprint'] = deviceFingerprint;
@@ -1391,7 +1374,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
               resolvedStreak = {
                 count,
                 lastVisitDate: data.user.lastVisitDate || getLocalDateKey(),
-                isVipCoffeeLover: Boolean(data.user.isVip) || count >= 3,
+                isVipLayarLover: Boolean(data.user.isVip) || count >= 3,
               };
             }
             if (data.user.displayName || data.user.bio || data.user.preferredLanguage) {
@@ -2244,6 +2227,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     (result: GoogleAuthResult): GoogleUser => {
       if (result.sessionToken) {
         sessionTokenRef.current = result.sessionToken;
+        setAuthToken(result.sessionToken);
       }
       const mapped = mapServerUser(result.user);
       activeActorUidRef.current = mapped.uid;
@@ -2280,7 +2264,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           ? {
               count: Math.max(1, result.user.streakCount),
               lastVisitDate: result.user.lastVisitDate || getLocalDateKey(),
-              isVipCoffeeLover:
+              isVipLayarLover:
                 Boolean(result.user.isVip) || result.user.streakCount >= 3,
             }
           : EMPTY_STREAK;
@@ -2467,6 +2451,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     const prevEmail = user?.email || '';
     const activeToken = sessionTokenRef.current;
     sessionTokenRef.current = null;
+    setAuthToken(null);
     activeActorUidRef.current = null;
     blockedPopupShownForUidRef.current = null;
     try {
@@ -2502,6 +2487,31 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       durationMs: 3600,
     });
   }, [language, pushToast, user?.email]);
+
+  const applyTelegramAuthSession = useCallback(
+    (payload: {
+      user: ServerAuthenticatedUser;
+      sessionToken?: string | null;
+      pointsBalance?: number | null;
+    }) => {
+      if (payload.sessionToken) {
+        sessionTokenRef.current = payload.sessionToken;
+        setAuthToken(payload.sessionToken);
+      }
+      const mapped = mapServerUser(payload.user);
+      activeActorUidRef.current = mapped.uid;
+      setUser(mapped);
+      setGuestInviteModalOpen(false);
+      setAuthError(null);
+      setAuthModalOpen(false);
+      setAuthPromptReason(null);
+      if (typeof payload.pointsBalance === 'number') {
+        setPointsBalance(Math.max(0, Math.floor(payload.pointsBalance)));
+      }
+      void hydrateUserLibraryFromPostgres(mapped.uid);
+    },
+    [hydrateUserLibraryFromPostgres]
+  );
 
   const requireAuth = useCallback(
     async (reason: string, action: (u: GoogleUser) => void) => {
@@ -2548,7 +2558,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const profileHeaders: Record<string, string> = {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'KanoDrama',
+          'X-Requested-With': 'LayarDrama',
         };
         if (sessionTokenRef.current) {
           profileHeaders.Authorization = `Bearer ${sessionTokenRef.current}`;
@@ -3891,7 +3901,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       const commitComment = async (activeUser: GoogleUser) => {
         const epKey = makeEpisodeKey(bookId, provider, episode);
         const commentId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const badge = streak.isVipCoffeeLover ? 'VIP Kano Lover' : undefined;
+        const badge = streak.isVipLayarLover ? 'VIP Layar Lover' : undefined;
 
         const comment: EpisodeComment = {
           id: commentId,
@@ -4005,6 +4015,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       setLanguagePreference,
       syncLanguageFromContent,
       user,
+      authToken,
       authLoading,
       authError,
       authModalOpen,
@@ -4015,6 +4026,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       signInWithEmail,
       registerAccountWithEmail,
       completeGoogleSignIn,
+      applyTelegramAuthSession,
       signOut,
       requireAuth,
       spotlightPopup,
@@ -4106,6 +4118,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       setLanguagePreference,
       syncLanguageFromContent,
       user,
+      authToken,
       authLoading,
       authError,
       authModalOpen,
@@ -4116,6 +4129,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       signInWithEmail,
       registerAccountWithEmail,
       completeGoogleSignIn,
+      applyTelegramAuthSession,
       signOut,
       requireAuth,
       spotlightPopup,

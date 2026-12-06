@@ -118,7 +118,7 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
   const faqs = isId
     ? [
         {
-          q: 'Bagaimana cara mengumpulkan poin di KanoDrama?',
+          q: 'Bagaimana cara mengumpulkan poin di LayarDrama?',
           a: `Login pertama langsung dapat +${firstLoginBonusPoints.toLocaleString()} poin. Setelah itu, kamu bisa dapat poin dari check-in harian (+${dailyCheckinPoints.toLocaleString()} poin/hari, H-7 +${dailyCheckinDay7Points.toLocaleString()} poin), share harian (+${dailySocialSharePoints.toLocaleString()} poin/hari), selesai episode (+${episodeBonusPoints.toLocaleString()} poin, maks. ${maxDailyEpisodeBonusCount}/hari), dan nonton aktif kecepatan 1x (+${watchMinutePoints} poin/menit hingga 60 menit/hari plus milestone 15m/30m/60m), dengan batas harian ${maxDailyEarnPoints.toLocaleString()} poin.`,
         },
         {
@@ -136,7 +136,7 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
       ]
     : [
         {
-          q: 'How do I earn points on KanoDrama?',
+          q: 'How do I earn points on LayarDrama?',
           a: `Your first sign-in grants +${firstLoginBonusPoints.toLocaleString()} pts. Keep earning via daily check-ins (+${dailyCheckinPoints.toLocaleString()} pts/day, Day 7 +${dailyCheckinDay7Points.toLocaleString()} pts), daily social share (+${dailySocialSharePoints.toLocaleString()} pts/day), finishing episodes (+${episodeBonusPoints.toLocaleString()} pts up to ${maxDailyEpisodeBonusCount}/day), and active 1x-speed watching (+${watchMinutePoints} pts/min up to 60 min/day plus 15m/30m/60m milestones), capped at ${maxDailyEarnPoints.toLocaleString()} pts/day.`,
         },
         {
@@ -155,17 +155,17 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
 
   return (
     <section
-      aria-labelledby="kanodrama-rewards-guide-heading"
+      aria-labelledby="layardrama-rewards-guide-heading"
       className="rounded-2xl bg-[#121117] border border-white/10 divide-y divide-white/10"
     >
       {/* Guide Header */}
       <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5 max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-            {isId ? 'Panduan Poin KanoDrama' : 'KanoDrama Rewards Guide'}
+            {isId ? 'Panduan Poin LayarDrama' : 'LayarDrama Rewards Guide'}
           </p>
           <h2
-            id="kanodrama-rewards-guide-heading"
+            id="layardrama-rewards-guide-heading"
             className="text-lg sm:text-xl font-bold text-white tracking-tight"
           >
             {isId
@@ -430,8 +430,8 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
           <Gift className="w-4 h-4 text-[#D4AF37]" />
           <span>
             {isId
-              ? 'Pertanyaan Umum Sistem Poin & Referral KanoDrama'
-              : 'KanoDrama Points & Referral FAQ'}
+              ? 'Pertanyaan Umum Sistem Poin & Referral LayarDrama'
+              : 'LayarDrama Points & Referral FAQ'}
           </span>
         </div>
 

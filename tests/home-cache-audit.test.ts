@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 process.env.KD_DISABLE_AUTO_LISTEN = '1';
 process.env.ADMIN_PAYOUT_SECRET = 'test-admin-secret-home-cache';
 process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-home-cache';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 delete process.env.DATABASE_URL;
 process.env.MOLA_API_TOKEN = 'test-mola-token-home-cache';
 
@@ -61,7 +61,7 @@ function makeMockBookResponse(providerSlug: string, lang: string) {
           {
             bookId: safeId,
             bookName: `Mock ${providerSlug} ${lang.toUpperCase()} CEO Romance`,
-            coverWap: `https://img.kano-drama.live/${safeId}.jpg`,
+            coverWap: `https://img.layar-drama.xyz/${safeId}.jpg`,
             introduction: `Cached catalog description for ${providerSlug} (${lang}).`,
             chapterCount: 48,
             tags: ['Romance', 'CEO'],
@@ -168,7 +168,7 @@ test('2. Home cache preserves cached catalog on upstream failure, supports cache
       });
       assert.equal(ssrRes.status, 200);
       const ssrHtml = await ssrRes.text();
-      assert.match(ssrHtml, /<title>.*KanoDrama.*<\/title>/i);
+      assert.match(ssrHtml, /<title>.*LayarDrama.*<\/title>/i);
       assert.match(ssrHtml, /<meta[^>]+name="description"/i);
       assert.match(ssrHtml, /<meta[^>]+property="og:image"/i);
       assert.match(ssrHtml, /window\.__INITIAL_HOME__\s*=/);
@@ -203,7 +203,7 @@ test('3. LookSeries emergency fallback populates Home cache if all primary drama
               {
                 id: 'ls-9001',
                 title: 'LookSeries Fallback Drama',
-                cover: 'https://img.kano-drama.live/ls-9001.jpg',
+                cover: 'https://img.layar-drama.xyz/ls-9001.jpg',
                 synopsis: 'Fallback drama item from LookSeries.',
                 episodes: 16,
               },
@@ -276,7 +276,7 @@ test('4. Client homeService hydrates immediately from window.__INITIAL_HOME__ ac
       {
         bookId: 'hero-1',
         title: 'SSR Hero Drama',
-        cover: 'https://img.kano-drama.live/hero-1.jpg',
+        cover: 'https://img.layar-drama.xyz/hero-1.jpg',
         description: 'SSR spotlight description',
         chapterCount: 50,
         tags: ['Romance'],
@@ -290,7 +290,7 @@ test('4. Client homeService hydrates immediately from window.__INITIAL_HOME__ ac
       {
         bookId: 'grid-1',
         title: 'SSR Grid Drama',
-        cover: 'https://img.kano-drama.live/grid-1.jpg',
+        cover: 'https://img.layar-drama.xyz/grid-1.jpg',
         description: 'SSR grid description',
         chapterCount: 40,
         tags: ['CEO'],

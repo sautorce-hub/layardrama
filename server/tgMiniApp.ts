@@ -82,6 +82,18 @@ export interface GramClaimRecord {
   createdAt: string;
 }
 
+export interface MiniAppReferralItem {
+  id: string;
+  maskedReferee: string;
+  watchSeconds: number;
+  spinQualifySeconds: number;
+  spinRewardGranted: boolean;
+  spinQualifiedAt: string | null;
+  spinsAwarded: number;
+  status: string;
+  createdAt: string;
+}
+
 export interface TelegramWalletSummary {
   userId: string;
   displayName: string;
@@ -103,6 +115,14 @@ export interface TelegramWalletSummary {
   dbConnected: boolean;
   storageMode: 'postgresql' | 'preview_fallback';
   botUsername: string;
+  referralSpinQualifySeconds: number;
+  referralStats: {
+    totalInvited: number;
+    validSpinCount: number;
+    qualifiedCount: number;
+    totalSpinsEarned: number;
+  };
+  referrals: MiniAppReferralItem[];
   segments: readonly SpinSegmentConfig[];
   exchanges: SpinExchangeRecord[];
   spinHistory: SpinHistoryRecord[];
@@ -509,6 +529,7 @@ export async function getTelegramWalletSummary(
   const spinCostPoints = getSpinCostPoints();
   const minClaimGramMicros = getMinClaimGramMicros();
   const botUsername = getTelegramBotUsername();
+  const cfg = getPayoutRuntimeConfig();
   const todayKey = getDateKeyInTimeZone(new Date(), options?.timeZone || 'Asia/Jakarta');
 
   const activePool = await resolveActiveMiniAppPool();
@@ -541,6 +562,14 @@ export async function getTelegramWalletSummary(
         dbConnected: false,
         storageMode: 'preview_fallback',
         botUsername,
+        referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
+        referralStats: {
+          totalInvited: 0,
+          validSpinCount: 0,
+          qualifiedCount: 0,
+          totalSpinsEarned: 0,
+        },
+        referrals: [],
         segments: SPIN_SEGMENTS,
         exchanges: rec.exchanges.slice(0, 20),
         spinHistory: rec.spinHistory.slice(0, 25),
@@ -573,6 +602,7 @@ export async function getTelegramWalletSummary(
       exchangesRes,
       historyRes,
       claimsRes,
+      referralsRes,
     ] = await Promise.all([
       client.query<{
         uid: string;
@@ -645,12 +675,65 @@ export async function getTelegramWalletSummary(
          FROM gram_claims WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
         [userId]
       ),
+      client.query<{
+        id: string;
+        referee_uid: string;
+        status: string;
+        watch_seconds: number | null;
+        spin_reward_granted: boolean | null;
+        spin_reward_granted_at: Date | null;
+        created_at: Date;
+        referee_name: string | null;
+        verified_watch_seconds: number | null;
+      }>(
+        `SELECT r.id, r.referee_uid, r.status,
+                COALESCE(r.watch_seconds, 0) AS watch_seconds,
+                COALESCE(r.spin_reward_granted, FALSE) AS spin_reward_granted,
+                r.spin_reward_granted_at, r.created_at,
+                u.display_name AS referee_name,
+                COALESCE(t.verified_watch_seconds, 0) AS verified_watch_seconds
+         FROM referrals r
+         LEFT JOIN users u ON u.uid = r.referee_uid
+         LEFT JOIN watch_telemetry t ON t.user_id = r.referee_uid
+         WHERE r.referrer_uid = $1
+         ORDER BY r.created_at DESC
+         LIMIT 30`,
+        [userId]
+      ).catch(() => ({ rows: [] })),
     ]);
 
     const u = userRes.rows[0];
     const pointsBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
     const gramBalanceMicros = Math.max(0, Number(u?.gram_balance_micros) || 0);
     const telegramId = u?.telegram_id ? Number(u.telegram_id) : null;
+    const mappedReferrals: MiniAppReferralItem[] = referralsRes.rows.map((r) => {
+      const ws = Math.max(
+        0,
+        Number(r.verified_watch_seconds) || 0,
+        Number(r.watch_seconds) || 0
+      );
+      const granted = Boolean(r.spin_reward_granted);
+      const rawName = (r.referee_name || r.referee_uid || 'User').trim();
+      const masked =
+        rawName.length <= 2
+          ? `${rawName[0] || 'U'}***`
+          : `${rawName.slice(0, 2)}***${rawName.slice(-1)}`;
+      return {
+        id: r.id,
+        maskedReferee: masked,
+        watchSeconds: ws,
+        spinQualifySeconds: cfg.referralSpinQualifySeconds,
+        spinRewardGranted: granted,
+        spinQualifiedAt:
+          r.spin_reward_granted_at instanceof Date
+            ? r.spin_reward_granted_at.toISOString()
+            : null,
+        spinsAwarded: granted ? cfg.referralSpinRewardTickets : 0,
+        status: r.status,
+        createdAt:
+          r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+      };
+    });
 
     return {
       userId,
@@ -673,6 +756,14 @@ export async function getTelegramWalletSummary(
       dbConnected: true,
       storageMode: 'postgresql',
       botUsername,
+      referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
+      referralStats: {
+        totalInvited: mappedReferrals.length,
+        validSpinCount: mappedReferrals.filter((r) => r.spinRewardGranted).length,
+        qualifiedCount: mappedReferrals.filter((r) => r.status === 'qualified').length,
+        totalSpinsEarned: mappedReferrals.reduce((acc, r) => acc + r.spinsAwarded, 0),
+      },
+      referrals: mappedReferrals,
       segments: SPIN_SEGMENTS,
       exchanges: exchangesRes.rows.map((r) => ({
         id: r.id,
@@ -1073,6 +1164,8 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
 }
 
 const ALLOWED_GRAM_CLAIM_METHODS = new Set([
+  'telegram_wallet',
+  'ton_wallet',
   'dana',
   'ovo',
   'gopay',

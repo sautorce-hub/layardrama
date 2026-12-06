@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 process.env.KD_DISABLE_AUTO_LISTEN = '1';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 delete process.env.DATABASE_URL;
 
 import {
@@ -58,7 +58,7 @@ test('C1. Unified 6 dirty-text detectors and sanitization clean real junk while 
   assert.equal(detectExternalPromotion('Join Telegram https://t.me/dracin_free sekarang'), true);
   assert.equal(detectTechnicalWrapperText('Wrapper note: synced from api.molatv.id response code 200'), true);
   assert.equal(detectExplicitIrrelevantText('Koleksi bokepindo xxx nsfw gratis'), true);
-  assert.equal(detectLegacyBrand('Streaming hanya di HouseDrama house-drama.com dan kano-drama.xyz'), true);
+  assert.equal(detectLegacyBrand('Streaming hanya di MolaTV molatv.id'), true);
   assert.equal(detectContactInstruction('Hubungi WhatsApp wa.me/628123456789 @admin_drama klik link'), true);
 
   // Indonesian word "api" (fire) must NOT trigger technical_wrapper false positive
@@ -70,8 +70,8 @@ test('C1. Unified 6 dirty-text detectors and sanitization clean real junk while 
   // Dirty compound descriptions must become spotless after cleanSynopsis()
   const samples = [
     'Seorang pengacara miskin bangkit melawan pengkhianatan keluarga elit. | Join Telegram https://t.me/dramafree @admin_dramabox — Wrapper note: synced from api.molatv.id',
-    'Di tengah badai salju, Putri Lin menyembuhkan sang jenderal. Rating: 4.9/5 ★ [Auto-translated] HouseDrama house-drama.com',
-    'Kisah pewaris kopi malam yang menyembunyikan identitasnya. Klik link bio WA wa.me/628111222333 kano-drama.xyz',
+    'Di tengah badai salju, Putri Lin menyembuhkan sang jenderal. Rating: 4.9/5 ★ [Auto-translated] MolaTV molatv.id',
+    'Kisah pewaris kopi malam yang menyembunyikan identitasnya. Klik link bio WA wa.me/628111222333 molatv.id',
   ];
   for (const raw of samples) {
     assert.equal(detectDirtyText(raw).dirty, true, `Expected raw dirty detection for: ${raw}`);
@@ -98,7 +98,7 @@ test('C2. 5-class synopsis classification, factual fallback without fabrication,
     'dirtySynopsis'
   );
   assert.equal(
-    classifySynopsis('Watch free Secret Boss in vertical HD theater mode on KanoDrama.').category,
+    classifySynopsis('Watch free Secret Boss in vertical HD theater mode on LayarDrama.').category,
     'unusableSynopsis'
   );
 
@@ -146,21 +146,21 @@ test('C2. 5-class synopsis classification, factual fallback without fabrication,
 
 test('C3. 6-class duplicate title classification and canonical slug collision widening 2..999', () => {
   const records = [
-    { dramaId: '1', provider: 'DramaBoxV2', title: 'Secret Boss Vow', slug: 'secret-boss-vow', chapterCount: 70, description: 'Long detailed plot about an undercover CEO saving a family bakery in Jakarta.', cover: 'https://cdn.kano-drama.live/1.jpg', popularityScore: 900 },
+    { dramaId: '1', provider: 'DramaBoxV2', title: 'Secret Boss Vow', slug: 'secret-boss-vow', chapterCount: 70, description: 'Long detailed plot about an undercover CEO saving a family bakery in Jakarta.', cover: 'https://cdn.layar-drama.xyz/1.jpg', popularityScore: 900 },
     { dramaId: '1', provider: 'DramaBoxV2', title: 'Secret Boss Vow', slug: 'secret-boss-vow', chapterCount: 70, description: 'Short dup.', cover: '', popularityScore: 100 },
-    { dramaId: '2', provider: 'NetShort', title: 'Hidden Bride', slug: 'hidden-bride', chapterCount: 60, description: 'Full romantic contract drama between two rival fashion heirs in modern Taipei.', cover: 'https://cdn.kano-drama.live/2.jpg', popularityScore: 800 },
-    { dramaId: '3', provider: 'ReelShortV2', title: 'Hidden Bride', slug: 'hidden-bride', chapterCount: 60, description: 'Full romantic contract drama between two rival fashion heirs in modern Taipei.', cover: 'https://cdn.kano-drama.live/3.jpg', popularityScore: 500 },
-    { dramaId: '4', provider: 'DramaBoxV2', title: 'Winter Pact', slug: 'winter-pact', chapterCount: 50, description: 'Winter Pact follows an architect rebuilding a coastal town after betrayal.', cover: 'https://cdn.kano-drama.live/4.jpg', popularityScore: 600 },
-    { dramaId: '5', provider: 'DramaBoxV2', title: 'Winter Pact', slug: 'winter-pact-2', chapterCount: 50, description: 'Winter Pact follows an architect rebuilding a coastal town after betrayal.', cover: 'https://cdn.kano-drama.live/5.jpg', popularityScore: 200 },
-    { dramaId: '6', provider: 'MeloLoV2', title: 'Golden Cup', slug: 'golden-cup', chapterCount: 40, description: 'A barista wins the national roasting championship.', cover: 'https://cdn.kano-drama.live/6.jpg', popularityScore: 400 },
-    { dramaId: '7', provider: 'MeloLoV2', title: 'Golden Cup', slug: 'golden-cup-2', chapterCount: 82, description: 'A martial arts orphan discovers an ancient relic inside a bronze cup.', cover: 'https://cdn.kano-drama.live/7.jpg', popularityScore: 300 },
-    { dramaId: '8', provider: 'DramaBoxV2', title: 'Midnight Promise (Sub Indo)', slug: 'midnight-promise-sub-indo', chapterCount: 45, description: 'Midnight Promise version.', cover: 'https://cdn.kano-drama.live/8.jpg' },
-    { dramaId: '9', provider: 'DramaBoxV2', title: 'Midnight Promise', slug: 'midnight-promise', chapterCount: 45, description: 'Midnight Promise original.', cover: 'https://cdn.kano-drama.live/9.jpg' },
-    { dramaId: '10', provider: 'NetShort', title: 'Empress of the Northern Jade Palace', slug: 'empress-northern-jade-palace', chapterCount: 65, description: 'Historical drama.', cover: 'https://cdn.kano-drama.live/10.jpg' },
-    { dramaId: '11', provider: 'NetShort', title: 'Empress of Northern Jade Palace Returns', slug: 'empress-northern-jade-palace-returns', chapterCount: 66, description: 'Similar title historical drama.', cover: 'https://cdn.kano-drama.live/11.jpg' },
+    { dramaId: '2', provider: 'NetShort', title: 'Hidden Bride', slug: 'hidden-bride', chapterCount: 60, description: 'Full romantic contract drama between two rival fashion heirs in modern Taipei.', cover: 'https://cdn.layar-drama.xyz/2.jpg', popularityScore: 800 },
+    { dramaId: '3', provider: 'ReelShortV2', title: 'Hidden Bride', slug: 'hidden-bride', chapterCount: 60, description: 'Full romantic contract drama between two rival fashion heirs in modern Taipei.', cover: 'https://cdn.layar-drama.xyz/3.jpg', popularityScore: 500 },
+    { dramaId: '4', provider: 'DramaBoxV2', title: 'Winter Pact', slug: 'winter-pact', chapterCount: 50, description: 'Winter Pact follows an architect rebuilding a coastal town after betrayal.', cover: 'https://cdn.layar-drama.xyz/4.jpg', popularityScore: 600 },
+    { dramaId: '5', provider: 'DramaBoxV2', title: 'Winter Pact', slug: 'winter-pact-2', chapterCount: 50, description: 'Winter Pact follows an architect rebuilding a coastal town after betrayal.', cover: 'https://cdn.layar-drama.xyz/5.jpg', popularityScore: 200 },
+    { dramaId: '6', provider: 'MeloLoV2', title: 'Golden Cup', slug: 'golden-cup', chapterCount: 40, description: 'A barista wins the national roasting championship.', cover: 'https://cdn.layar-drama.xyz/6.jpg', popularityScore: 400 },
+    { dramaId: '7', provider: 'MeloLoV2', title: 'Golden Cup', slug: 'golden-cup-2', chapterCount: 82, description: 'A martial arts orphan discovers an ancient relic inside a bronze cup.', cover: 'https://cdn.layar-drama.xyz/7.jpg', popularityScore: 300 },
+    { dramaId: '8', provider: 'DramaBoxV2', title: 'Midnight Promise (Sub Indo)', slug: 'midnight-promise-sub-indo', chapterCount: 45, description: 'Midnight Promise version.', cover: 'https://cdn.layar-drama.xyz/8.jpg' },
+    { dramaId: '9', provider: 'DramaBoxV2', title: 'Midnight Promise', slug: 'midnight-promise', chapterCount: 45, description: 'Midnight Promise original.', cover: 'https://cdn.layar-drama.xyz/9.jpg' },
+    { dramaId: '10', provider: 'NetShort', title: 'Empress of the Northern Jade Palace', slug: 'empress-northern-jade-palace', chapterCount: 65, description: 'Historical drama.', cover: 'https://cdn.layar-drama.xyz/10.jpg' },
+    { dramaId: '11', provider: 'NetShort', title: 'Empress of Northern Jade Palace Returns', slug: 'empress-northern-jade-palace-returns', chapterCount: 66, description: 'Similar title historical drama.', cover: 'https://cdn.layar-drama.xyz/11.jpg' },
   ];
 
-  const report = classifyDuplicateTitles(records, 'https://kano-drama.live');
+  const report = classifyDuplicateTitles(records, 'https://layar-drama.xyz');
   assert.ok(report.totalGroups >= 6);
   assert.ok(report.byCategory.identical_duplicate >= 1);
   assert.ok(report.byCategory.same_drama_diff_provider >= 1);
@@ -170,7 +170,7 @@ test('C3. 6-class duplicate title classification and canonical slug collision wi
   assert.ok(report.byCategory.similar_title >= 1);
   for (const grp of report.groups) {
     assert.ok(grp.duplicateGroupId.startsWith('dup-grp-'));
-    assert.ok(grp.keptUrl.startsWith('https://kano-drama.live/'));
+    assert.ok(grp.keptUrl.startsWith('https://layar-drama.xyz/'));
     assert.equal(grp.selectionReason, 'highest_metadata_poster_episode_popularity_score');
   }
 
@@ -205,7 +205,7 @@ test('C4. All 10 poster URL categories, sitemap omission, clean captions, and di
   assert.equal(classifyPosterUrl('/api/proxy?url=https%3A%2F%2Fcdn.example.com%2Fa.jpg', { nowEpochSec: nowSec }), 'api_proxy');
   assert.equal(classifyPosterUrl('https://cdn.example.com/embed/poster', { nowEpochSec: nowSec }), 'embed');
   assert.equal(classifyPosterUrl('https://cdn.example.com/a.jpg?x-expires=1700000000', { nowEpochSec: nowSec }), 'expired');
-  assert.equal(classifyPosterUrl('https://house-drama.web.id/cover.jpg', { nowEpochSec: nowSec }), 'blocked');
+  assert.equal(classifyPosterUrl('https://molatv.id/cover.jpg', { nowEpochSec: nowSec }), 'blocked');
   assert.equal(classifyPosterUrl('https://cdn.example.com/404.jpg', { nowEpochSec: nowSec }), 'inaccessible');
   assert.equal(classifyPosterUrl('https://cdn.example.com/shared.jpg', { duplicateCount: 3, nowEpochSec: nowSec }), 'duplicate_poster');
 
@@ -216,7 +216,7 @@ test('C4. All 10 poster URL categories, sitemap omission, clean captions, and di
   );
   assert.equal(resolveGooglebotImageLoc('https://cdn.example.com/p.jpg?x-expires=1600000000'), null);
   assert.equal(resolveGooglebotImageLoc('https://cdn.example.com/p.jpg?token=secret'), null);
-  assert.equal(resolveGooglebotImageLoc('https://house-drama.web.id/p.jpg'), null);
+  assert.equal(resolveGooglebotImageLoc('https://molatv.id/p.jpg'), null);
 
   // Caption & alt enrichment
   const altWithGenres = buildDescriptivePosterAlt('Kopi Malam', {
@@ -225,7 +225,7 @@ test('C4. All 10 poster URL categories, sitemap omission, clean captions, and di
   });
   assert.ok(altWithGenres.includes('Romance, CEO'));
   const capFallback = cleanImageCaption('', 'Kopi Malam', 'DramaBoxV2', false);
-  assert.equal(capFallback, 'Poster drama pendek Kopi Malam (DramaBox V2) di KanoDrama');
+  assert.equal(capFallback, 'Poster drama pendek Kopi Malam (DramaBox V2) di LayarDrama');
 
   // Unique title/description disambiguators & weak metadata detector
   const t1 = generateUniqueTitle(
@@ -254,12 +254,12 @@ test('C4. All 10 poster URL categories, sitemap omission, clean captions, and di
   );
   assert.ok(d1.includes('DramaBox V2'));
   const metaAudit = detectDuplicateOrWeakMetadata([
-    { url: 'https://kano-drama.live/a', title: 'Short', description: 'Too short' },
-    { url: 'https://kano-drama.live/b', title: 'Duplicate SEO Title Long Enough', description: 'Identical SEO description that is over fifty characters long.' },
-    { url: 'https://kano-drama.live/c', title: 'Duplicate SEO Title Long Enough', description: 'Identical SEO description that is over fifty characters long.' },
+    { url: 'https://layar-drama.xyz/a', title: 'Short', description: 'Too short' },
+    { url: 'https://layar-drama.xyz/b', title: 'Duplicate SEO Title Long Enough', description: 'Identical SEO description that is over fifty characters long.' },
+    { url: 'https://layar-drama.xyz/c', title: 'Duplicate SEO Title Long Enough', description: 'Identical SEO description that is over fifty characters long.' },
   ]);
-  assert.deepEqual(metaAudit.weakTitles, ['https://kano-drama.live/a']);
-  assert.deepEqual(metaAudit.weakDescriptions, ['https://kano-drama.live/a']);
+  assert.deepEqual(metaAudit.weakTitles, ['https://layar-drama.xyz/a']);
+  assert.deepEqual(metaAudit.weakDescriptions, ['https://layar-drama.xyz/a']);
   assert.equal(metaAudit.duplicateTitles.length, 1);
   assert.equal(metaAudit.duplicateDescriptions.length, 1);
 });
@@ -358,7 +358,7 @@ test('C6. Safe cleanup CLI (--dry-run vs --apply) fixes dirty descriptions, cano
   t.after(() => _setDbPoolForTest(null));
 
   // Before cleanup audit shows dirty + canonical duplicate + proxy poster
-  const auditBefore = await runCatalogSeoAudit('https://kano-drama.live', {
+  const auditBefore = await runCatalogSeoAudit('https://layar-drama.xyz', {
     source: 'database',
     allowCacheFallback: false,
   });
@@ -396,7 +396,7 @@ test('C6. Safe cleanup CLI (--dry-run vs --apply) fixes dirty descriptions, cano
   assert.ok(sumWords >= 120 && sumWords <= 200, `Expected 120-200 words for seoSummaryId, got ${sumWords}`);
 
   // After cleanup audit confirms 0 dirty descriptions and 0 duplicate canonical URLs
-  const auditAfter = await runCatalogSeoAudit('https://kano-drama.live', {
+  const auditAfter = await runCatalogSeoAudit('https://layar-drama.xyz', {
     source: 'database',
     allowCacheFallback: false,
   });
@@ -408,7 +408,7 @@ test('C6. Safe cleanup CLI (--dry-run vs --apply) fixes dirty descriptions, cano
 
 test('C7. Sitemap snapshot and audit CLI fail closed on missing DB without leaking secrets', () => {
   const snap = buildSitemapSnapshotFromCatalog({
-    siteOrigin: 'https://kano-drama.live',
+    siteOrigin: 'https://layar-drama.xyz',
     dramas: [
       {
         dramaId: 's1',
@@ -744,7 +744,7 @@ test('C8. Two-phase transactional slug cleanup handles swaps, cross-provider ide
   assert.equal(allFinalSlugs.size, tableRows.length);
 
   // Audit confirms 0 duplicate canonical URLs after apply
-  const auditAfter = await runCatalogSeoAudit('https://kano-drama.live', {
+  const auditAfter = await runCatalogSeoAudit('https://layar-drama.xyz', {
     source: 'database',
     allowCacheFallback: false,
   });
@@ -1054,7 +1054,7 @@ test('C13. Deterministic slug disambiguation, atomic --limit swap closure, rawCo
       slug: 'swap-beta',
       title: 'Swap Alpha',
       description: '',
-      cover: 'https://kano-drama.live/api/proxy?url=https%3A%2F%2Fcdn.public-drama.live%2Fposter-a.jpg',
+      cover: 'https://layar-drama.xyz/api/proxy?url=https%3A%2F%2Fcdn.public-drama.live%2Fposter-a.jpg',
       chapterCount: 30,
       genres: [],
       popularityScore: 100,
@@ -1181,36 +1181,35 @@ test('C15. Sentence-boundary synopsis truncation and Google Indexing URL eligibi
   assert.ok(cut.endsWith('.'));
   assert.ok(!cut.includes('stasiun'), 'Should break cleanly before incomplete second sentence');
 
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/dramaboxv2/detail/janji-rembulan'), true);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/movie/detail/film-bagus'), true);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/genre/drama-romantis'), true);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/'), true);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan'), true);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/movie/detail/film-bagus'), true);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/genre/drama-romantis'), true);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/'), true);
 
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/dramaboxv2/watch/janji-rembulan'), false);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/account'), false);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/dramaboxv2/detail/janji-rembulan?token=abc'), false);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/api/home'), false);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.xyz/dramaboxv2/detail/janji-rembulan'), false);
-  assert.equal(isEligibleGoogleIndexingUrl('https://housedrama.com/dramaboxv2/detail/janji-rembulan'), false);
-  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/dramaboxv2/detail/__cleanup_tmp_abc'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/dramaboxv2/watch/janji-rembulan'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/account'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan?token=abc'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/api/home'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://molatv.id/dramaboxv2/detail/janji-rembulan'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/dramaboxv2/detail/__cleanup_tmp_abc'), false);
 
   assert.equal(
-    normalizeCanonicalIndexingUrl('https://kano-drama.live/dramaboxv2/detail/janji-rembulan/'),
-    'https://kano-drama.live/dramaboxv2/detail/janji-rembulan'
+    normalizeCanonicalIndexingUrl('https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan/'),
+    'https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan'
   );
 
   const prevJson = process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON;
   delete process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON;
   try {
     const res = await notifyGoogleIndexingUrls([
-      { url: 'https://kano-drama.live/dramaboxv2/watch/janji-rembulan' },
-      { url: 'https://kano-drama.live/dramaboxv2/detail/janji-rembulan?ep=2' },
-      { url: 'https://kano-drama.xyz/dramaboxv2/detail/janji-rembulan' },
-      { url: 'https://kano-drama.live/dramaboxv2/detail/janji-rembulan/' },
-      { url: 'https://kano-drama.live/dramaboxv2/detail/janji-rembulan' },
+      { url: 'https://layar-drama.xyz/dramaboxv2/watch/janji-rembulan' },
+      { url: 'https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan?ep=2' },
+      { url: 'https://molatv.id/dramaboxv2/detail/janji-rembulan' },
+      { url: 'https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan/' },
+      { url: 'https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan' },
     ]);
     assert.equal(res.length, 1);
-    assert.equal(res[0].url, 'https://kano-drama.live/dramaboxv2/detail/janji-rembulan');
+    assert.equal(res[0].url, 'https://layar-drama.xyz/dramaboxv2/detail/janji-rembulan');
     assert.equal(res[0].status, 'queued_unconfigured');
   } finally {
     if (prevJson) process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON = prevJson;

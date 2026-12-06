@@ -2787,7 +2787,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
                 className={`absolute z-10 pointer-events-none select-none opacity-25 transition-all duration-700 px-2.5 py-1 rounded bg-black/25 text-[10px] sm:text-xs font-mono tracking-wider text-white/90 whitespace-nowrap ${WM_CORNER_CLASSES[wmPosIdx]}`}
               >
                 {(user?.email || user?.uid || visitorId || 'guest').slice(0, 30)} ·
-                Kano Cinema · {wmClock}
+                Layar Cinema · {wmClock}
               </div>
             )}
 
@@ -4691,7 +4691,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
         onClose={() => setShareModalOpen(false)}
       />
 
-      {/* KanoDrama Support Modal on Redirect Episode Transition */}
+      {/* LayarDrama Support Modal on Redirect Episode Transition */}
       <EpisodeSupportModal
         open={supportModalTargetEp !== null}
         drama={drama}

@@ -8,7 +8,7 @@ import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 
 process.env.KD_DISABLE_AUTO_LISTEN = '1';
-process.env.SITE_URL = 'https://kano-drama.live';
+process.env.SITE_URL = 'https://layar-drama.xyz';
 delete process.env.DATABASE_URL;
 
 import { createServerApp } from '../server.ts';
@@ -39,7 +39,7 @@ function makeDramaRow(idx: number, overrides: Partial<Record<string, unknown>> =
     provider: idx % 2 === 0 ? 'DramaBoxV2' : 'NetShort',
     title: `CEO DB Series ${idx}`,
     description: `Kisah drama pendek produksi resmi episode lengkap ke-${idx}.`,
-    cover: `https://img.kano-drama.live/db-cover-${idx}.jpg`,
+    cover: `https://img.layar-drama.xyz/db-cover-${idx}.jpg`,
     chapter_count: 50,
     genres: ['Romance', 'CEO'],
     updated_at: new Date(Date.UTC(2026, 11, 3, 6, 0, 0) - idx * 60_000),
@@ -70,7 +70,7 @@ function makeMockPool(options: {
       if (/^SELECT\s+1(?:\s+AS\s+ok)?(?:\s|;|$)/i.test(normalized)) {
         if (options.failSelect1) {
           throw new Error(
-            'connect ECONNREFUSED postgresql://kano_user:s3cr3tPass@10.0.0.5:5432/kanodrama'
+            'connect ECONNREFUSED postgresql://layar_user:s3cr3tPass@10.0.0.5:5432/layardrama'
           );
         }
         if (options.emptySelect1) {
@@ -148,7 +148,7 @@ test('SEO DB Audit 1-4: verifies connection/schema, rejects empty DATABASE_URL, 
 
   await assert.rejects(
     () =>
-      runCatalogSeoAudit('https://kano-drama.live', {
+      runCatalogSeoAudit('https://layar-drama.xyz', {
         source: 'database',
         allowCacheFallback: false,
       }),
@@ -187,7 +187,7 @@ test('SEO DB Audit 1-4: verifies connection/schema, rejects empty DATABASE_URL, 
 
   await assert.rejects(
     () =>
-      runCatalogSeoAudit('https://kano-drama.live', {
+      runCatalogSeoAudit('https://layar-drama.xyz', {
         source: 'database',
         allowCacheFallback: false,
       }),
@@ -204,7 +204,7 @@ test('SEO DB Audit 1-4: verifies connection/schema, rejects empty DATABASE_URL, 
 
   await assert.rejects(
     () =>
-      runCatalogSeoAudit('https://kano-drama.live', {
+      runCatalogSeoAudit('https://layar-drama.xyz', {
         source: 'database',
         allowCacheFallback: false,
       }),
@@ -260,7 +260,7 @@ test('SEO DB Audit 5-6: DB with 85 dramas produces full DB audit & ignores extra
     title: `Cache Only Title ${i + 1}`,
     provider: 'MeloLoV2',
     slug: `cache-only-title-${i + 1}`,
-    cover: `https://img.kano-drama.live/cache-only-${i + 1}.jpg`,
+    cover: `https://img.layar-drama.xyz/cache-only-${i + 1}.jpg`,
     description: 'Drama yang hanya ada di cache.',
     chapterCount: 30,
   }));
@@ -279,7 +279,7 @@ test('SEO DB Audit 5-6: DB with 85 dramas produces full DB audit & ignores extra
     })
   );
 
-  const report = await runCatalogSeoAudit('https://kano-drama.live', {
+  const report = await runCatalogSeoAudit('https://layar-drama.xyz', {
     source: 'database',
     allowCacheFallback: false,
   });
@@ -316,7 +316,7 @@ test('SEO DB Audit 7: DB has dramas but sitemap detail URLs end up empty -> repo
   );
   _setDbPoolForTest(makeMockPool({ dramas: noCoverDbRows }));
 
-  const report = await runCatalogSeoAudit('https://kano-drama.live', {
+  const report = await runCatalogSeoAudit('https://layar-drama.xyz', {
     source: 'database',
     allowCacheFallback: false,
   });
@@ -345,8 +345,8 @@ test('SEO DB Audit 8-12: dirty captions, /watch/ URLs, query token URLs, duplica
       slug: 'clean-dirty-caption-drama',
       title: 'Clean Dirty Caption Drama',
       description:
-        'Seorang pewaris bangkit kembali. Wrapper note: synced from https://api.molatv.id Join Telegram @leaks HouseDrama',
-      cover: 'https://img.kano-drama.live/valid-1.jpg',
+        'Seorang pewaris bangkit kembali. Wrapper note: synced from https://api.molatv.id Join Telegram @leaks LegacyMirror',
+      cover: 'https://img.layar-drama.xyz/valid-1.jpg',
     }),
     // Duplicate canonical URL (same provider + slug as #3)
     makeDramaRow(2, {
@@ -354,14 +354,14 @@ test('SEO DB Audit 8-12: dirty captions, /watch/ URLs, query token URLs, duplica
       provider: 'DramaBoxV2',
       slug: 'duplicate-canonical-show',
       title: 'Duplicate Canonical Show',
-      cover: 'https://img.kano-drama.live/dup-a.jpg',
+      cover: 'https://img.layar-drama.xyz/dup-a.jpg',
     }),
     makeDramaRow(3, {
       drama_id: 'dup-b',
       provider: 'DramaBoxV2',
       slug: 'duplicate-canonical-show',
       title: 'Duplicate Canonical Show',
-      cover: 'https://img.kano-drama.live/dup-b.jpg',
+      cover: 'https://img.layar-drama.xyz/dup-b.jpg',
     }),
     // Invalid poster URL (contains token + localhost / private URL)
     makeDramaRow(4, {
@@ -381,13 +381,13 @@ test('SEO DB Audit 8-12: dirty captions, /watch/ URLs, query token URLs, duplica
       drama_id: 'bad-slug-query',
       slug: 'weird-slug?token=abc',
       title: 'Weird Query Slug Drama',
-      cover: 'https://img.kano-drama.live/valid-6.jpg',
+      cover: 'https://img.layar-drama.xyz/valid-6.jpg',
     }),
   ];
 
   _setDbPoolForTest(makeMockPool({ dramas: edgeDramas }));
 
-  const report = await runCatalogSeoAudit('https://kano-drama.live', {
+  const report = await runCatalogSeoAudit('https://layar-drama.xyz', {
     source: 'database',
     allowCacheFallback: false,
   });
@@ -401,7 +401,7 @@ test('SEO DB Audit 8-12: dirty captions, /watch/ URLs, query token URLs, duplica
   assert.equal(report.sitemapValidation.watchUrlLeaks, 0);
   assert.equal(report.googleIndexing.blocksWatchUrls, true);
   assert.equal(
-    sanitizeSitemapLoc('https://kano-drama.live/watch/dramaboxv2/foo?ep=1'),
+    sanitizeSitemapLoc('https://layar-drama.xyz/watch/dramaboxv2/foo?ep=1'),
     null
   );
   const ping = await notifyCatalogAdditionsToGoogle([
@@ -419,11 +419,11 @@ test('SEO DB Audit 8-12: dirty captions, /watch/ URLs, query token URLs, duplica
   // 10. Query token URLs excluded from sitemap
   assert.equal(report.sitemapValidation.queryStringLeaks, 0);
   assert.equal(
-    sanitizeSitemapLoc('https://kano-drama.live/dramaboxv2/detail/abc?token=secret'),
+    sanitizeSitemapLoc('https://layar-drama.xyz/dramaboxv2/detail/abc?token=secret'),
     null
   );
   assert.equal(
-    sanitizeSitemapLoc('https://kano-drama.live/dramaboxv2/detail/abc?st=12345'),
+    sanitizeSitemapLoc('https://layar-drama.xyz/dramaboxv2/detail/abc?st=12345'),
     null
   );
 
@@ -465,12 +465,12 @@ test('SEO DB Audit 13: strict DB query error throws without silent [] fallback &
 
   // Sanitizer never leaks DB passwords or tokens
   const sanitized = sanitizeDbErrorMessage(
-    new Error('failed connecting to postgresql://admin:SuperSecret99@db.prod.local:5432/kano?token=tok123')
+    new Error('failed connecting to postgresql://admin:SuperSecret99@db.prod.local:5432/layar?token=tok123')
   );
   assert.doesNotMatch(sanitized, /SuperSecret99|tok123|db\.prod\.local/i);
 
   // CLI subprocess in temp CWD without .env & empty DATABASE_URL -> must exit 1 with safe message
-  const tempEmptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kano-audit-empty-'));
+  const tempEmptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'layar-audit-empty-'));
   t.after(() => fs.rmSync(tempEmptyDir, { recursive: true, force: true }));
 
   const cleanEnv = { ...process.env };
@@ -492,7 +492,7 @@ test('SEO DB Audit 13: strict DB query error throws without silent [] fallback &
   assert.match(missingOut, /Cache fallback\s*:\s*false/);
 
   // CLI subprocess with unreachable DATABASE_URL -> must exit 1, say DATABASE_URL detected, and NEVER print secret
-  const fakeSecretUrl = 'postgresql://kano_prod:MyTopSecretPwd88@127.0.0.1:1/kano_db?token=molaSecret77';
+  const fakeSecretUrl = 'postgresql://layar_prod:MyTopSecretPwd88@127.0.0.1:1/layar_db?token=molaSecret77';
   const badUrlCli = spawnSync(tsxBin, [scriptPath], {
     cwd: tempEmptyDir,
     env: { ...cleanEnv, DATABASE_URL: fakeSecretUrl },
@@ -502,5 +502,5 @@ test('SEO DB Audit 13: strict DB query error throws without silent [] fallback &
   const badOut = `${badUrlCli.stdout}\n${badUrlCli.stderr}`;
   assert.match(badOut, /DATABASE_URL detected/);
   assert.match(badOut, /Database enabled\s*:\s*false/);
-  assert.doesNotMatch(badOut, /MyTopSecretPwd88|molaSecret77|kano_prod/i);
+  assert.doesNotMatch(badOut, /MyTopSecretPwd88|molaSecret77|layar_prod/i);
 });

@@ -162,7 +162,7 @@ async function generateSpoilerCardPng(
 
   const [img, brandIcon] = await Promise.all([
     loadCorsImage(drama.cover),
-    loadCorsImage('/assets/aistudio/file_000000005860821188dbaf696e0dbfa6_1a485403.png'),
+    loadCorsImage('/pwa-ld-512.png'),
   ]);
   if (img && img.naturalWidth > 0) {
     const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);

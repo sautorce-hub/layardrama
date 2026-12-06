@@ -2997,7 +2997,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 user?.uid ||
                 visitorId ||
                 'guest'
-              ).slice(0, 30)} · KanoDrama · {wmClock}
+              ).slice(0, 30)} · LayarDrama · {wmClock}
             </div>
           )}
 
@@ -5233,7 +5233,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         }
       />
 
-      {/* KanoDrama Support Modal on Redirect Episode Transition */}
+      {/* LayarDrama Support Modal on Redirect Episode Transition */}
       <EpisodeSupportModal
         open={supportModalTargetEp !== null}
         drama={drama}

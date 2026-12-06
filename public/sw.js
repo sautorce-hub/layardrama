@@ -1,4 +1,4 @@
-const SW_VERSION = 'v1-layardrama-pwa';
+const SW_VERSION = 'v4-layardrama-pwa';
 const CACHE_NAME = `layar-drama-shell-${SW_VERSION}`;
 const APP_SHELL_ASSETS = [
   '/',
@@ -8,7 +8,11 @@ const APP_SHELL_ASSETS = [
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
+  '/pwa-ld-192.png',
+  '/pwa-ld-512.png',
+  '/pwa-ld-maskable-512.png',
   '/layardrama-icon.png',
+  '/assets/aistudio/file_000000005f5c8211a045408b6e18878f_54544583.png',
 ];
 
 self.addEventListener('install', (event) => {
