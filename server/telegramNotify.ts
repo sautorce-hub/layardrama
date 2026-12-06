@@ -888,14 +888,8 @@ export async function notifyAdminTelegramGramClaim(
   options?: TelegramSendOptions
 ): Promise<TelegramSendResult> {
   const methodLabels: Record<string, string> = {
-    telegram_wallet: 'Telegram Wallet',
-    ton_wallet: 'TON Wallet',
-    dana: 'DANA',
-    ovo: 'OVO',
-    gopay: 'GoPay',
-    shopeepay: 'ShopeePay',
-    bank: 'Transfer Bank',
-    usdt: 'USDT (BEP20/TRC20)',
+    telegram_wallet: 'Telegram Wallet (GRAM)',
+    ton_wallet: 'TON Wallet (GRAM)',
   };
   const methodDisplay = methodLabels[String(input.method || '').toLowerCase()] || input.method;
   const lines = [

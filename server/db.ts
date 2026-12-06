@@ -545,6 +545,8 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_username TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS spin_tickets INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS gram_balance_micros BIGINT NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_joined BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_joined_at TIMESTAMPTZ`,
   `CREATE INDEX IF NOT EXISTS idx_users_email ON users (email)`,
   `CREATE INDEX IF NOT EXISTS idx_users_created_at ON users (created_at DESC)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id_unique ON users (telegram_id) WHERE telegram_id IS NOT NULL`,
@@ -960,17 +962,23 @@ const SCHEMA_STATEMENTS: string[] = [
     user_id TEXT NOT NULL,
     segment_id TEXT NOT NULL,
     segment_label TEXT NOT NULL,
+    reward_type TEXT NOT NULL DEFAULT 'gram',
     gram_micros BIGINT NOT NULL DEFAULT 0,
+    points_awarded INTEGER NOT NULL DEFAULT 0,
+    spins_awarded INTEGER NOT NULL DEFAULT 0,
     is_win BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `ALTER TABLE spin_history ADD COLUMN IF NOT EXISTS reward_type TEXT NOT NULL DEFAULT 'gram'`,
+  `ALTER TABLE spin_history ADD COLUMN IF NOT EXISTS points_awarded INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE spin_history ADD COLUMN IF NOT EXISTS spins_awarded INTEGER NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS idx_spin_history_user_created ON spin_history (user_id, created_at DESC)`,
 
   `CREATE TABLE IF NOT EXISTS gram_claims (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     gram_micros BIGINT NOT NULL CHECK (gram_micros > 0),
-    method TEXT NOT NULL DEFAULT 'ewallet',
+    method TEXT NOT NULL DEFAULT 'telegram_wallet',
     destination_account TEXT NOT NULL,
     account_holder_name TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
@@ -5309,12 +5317,11 @@ export interface PayoutMethodDescriptor {
 }
 
 export interface PayoutRuntimeConfig {
-  usdToIdrRate: number;
-  pointsPerUsd: number;
-  minPayoutIdr: number;
-  minPayoutUsd: number;
-  minPayoutPointsIdr: number;
-  minPayoutPointsUsd: number;
+  minGramWithdraw: number;
+  minClaimGramMicros: number;
+  spinCostPoints: number;
+  telegramChannelUsername: string;
+  telegramChannelUrl: string;
   maxDailyEarnPoints: number;
   maxDailyWatchPoints: number;
   claimCooldownSeconds: number;
@@ -5469,11 +5476,10 @@ export interface LivePayoutFeedItem {
   id: string;
   maskedUser: string;
   countryCode: string;
-  method: PayoutMethod;
+  method: string;
   methodLabel: string;
-  currency: PayoutCurrency;
-  usdAmount: number;
-  idrAmount: number;
+  currency: 'GRAM';
+  gramAmount: number;
   status: 'approved' | 'paid' | 'completed';
   createdAt: string;
   isReal: boolean;
@@ -5505,113 +5511,12 @@ const USD_PAYOUT_METHODS: ReadonlySet<PayoutMethod> = new Set([
 
 export function getPayoutRuntimeConfig(): PayoutRuntimeConfig {
   const runtime = getRewardsRuntimeValues();
-  const { minPayoutPointsIdr, minPayoutPointsUsd } = runtime;
-
-  const methods: PayoutMethodDescriptor[] = [
-    {
-      id: 'dana',
-      label: 'DANA',
-      currency: 'IDR',
-      countryCode: 'ID',
-      minPoints: minPayoutPointsIdr,
-      category: 'ewallet_idr',
-    },
-    {
-      id: 'gopay',
-      label: 'GoPay',
-      currency: 'IDR',
-      countryCode: 'ID',
-      minPoints: minPayoutPointsIdr,
-      category: 'ewallet_idr',
-    },
-    {
-      id: 'ovo',
-      label: 'OVO',
-      currency: 'IDR',
-      countryCode: 'ID',
-      minPoints: minPayoutPointsIdr,
-      category: 'ewallet_idr',
-    },
-    {
-      id: 'shopeepay',
-      label: 'ShopeePay',
-      currency: 'IDR',
-      countryCode: 'ID',
-      minPoints: minPayoutPointsIdr,
-      category: 'ewallet_idr',
-    },
-    {
-      id: 'linkaja',
-      label: 'LinkAja',
-      currency: 'IDR',
-      countryCode: 'ID',
-      minPoints: minPayoutPointsIdr,
-      category: 'ewallet_idr',
-    },
-    {
-      id: 'bank_transfer',
-      label: 'Transfer Bank (IDR)',
-      currency: 'IDR',
-      countryCode: 'ID',
-      minPoints: minPayoutPointsIdr,
-      category: 'bank_idr',
-    },
-    {
-      id: 'paypal',
-      label: 'PayPal',
-      currency: 'USD',
-      countryCode: 'US',
-      minPoints: minPayoutPointsUsd,
-      category: 'global_usd',
-    },
-    {
-      id: 'wise',
-      label: 'Wise',
-      currency: 'USD',
-      countryCode: 'GB',
-      minPoints: minPayoutPointsUsd,
-      category: 'global_usd',
-    },
-    {
-      id: 'usdt_polygon',
-      label: 'USDT (Polygon)',
-      currency: 'USD',
-      countryCode: 'SG',
-      minPoints: minPayoutPointsUsd,
-      category: 'crypto_usd',
-    },
-    {
-      id: 'usdt_trc20',
-      label: 'USDT (TRC20)',
-      currency: 'USD',
-      countryCode: 'SG',
-      minPoints: minPayoutPointsUsd,
-      category: 'crypto_usd',
-    },
-    {
-      id: 'usdt_bep20',
-      label: 'USDT (BEP20)',
-      currency: 'USD',
-      countryCode: 'SG',
-      minPoints: minPayoutPointsUsd,
-      category: 'crypto_usd',
-    },
-    {
-      id: 'usdt_erc20',
-      label: 'USDT (ERC20)',
-      currency: 'USD',
-      countryCode: 'SG',
-      minPoints: minPayoutPointsUsd,
-      category: 'crypto_usd',
-    },
-  ];
-
   return {
     ...runtime,
     levelTiers: getAccountLevelTiersSummary(runtime),
-    methods,
-    banks: INDONESIAN_BANK_OPTIONS,
-    usdtNetworks: USDT_NETWORK_OPTIONS,
+    methods: [],
+    banks: [],
+    usdtNetworks: [],
   };
 }
 
@@ -5664,17 +5569,13 @@ export function getMethodMetadata(
 }
 
 export function computePointsConversion(
-  points: number,
-  cfg: PayoutRuntimeConfig = getPayoutRuntimeConfig()
+  _points: number,
+  _cfg: PayoutRuntimeConfig = getPayoutRuntimeConfig()
 ): { usdAmount: number; idrAmount: number; fxRateUsed: number } {
-  const safePts = Math.max(0, Math.floor(points));
-  const usdRaw = safePts / cfg.pointsPerUsd;
-  const usdAmount = Math.round(usdRaw * 100) / 100;
-  const idrAmount = Math.round(usdRaw * cfg.usdToIdrRate);
   return {
-    usdAmount,
-    idrAmount,
-    fxRateUsed: cfg.usdToIdrRate,
+    usdAmount: 0,
+    idrAmount: 0,
+    fxRateUsed: 0,
   };
 }
 
@@ -7689,6 +7590,32 @@ export async function createPayoutRequestInDb(input: {
 }): Promise<{
   ok: boolean;
   deduplicated?: boolean;
+  reason?: 'legacy_payout_removed' | 'below_minimum' | 'insufficient_balance' | 'invalid_amount' | 'invalid_method_details';
+  minRequiredPoints?: number;
+  payout?: PayoutRequestRecord;
+  summary: UserPointsSummary;
+}> {
+  const summary = await getUserPointsSummaryFromDb(input.userId);
+  return {
+    ok: false,
+    reason: 'legacy_payout_removed',
+    summary,
+  };
+}
+
+async function _deprecatedCreatePayoutRequestUnused(input: {
+  userId: string;
+  pointsSpent: number;
+  method: PayoutMethod;
+  bankCode?: string;
+  network?: string;
+  destinationAccount: string;
+  accountHolderName: string;
+  idempotencyKey?: string;
+  displayName?: string;
+}): Promise<{
+  ok: boolean;
+  deduplicated?: boolean;
   reason?: 'below_minimum' | 'insufficient_balance' | 'invalid_amount' | 'invalid_method_details';
   minRequiredPoints?: number;
   payout?: PayoutRequestRecord;
@@ -7702,17 +7629,13 @@ export async function createPayoutRequestInDb(input: {
   }
 
   const currency = getCurrencyForMethod(input.method);
-  const minRequiredPoints =
-    currency === 'USD' ? cfg.minPayoutPointsUsd : cfg.minPayoutPointsIdr;
+  const minRequiredPoints = 0;
   const { usdAmount, idrAmount, fxRateUsed } = computePointsConversion(
     pointsSpent,
     cfg
   );
 
-  const belowMinimumByCurrency =
-    currency === 'IDR' ? idrAmount < cfg.minPayoutIdr : usdAmount < cfg.minPayoutUsd;
-
-  if (pointsSpent < minRequiredPoints || belowMinimumByCurrency) {
+  if (pointsSpent <= 0) {
     const summary = await getUserPointsSummaryFromDb(input.userId);
     return {
       ok: false,
@@ -8285,32 +8208,32 @@ export async function updateAdminPayoutStatusInDb(input: {
   }
 }
 
-interface BaselineLivePayoutSeed {
+interface BaselineLiveGramSeed {
   id: string;
   maskedUser: string;
-  method: PayoutMethod;
-  bankCode?: string;
-  currency: PayoutCurrency;
-  idrAmount: number;
-  usdAmount: number;
+  method: 'telegram_wallet' | 'ton_wallet';
+  gramAmount: number;
   status: 'approved' | 'paid' | 'completed';
   minutesAgo: number;
 }
 
-const BASELINE_LIVE_PAYOUT_SEEDS: readonly BaselineLivePayoutSeed[] = [
-  { id: 'kd-lp-01', maskedUser: 'R***a', method: 'dana', currency: 'IDR', idrAmount: 72_800, usdAmount: 4.0, status: 'completed', minutesAgo: 6 },
-  { id: 'kd-lp-02', maskedUser: 'D***n', method: 'gopay', currency: 'IDR', idrAmount: 54_600, usdAmount: 3.0, status: 'paid', minutesAgo: 19 },
-  { id: 'kd-lp-03', maskedUser: 'M***l', method: 'usdt_trc20', currency: 'USD', idrAmount: 109_200, usdAmount: 6.0, status: 'completed', minutesAgo: 34 },
-  { id: 'kd-lp-04', maskedUser: 'S***i', method: 'ovo', currency: 'IDR', idrAmount: 91_000, usdAmount: 5.0, status: 'paid', minutesAgo: 52 },
-  { id: 'kd-lp-05', maskedUser: 'A***r', method: 'bank_transfer', bankCode: 'BCA', currency: 'IDR', idrAmount: 145_600, usdAmount: 8.0, status: 'completed', minutesAgo: 78 },
-  { id: 'kd-lp-06', maskedUser: 'J***n', method: 'paypal', currency: 'USD', idrAmount: 100_100, usdAmount: 5.5, status: 'paid', minutesAgo: 104 },
-  { id: 'kd-lp-07', maskedUser: 'N***a', method: 'shopeepay', currency: 'IDR', idrAmount: 63_700, usdAmount: 3.5, status: 'approved', minutesAgo: 136 },
-  { id: 'kd-lp-08', maskedUser: 'B***i', method: 'bank_transfer', bankCode: 'BRI', currency: 'IDR', idrAmount: 109_200, usdAmount: 6.0, status: 'completed', minutesAgo: 171 },
-  { id: 'kd-lp-09', maskedUser: 'K***n', method: 'wise', currency: 'USD', idrAmount: 136_500, usdAmount: 7.5, status: 'completed', minutesAgo: 215 },
-  { id: 'kd-lp-10', maskedUser: 'F***h', method: 'dana', currency: 'IDR', idrAmount: 81_900, usdAmount: 4.5, status: 'paid', minutesAgo: 268 },
-  { id: 'kd-lp-11', maskedUser: 'E***a', method: 'usdt_polygon', currency: 'USD', idrAmount: 163_800, usdAmount: 9.0, status: 'completed', minutesAgo: 324 },
-  { id: 'kd-lp-12', maskedUser: 'T***o', method: 'linkaja', currency: 'IDR', idrAmount: 54_600, usdAmount: 3.0, status: 'paid', minutesAgo: 389 },
+const BASELINE_LIVE_GRAM_SEEDS: readonly BaselineLiveGramSeed[] = [
+  { id: 'ld-gm-01', maskedUser: 'R***a', method: 'telegram_wallet', gramAmount: 6.5, status: 'completed', minutesAgo: 7 },
+  { id: 'ld-gm-02', maskedUser: 'D***n', method: 'ton_wallet', gramAmount: 5.2, status: 'paid', minutesAgo: 21 },
+  { id: 'ld-gm-03', maskedUser: 'M***l', method: 'telegram_wallet', gramAmount: 8.4, status: 'completed', minutesAgo: 39 },
+  { id: 'ld-gm-04', maskedUser: 'S***i', method: 'ton_wallet', gramAmount: 5.0, status: 'paid', minutesAgo: 58 },
+  { id: 'ld-gm-05', maskedUser: 'A***r', method: 'telegram_wallet', gramAmount: 10.5, status: 'completed', minutesAgo: 84 },
+  { id: 'ld-gm-06', maskedUser: 'J***n', method: 'telegram_wallet', gramAmount: 7.0, status: 'paid', minutesAgo: 112 },
+  { id: 'ld-gm-07', maskedUser: 'N***a', method: 'ton_wallet', gramAmount: 5.8, status: 'approved', minutesAgo: 145 },
+  { id: 'ld-gm-08', maskedUser: 'B***i', method: 'telegram_wallet', gramAmount: 9.2, status: 'completed', minutesAgo: 179 },
 ];
+
+function getGramMethodLabel(method: string): { method: 'telegram_wallet' | 'ton_wallet'; label: string; countryCode: string } {
+  if (method === 'ton_wallet') {
+    return { method: 'ton_wallet', label: 'TON Wallet (GRAM)', countryCode: 'TG' };
+  }
+  return { method: 'telegram_wallet', label: 'Telegram Wallet (GRAM)', countryCode: 'TG' };
+}
 
 function buildBaselineLivePayoutFeed(
   cfg: PayoutRuntimeConfig,
@@ -8318,19 +8241,17 @@ function buildBaselineLivePayoutFeed(
 ): LivePayoutFeedItem[] {
   const now = Date.now();
   const items: LivePayoutFeedItem[] = [];
-  for (const seed of BASELINE_LIVE_PAYOUT_SEEDS) {
-    if (seed.currency === 'IDR' && seed.idrAmount < cfg.minPayoutIdr) continue;
-    if (seed.currency === 'USD' && seed.usdAmount < cfg.minPayoutUsd) continue;
-    const meta = getMethodMetadata(seed.method, seed.bankCode);
+  for (const seed of BASELINE_LIVE_GRAM_SEEDS) {
+    const gramAmount = Math.max(cfg.minGramWithdraw, seed.gramAmount);
+    const meta = getGramMethodLabel(seed.method);
     items.push({
       id: seed.id,
       maskedUser: seed.maskedUser,
       countryCode: meta.countryCode,
-      method: seed.method,
+      method: meta.method,
       methodLabel: meta.label,
-      currency: seed.currency,
-      usdAmount: Number(seed.usdAmount.toFixed(2)),
-      idrAmount: seed.idrAmount,
+      currency: 'GRAM',
+      gramAmount: Number(gramAmount.toFixed(2)),
       status: seed.status,
       createdAt: new Date(now - seed.minutesAgo * 60_000).toISOString(),
       isReal: false,
@@ -8360,43 +8281,34 @@ export async function listLivePayoutFeedFromDb(
     const res = await client.query<{
       id: string;
       method: string;
-      bank_code: string;
-      currency: string;
-      usd_amount: string;
-      idr_amount: string;
+      gram_micros: string | number;
       status: string;
       account_holder_name: string;
       user_name: string | null;
       updated_at: Date;
     }>(
-      `SELECT p.id, p.method, p.bank_code, p.currency, p.usd_amount, p.idr_amount, p.status,
-              p.account_holder_name, u.display_name AS user_name, p.updated_at
-       FROM payout_requests p
-       LEFT JOIN users u ON u.uid = p.user_id
-       WHERE p.status IN ('approved', 'paid', 'completed')
-       ORDER BY p.updated_at DESC
+      `SELECT c.id, c.method, c.gram_micros, c.status,
+              c.account_holder_name, u.display_name AS user_name, c.updated_at
+       FROM gram_claims c
+       LEFT JOIN users u ON u.uid = c.user_id
+       WHERE c.status IN ('approved', 'paid', 'completed')
+       ORDER BY c.updated_at DESC
        LIMIT $1`,
       [safeLimit]
     );
     for (const r of res.rows) {
-      const method = (ALLOWED_PAYOUT_METHODS.has(r.method as PayoutMethod)
-        ? r.method
-        : 'dana') as PayoutMethod;
-      const meta = getMethodMetadata(method, r.bank_code);
-      const currency = r.currency === 'USD' ? 'USD' : 'IDR';
-      const usdAmount = Number(Number(r.usd_amount || 0).toFixed(2));
-      const idrAmount = Math.max(0, Math.round(Number(r.idr_amount) || 0));
-      if (currency === 'IDR' && idrAmount < cfg.minPayoutIdr) continue;
-      if (currency === 'USD' && usdAmount < cfg.minPayoutUsd) continue;
+      const gramMicros = Math.max(0, Number(r.gram_micros) || 0);
+      if (gramMicros < cfg.minClaimGramMicros) continue;
+      const gramAmount = Number((gramMicros / 1_000_000).toFixed(4));
+      const meta = getGramMethodLabel(r.method);
       realItems.push({
         id: r.id,
         maskedUser: maskDisplayNameForFeed(r.user_name || r.account_holder_name),
         countryCode: meta.countryCode,
-        method,
+        method: meta.method,
         methodLabel: meta.label,
-        currency,
-        usdAmount,
-        idrAmount,
+        currency: 'GRAM',
+        gramAmount,
         status:
           r.status === 'completed'
             ? 'completed'

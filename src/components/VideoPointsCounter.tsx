@@ -66,7 +66,6 @@ export const VideoPointsCounter: React.FC<VideoPointsCounterProps> = ({
     dailyMissionMilestones,
     dailyMissionStatuses,
     accountLevelInfo,
-    pointsPerUsd,
     openGuestInviteModal,
     refreshPointsBalance,
   } = useDramaContext();
@@ -248,7 +247,6 @@ export const VideoPointsCounter: React.FC<VideoPointsCounterProps> = ({
     100,
     Math.round((cappedMissionSec / maxMissionSeconds) * 100)
   );
-  const oneUsdtPoints = Math.max(1000, pointsPerUsd || 100000);
   const balanceDisplay = Math.max(0, pointsBalance ?? 0);
 
   const statusText = isActivelyCounting
@@ -309,8 +307,8 @@ export const VideoPointsCounter: React.FC<VideoPointsCounterProps> = ({
             openGuestInviteModal({
               source: 'manual',
               reason: isId
-                ? `Masuk untuk mengumpulkan poin nonton (+${watchMinutePoints} poin/menit) & menukarnya ke DANA/PayPal`
-                : `Sign in to earn watch points (+${watchMinutePoints} pts/min) & withdraw to PayPal/DANA`,
+                ? `Masuk untuk mengumpulkan poin nonton (+${watchMinutePoints} poin/menit), tukar ke Spin & klaim token GRAM`
+                : `Sign in to earn watch points (+${watchMinutePoints} pts/min), swap to Spin & claim GRAM tokens`,
               force: true,
             });
           }}
@@ -538,8 +536,8 @@ export const VideoPointsCounter: React.FC<VideoPointsCounterProps> = ({
             </div>
             <p className="text-[10px] text-[#A1A1AA] tabular-nums">
               {isId
-                ? `Terperoleh hari ini: +${todayWatchPointsEarned.toLocaleString()} ${t.rewards.pointsUnit} · Rate: ${oneUsdtPoints.toLocaleString()} ${t.rewards.pointsUnit} = 1 USDT`
-                : `Earned today: +${todayWatchPointsEarned.toLocaleString()} ${t.rewards.pointsUnit} · Rate: ${oneUsdtPoints.toLocaleString()} ${t.rewards.pointsUnit} = 1 USDT`}
+                ? `Terperoleh hari ini: +${todayWatchPointsEarned.toLocaleString()} ${t.rewards.pointsUnit} · Swap: 1.000 ${t.rewards.pointsUnit} = 1x Spin GRAM`
+                : `Earned today: +${todayWatchPointsEarned.toLocaleString()} ${t.rewards.pointsUnit} · Swap: 1,000 ${t.rewards.pointsUnit} = 1x Spin GRAM`}
             </p>
           </div>
 
@@ -549,7 +547,7 @@ export const VideoPointsCounter: React.FC<VideoPointsCounterProps> = ({
             className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] text-[#09090B] text-xs font-extrabold flex items-center justify-center gap-1.5 hover:brightness-110 transition-all"
           >
             <Gift className="w-3.5 h-3.5" />
-            <span>{isId ? 'Lihat Misi & Tarik Dana' : 'View Missions & Withdraw'}</span>
+            <span>{isId ? 'Lihat Misi, Spin & GRAM' : 'View Missions, Spin & GRAM'}</span>
           </button>
         </div>
       )}

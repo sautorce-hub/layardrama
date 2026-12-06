@@ -3,9 +3,6 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
-  Banknote,
-  Calendar,
-  CalendarCheck2,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -20,7 +17,6 @@ import {
   Flame,
   Gem,
   Gift,
-  Globe2,
   Link2,
   Loader2,
   Lock,
@@ -28,7 +24,6 @@ import {
   Play,
   PlayCircle,
   RefreshCw,
-  Search,
   Send,
   Share2,
   Shield,
@@ -42,15 +37,21 @@ import {
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
 import {
+  claimGramBalanceApi,
   exchangePointsForSpinsApi,
   fetchTelegramConfig,
   fetchTelegramWallet,
   getClientDeviceFingerprint,
   getProductionReferralUrl,
   getTelegramMiniAppLink,
+  verifyTelegramChannelApi,
 } from '../config/auth';
-import { DEFAULT_SITE_ORIGIN, getLanguageIntlLocale } from '../i18n/helpers';
-import type { TgRuntimeConfig, TgWalletSummary } from '../types/drama';
+import {
+  DEFAULT_SITE_ORIGIN,
+  formatCanonicalTime,
+  getLanguageIntlLocale,
+} from '../i18n/helpers';
+import type { TgGramClaimRecord, TgRuntimeConfig, TgWalletSummary } from '../types/drama';
 import { PaymentMethodLogo } from './PaymentMethodLogo';
 import { RewardsSeoContent } from './RewardsSeoContent';
 
@@ -169,52 +170,9 @@ const GiftBoxHeroIllustration: React.FC = () => (
   </svg>
 );
 
-type PayoutMethod =
-  | 'dana'
-  | 'gopay'
-  | 'ovo'
-  | 'shopeepay'
-  | 'linkaja'
-  | 'bank_transfer'
-  | 'paypal'
-  | 'wise'
-  | 'usdt_polygon'
-  | 'usdt_trc20'
-  | 'usdt_bep20'
-  | 'usdt_erc20';
+type GramClaimMethod = 'telegram_wallet' | 'ton_wallet';
 
-type PayoutStatus =
-  | 'pending'
-  | 'processing'
-  | 'approved'
-  | 'paid'
-  | 'completed'
-  | 'rejected'
-  | 'failed';
-
-interface IndonesianBankOption {
-  code: string;
-  label: string;
-  shortName: string;
-  minDigits: number;
-  maxDigits: number;
-}
-
-interface UsdtNetworkOption {
-  network: 'Polygon' | 'TRC20' | 'BEP20' | 'ERC20';
-  method: PayoutMethod;
-  label: string;
-  addressHint: string;
-}
-
-interface PayoutMethodDescriptor {
-  id: PayoutMethod;
-  label: string;
-  currency: 'USD' | 'IDR';
-  countryCode: string;
-  minPoints: number;
-  category: 'ewallet_idr' | 'bank_idr' | 'global_usd' | 'crypto_usd';
-}
+type GramClaimStatus = 'pending' | 'processing' | 'paid' | 'rejected';
 
 interface DailyMissionMilestoneConfig {
   minutes: number;
@@ -272,12 +230,11 @@ interface AccountLevelStatus {
 }
 
 interface PayoutConfig {
-  usdToIdrRate: number;
-  pointsPerUsd: number;
-  minPayoutIdr: number;
-  minPayoutUsd: number;
-  minPayoutPointsIdr: number;
-  minPayoutPointsUsd: number;
+  minGramWithdraw: number;
+  minClaimGramMicros: number;
+  spinCostPoints: number;
+  telegramChannelUsername: string;
+  telegramChannelUrl: string;
   maxDailyEarnPoints: number;
   maxDailyWatchPoints?: number;
   claimCooldownSeconds: number;
@@ -303,9 +260,6 @@ interface PayoutConfig {
   maxWeeklyReferrals: number;
   maxDailyVerifiedWatchSeconds: number;
   levelTiers?: AccountLevelTierSummary[];
-  methods: PayoutMethodDescriptor[];
-  banks?: IndonesianBankOption[];
-  usdtNetworks?: UsdtNetworkOption[];
 }
 
 type ReferralStatus = 'pending_watch' | 'qualified' | 'rejected_fraud';
@@ -380,26 +334,6 @@ interface PointsLedgerItem {
   createdAt: string;
 }
 
-interface PayoutRequestItem {
-  id: string;
-  userId: string;
-  pointsSpent: number;
-  usdAmount: number;
-  idrAmount: number;
-  fxRateUsed: number;
-  currency: 'USD' | 'IDR';
-  method: PayoutMethod;
-  bankCode?: string;
-  network?: string;
-  destinationAccount: string;
-  destinationMasked?: string;
-  accountHolderName: string;
-  status: PayoutStatus;
-  adminNote: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 interface UserPointsSummary {
   timeZone?: string;
   resetPeriodKey?: string;
@@ -419,8 +353,6 @@ interface UserPointsSummary {
   maxDailyEpisodeBonusCount?: number;
   episodeBonusPoints?: number;
   levelInfo?: AccountLevelStatus;
-  estimatedUsd: number;
-  estimatedIdr: number;
   lastClaimAt: string | null;
   cooldownSecondsRemaining: number;
   dailyCheckinClaimedToday: boolean;
@@ -431,52 +363,28 @@ interface UserPointsSummary {
   dailySocialShareChannel?: string | null;
   milestones?: DailyMissionMilestoneStatus[];
   ledgerTotal?: number;
-  payoutsTotal?: number;
   ledger: PointsLedgerItem[];
-  payouts: PayoutRequestItem[];
 }
 
 interface LivePayoutFeedItem {
   id: string;
   maskedUser: string;
   countryCode: string;
-  method: PayoutMethod;
+  method: string;
   methodLabel: string;
-  currency: 'USD' | 'IDR';
-  usdAmount: number;
-  idrAmount: number;
+  currency: 'GRAM';
+  gramAmount: number;
   status: 'approved' | 'paid' | 'completed';
   createdAt: string;
   isReal: boolean;
 }
 
-const DEFAULT_BANKS: IndonesianBankOption[] = [
-  { code: 'BCA', label: 'Bank Central Asia (BCA)', shortName: 'BCA', minDigits: 10, maxDigits: 10 },
-  { code: 'BRI', label: 'Bank Rakyat Indonesia (BRI)', shortName: 'BRI', minDigits: 15, maxDigits: 15 },
-  { code: 'BNI', label: 'Bank Negara Indonesia (BNI)', shortName: 'BNI', minDigits: 10, maxDigits: 10 },
-  { code: 'MANDIRI', label: 'Bank Mandiri', shortName: 'Mandiri', minDigits: 13, maxDigits: 13 },
-  { code: 'BSI', label: 'Bank Syariah Indonesia (BSI)', shortName: 'BSI', minDigits: 10, maxDigits: 10 },
-  { code: 'CIMB', label: 'CIMB Niaga', shortName: 'CIMB Niaga', minDigits: 12, maxDigits: 13 },
-  { code: 'JAGO', label: 'Bank Jago', shortName: 'Bank Jago', minDigits: 10, maxDigits: 12 },
-  { code: 'SEABANK', label: 'SeaBank Indonesia', shortName: 'SeaBank', minDigits: 12, maxDigits: 12 },
-  { code: 'PERMATA', label: 'PermataBank', shortName: 'Permata', minDigits: 10, maxDigits: 10 },
-  { code: 'BTN', label: 'Bank Tabungan Negara (BTN)', shortName: 'BTN', minDigits: 16, maxDigits: 16 },
-];
-
-const DEFAULT_USDT_NETWORKS: UsdtNetworkOption[] = [
-  { network: 'Polygon', method: 'usdt_polygon', label: 'USDT (Polygon)', addressHint: '0x...' },
-  { network: 'TRC20', method: 'usdt_trc20', label: 'USDT (TRC20)', addressHint: 'T...' },
-  { network: 'BEP20', method: 'usdt_bep20', label: 'USDT (BEP20)', addressHint: '0x...' },
-  { network: 'ERC20', method: 'usdt_erc20', label: 'USDT (ERC20)', addressHint: '0x...' },
-];
-
 const DEFAULT_CONFIG: PayoutConfig = {
-  usdToIdrRate: 18200,
-  pointsPerUsd: 100000,
-  minPayoutIdr: 50000,
-  minPayoutUsd: 5,
-  minPayoutPointsIdr: 274726,
-  minPayoutPointsUsd: 500000,
+  minGramWithdraw: 5,
+  minClaimGramMicros: 5_000_000,
+  spinCostPoints: 1000,
+  telegramChannelUsername: 'LayarDramaChannel',
+  telegramChannelUrl: 'https://t.me/LayarDramaChannel',
   maxDailyEarnPoints: 25000,
   maxDailyWatchPoints: 5500,
   claimCooldownSeconds: 45,
@@ -532,7 +440,7 @@ const DEFAULT_CONFIG: PayoutConfig = {
       multiplier: 1.2,
       bonusPercent: 20,
       watchMinutePoints: 48,
-      dailyCheckinPoints: 1200,
+      dailyCheckinPoints: 600,
       dailyCheckinDay7Points: 2400,
       dailyMissionMilestones: [
         { minutes: 15, bonusPoints: 360 },
@@ -549,7 +457,7 @@ const DEFAULT_CONFIG: PayoutConfig = {
       multiplier: 1.4,
       bonusPercent: 40,
       watchMinutePoints: 56,
-      dailyCheckinPoints: 1400,
+      dailyCheckinPoints: 700,
       dailyCheckinDay7Points: 2800,
       dailyMissionMilestones: [
         { minutes: 15, bonusPoints: 420 },
@@ -566,7 +474,7 @@ const DEFAULT_CONFIG: PayoutConfig = {
       multiplier: 1.6,
       bonusPercent: 60,
       watchMinutePoints: 64,
-      dailyCheckinPoints: 1600,
+      dailyCheckinPoints: 800,
       dailyCheckinDay7Points: 3200,
       dailyMissionMilestones: [
         { minutes: 15, bonusPoints: 480 },
@@ -575,30 +483,12 @@ const DEFAULT_CONFIG: PayoutConfig = {
       ],
     },
   ],
-  methods: [
-    { id: 'dana', label: 'DANA', currency: 'IDR', countryCode: 'ID', minPoints: 274726, category: 'ewallet_idr' },
-    { id: 'gopay', label: 'GoPay', currency: 'IDR', countryCode: 'ID', minPoints: 274726, category: 'ewallet_idr' },
-    { id: 'ovo', label: 'OVO', currency: 'IDR', countryCode: 'ID', minPoints: 274726, category: 'ewallet_idr' },
-    { id: 'shopeepay', label: 'ShopeePay', currency: 'IDR', countryCode: 'ID', minPoints: 274726, category: 'ewallet_idr' },
-    { id: 'linkaja', label: 'LinkAja', currency: 'IDR', countryCode: 'ID', minPoints: 274726, category: 'ewallet_idr' },
-    { id: 'bank_transfer', label: 'Transfer Bank (IDR)', currency: 'IDR', countryCode: 'ID', minPoints: 274726, category: 'bank_idr' },
-    { id: 'paypal', label: 'PayPal', currency: 'USD', countryCode: 'US', minPoints: 500000, category: 'global_usd' },
-    { id: 'wise', label: 'Wise', currency: 'USD', countryCode: 'MY', minPoints: 500000, category: 'global_usd' },
-    { id: 'usdt_polygon', label: 'USDT (Polygon)', currency: 'USD', countryCode: 'SG', minPoints: 500000, category: 'crypto_usd' },
-    { id: 'usdt_trc20', label: 'USDT (TRC20)', currency: 'USD', countryCode: 'PH', minPoints: 500000, category: 'crypto_usd' },
-    { id: 'usdt_bep20', label: 'USDT (BEP20)', currency: 'USD', countryCode: 'SG', minPoints: 500000, category: 'crypto_usd' },
-    { id: 'usdt_erc20', label: 'USDT (ERC20)', currency: 'USD', countryCode: 'SG', minPoints: 500000, category: 'crypto_usd' },
-  ],
-  banks: DEFAULT_BANKS,
-  usdtNetworks: DEFAULT_USDT_NETWORKS,
 };
 
-function formatIdr(amount: number): string {
-  return `Rp ${Math.max(0, Math.round(amount)).toLocaleString('id-ID')}`;
-}
-
-function formatUsd(amount: number): string {
-  return `$${Math.max(0, amount).toFixed(2)}`;
+function formatGram(amount: number): string {
+  const safe = Math.max(0, Number(amount) || 0);
+  if (safe === 0) return '0';
+  return safe.toFixed(4).replace(/\.?0+$/, '');
 }
 
 function formatRelativeTime(iso: string, lang: string, nowMs: number): string {
@@ -674,6 +564,10 @@ function formatLedgerDescription(
       code = 'referral_ongoing';
     } else if (ref.startsWith('referral:')) {
       code = 'referral_qualify';
+    } else if (ref.startsWith('spin_exchange:')) {
+      code = 'spin_exchange';
+    } else if (ref.startsWith('spin_pts:')) {
+      code = 'spin_points';
     } else if (ref.startsWith('payout:')) {
       code = 'payout_request';
     } else if (ref.startsWith('refund:payout:')) {
@@ -762,14 +656,17 @@ function formatLedgerDescription(
         'Social';
       return rewardsDict.ledgerDailySocialShare.replace('{channel}', channelLabel);
     }
+    case 'spin_exchange': {
+      const spins = Number(meta.spinsPurchased) || 1;
+      return `${desc || `Swap ${spins}x Tiket Spin GRAM`}`;
+    }
+    case 'spin_points':
+      return desc || 'Bonus Poin Spin GRAM';
     case 'payout_request': {
-      const match = /^(?:Penarikan|Withdrawal)\s+(.+?)\s+\(([A-Z]+)\)$/.exec(desc);
       const methodLabel =
-        (typeof meta.methodLabel === 'string' && meta.methodLabel) || match?.[1] || '';
-      const currency =
-        (typeof meta.currency === 'string' && meta.currency) || match?.[2] || '';
+        (typeof meta.methodLabel === 'string' && meta.methodLabel) || 'GRAM';
       const base = rewardsDict.ledgerPayoutRequest.replace('{method}', methodLabel).trim();
-      return currency ? `${base} (${currency})` : base;
+      return base;
     }
     case 'payout_refund': {
       const payoutStatus =
@@ -801,7 +698,14 @@ const RelativeTimeText: React.FC<{ iso: string; lang: string }> = React.memo(
       }, 30_000);
       return () => window.clearInterval(id);
     }, []);
-    return <>{formatRelativeTime(iso, lang, nowMs)}</>;
+    const canonicalZoneTime = formatCanonicalTime(iso, lang as 'id' | 'en', true);
+    const rel = formatRelativeTime(iso, lang, nowMs);
+    return (
+      <span title={canonicalZoneTime}>
+        {rel}
+        {canonicalZoneTime ? ` · ${canonicalZoneTime}` : ''}
+      </span>
+    );
   }
 );
 RelativeTimeText.displayName = 'RelativeTimeText';
@@ -848,142 +752,48 @@ const ResetCountdown: React.FC<{ lang: string; nextResetAt?: string | null }> = 
 );
 ResetCountdown.displayName = 'ResetCountdown';
 
-function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `wd-${crypto.randomUUID()}`;
-  }
-  return `wd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+function getGramClaimMethodLabel(method: string): string {
+  if (method === 'ton_wallet') return 'TON Wallet (Tonkeeper)';
+  if (method === 'telegram_wallet') return 'Telegram Wallet (@wallet)';
+  return method.toUpperCase();
 }
 
-function getMethodDisplayLabel(method: PayoutMethod, bankCode?: string, network?: string): string {
-  if (method === 'bank_transfer') {
-    return bankCode ? `Bank ${bankCode}` : 'Transfer Bank';
-  }
-  if (method.startsWith('usdt_')) {
-    const net =
-      network ||
-      method.replace('usdt_', '').toUpperCase();
-    return `USDT (${net})`;
-  }
-  const map: Record<string, string> = {
-    dana: 'DANA',
-    gopay: 'GoPay',
-    ovo: 'OVO',
-    shopeepay: 'ShopeePay',
-    linkaja: 'LinkAja',
-    paypal: 'PayPal',
-    wise: 'Wise',
-  };
-  return map[method] || method.toUpperCase();
-}
-
-function validateClientDestination(
-  method: PayoutMethod,
+function validateGramDestination(
+  method: GramClaimMethod,
   rawDest: string,
-  bankCode: string,
-  banks: IndonesianBankOption[],
   lang: string
 ): { valid: boolean; error?: string; hint: string } {
   const isId = lang === 'id';
   const clean = rawDest.trim();
 
-  if (
-    method === 'dana' ||
-    method === 'gopay' ||
-    method === 'ovo' ||
-    method === 'shopeepay' ||
-    method === 'linkaja'
-  ) {
-    const hint = isId ? 'Nomor HP 08xxxxxxxxxx (10-14 digit)' : 'Mobile number 08xxxxxxxxxx (10-14 digits)';
+  if (method === 'telegram_wallet') {
+    const hint = isId
+      ? '@username Telegram atau ID Telegram Wallet'
+      : 'Telegram @username or Wallet ID';
     if (!clean) return { valid: false, hint };
-    const digits = clean.replace(/[\s\-+]/g, '');
-    if (!/^(08|628)\d{8,12}$/.test(digits)) {
+    if (clean.length < 4 || clean.length > 120) {
       return {
         valid: false,
         hint,
         error: isId
-          ? 'Masukkan nomor HP Indonesia yang valid (contoh: 081234567890).'
-          : 'Enter a valid Indonesian mobile number (e.g. 081234567890).',
+          ? 'Masukkan @username Telegram atau ID Telegram Wallet yang valid (min. 4 karakter).'
+          : 'Enter a valid Telegram @username or Wallet ID (min 4 characters).',
       };
     }
     return { valid: true, hint };
   }
 
-  if (method === 'bank_transfer') {
-    const bank = banks.find((b) => b.code === bankCode) || banks[0];
-    const hint = bank
-      ? isId
-        ? `No. Rekening ${bank.shortName} (${bank.minDigits === bank.maxDigits ? `${bank.minDigits}` : `${bank.minDigits}-${bank.maxDigits}`} digit)`
-        : `${bank.shortName} account no. (${bank.minDigits}-${bank.maxDigits} digits)`
-      : isId
-      ? 'Nomor rekening bank'
-      : 'Bank account number';
-    if (!clean) return { valid: false, hint };
-    const digits = clean.replace(/[\s\-]/g, '');
-    if (bank && (!/^\d+$/.test(digits) || digits.length < bank.minDigits || digits.length > bank.maxDigits)) {
-      return {
-        valid: false,
-        hint,
-        error: isId
-          ? `Nomor rekening ${bank.shortName} harus ${bank.minDigits === bank.maxDigits ? `${bank.minDigits}` : `${bank.minDigits}-${bank.maxDigits}`} digit angka.`
-          : `${bank.shortName} account number must be ${bank.minDigits}-${bank.maxDigits} digits.`,
-      };
-    }
-    return { valid: true, hint };
-  }
-
-  if (method === 'paypal') {
-    const hint = isId ? 'Email akun PayPal (contoh: nama@gmail.com)' : 'PayPal email (e.g. name@gmail.com)';
-    if (!clean) return { valid: false, hint };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
-      return {
-        valid: false,
-        hint,
-        error: isId ? 'Format email PayPal tidak valid.' : 'Invalid PayPal email address.',
-      };
-    }
-    return { valid: true, hint };
-  }
-
-  if (method === 'wise') {
-    const hint = isId ? 'Email Wise atau @wisetag' : 'Wise email or @wisetag';
-    if (!clean) return { valid: false, hint };
-    if (clean.length < 4) {
-      return {
-        valid: false,
-        hint,
-        error: isId ? 'Masukkan email atau @wisetag yang valid.' : 'Enter a valid Wise email or @wisetag.',
-      };
-    }
-    return { valid: true, hint };
-  }
-
-  if (method === 'usdt_trc20') {
-    const hint = 'Alamat wallet TRON TRC20 (diawali T..., 34 karakter)';
-    if (!clean) return { valid: false, hint };
-    if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(clean)) {
-      return {
-        valid: false,
-        hint,
-        error: isId
-          ? 'Alamat USDT TRC20 harus diawali huruf T dan berjumlah 34 karakter.'
-          : 'USDT TRC20 address must start with T and be 34 characters.',
-      };
-    }
-    return { valid: true, hint };
-  }
-
-  // Polygon / BEP20 / ERC20 EVM 0x address
-  const netName = method.replace('usdt_', '').toUpperCase();
-  const hint = `Alamat wallet ${netName} (0x..., 42 karakter)`;
+  const hint = isId
+    ? 'Alamat TON Wallet (contoh: UQ... atau EQ...)'
+    : 'TON Wallet address (e.g. UQ... or EQ...)';
   if (!clean) return { valid: false, hint };
-  if (!/^0x[a-fA-F0-9]{40}$/.test(clean)) {
+  if (clean.length < 16 || clean.length > 120) {
     return {
       valid: false,
       hint,
       error: isId
-        ? `Alamat wallet USDT ${netName} harus diawali 0x (42 karakter heksadesimal).`
-        : `USDT ${netName} wallet must be a valid 42-char 0x address.`,
+        ? 'Masukkan alamat TON Wallet yang valid (min. 16 karakter).'
+        : 'Enter a valid TON Wallet address (min 16 characters).',
     };
   }
   return { valid: true, hint };
@@ -1058,16 +868,11 @@ export const RewardsPayoutSection: React.FC = () => {
   } | null>(null);
   const pendingSocialShareRef = useRef<boolean>(false);
 
-  // Ledger & Payout History pagination states
+  // Ledger pagination states
   const [ledgerRows, setLedgerRows] = useState<PointsLedgerItem[]>([]);
   const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerPage, setLedgerPage] = useState(0);
   const [ledgerLoading, setLedgerLoading] = useState(false);
-
-  const [payoutRows, setPayoutRows] = useState<PayoutRequestItem[]>([]);
-  const [payoutTotal, setPayoutTotal] = useState(0);
-  const [payoutPage, setPayoutPage] = useState(0);
-  const [payoutLoading, setPayoutLoading] = useState(false);
 
   // Referral Copy / Share / Manual Bind
   const [copiedRef, setCopiedRef] = useState(false);
@@ -1078,84 +883,28 @@ export const RewardsPayoutSection: React.FC = () => {
     message: string;
   } | null>(null);
 
-  // Withdrawal Form State
-  const [currencyTab, setCurrencyTab] = useState<'IDR' | 'USD'>(() =>
-    language === 'id' ? 'IDR' : 'USD'
-  );
-  const [selectedMethod, setSelectedMethod] = useState<PayoutMethod>(() =>
-    language === 'id' ? 'dana' : 'paypal'
-  );
-  const [selectedBankCode, setSelectedBankCode] = useState<string>('BCA');
-  const [bankDropdownOpen, setBankDropdownOpen] = useState(false);
-  const [bankSearchQuery, setBankSearchQuery] = useState('');
-  const bankDropdownRef = useRef<HTMLDivElement | null>(null);
-  const [selectedUsdtMethod, setSelectedUsdtMethod] =
-    useState<PayoutMethod>('usdt_polygon');
-  const [pointsInput, setPointsInput] = useState<string>(() =>
-    language === 'id' ? '274726' : '500000'
-  );
-  useEffect(() => {
-    setCurrencyTab(isId ? 'IDR' : 'USD');
-    setBankDropdownOpen(false);
-  }, [isId]);
-  const [destinationInput, setDestinationInput] = useState<string>('');
-  const [holderNameInput, setHolderNameInput] = useState<string>(user?.displayName || '');
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const pendingIdempotencyRef = useRef<string>(generateIdempotencyKey());
-  const [submittingPayout, setSubmittingPayout] = useState(false);
+  // Telegram Channel Verification & GRAM Token Claim State (Min 5 GRAM)
+  const [claimMethod, setClaimMethod] = useState<GramClaimMethod>('telegram_wallet');
+  const [claimGramInput, setClaimGramInput] = useState<string>('5');
+  const [claimDestination, setClaimDestination] = useState<string>('');
+  const [claimHolder, setClaimHolder] = useState<string>(user?.displayName || '');
+  const [confirmClaimOpen, setConfirmClaimOpen] = useState(false);
+  const [submittingClaim, setSubmittingClaim] = useState(false);
+  const [verifyingChannel, setVerifyingChannel] = useState(false);
+  const [channelFeedback, setChannelFeedback] = useState<{
+    type: 'error' | 'success';
+    message: string;
+  } | null>(null);
   const [formFeedback, setFormFeedback] = useState<{
     type: 'error' | 'success';
     message: string;
   } | null>(null);
 
   const LEDGER_PAGE_SIZE = 12;
-  const PAYOUT_PAGE_SIZE = 8;
-
-  const banks = useMemo(() => config.banks || DEFAULT_BANKS, [config.banks]);
-  const selectedBankObj = useMemo(
-    () => banks.find((b) => b.code === selectedBankCode) || banks[0],
-    [banks, selectedBankCode]
-  );
-  const filteredBanks = useMemo(() => {
-    const q = bankSearchQuery.trim().toLowerCase();
-    if (!q) return banks;
-    return banks.filter(
-      (b) =>
-        b.label.toLowerCase().includes(q) ||
-        b.shortName.toLowerCase().includes(q) ||
-        b.code.toLowerCase().includes(q)
-    );
-  }, [banks, bankSearchQuery]);
-
-  useEffect(() => {
-    if (!bankDropdownOpen) return;
-    const onOutsideClick = (e: MouseEvent) => {
-      if (
-        bankDropdownRef.current &&
-        !bankDropdownRef.current.contains(e.target as Node)
-      ) {
-        setBankDropdownOpen(false);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setBankDropdownOpen(false);
-    };
-    document.addEventListener('mousedown', onOutsideClick);
-    window.addEventListener('keydown', onEsc);
-    return () => {
-      document.removeEventListener('mousedown', onOutsideClick);
-      window.removeEventListener('keydown', onEsc);
-    };
-  }, [bankDropdownOpen]);
 
   const [showLevelTiers, setShowLevelTiers] = useState(false);
   const [showCheckinDetails, setShowCheckinDetails] = useState(false);
   const [showReferralDetails, setShowReferralDetails] = useState(false);
-
-  const usdtNetworks = useMemo(
-    () => config.usdtNetworks || DEFAULT_USDT_NETWORKS,
-    [config.usdtNetworks]
-  );
 
   const loadLiveFeed = useCallback(async () => {
     try {
@@ -1210,37 +959,6 @@ export const RewardsPayoutSection: React.FC = () => {
     [user, getAuthHeaders]
   );
 
-  const loadPayoutsPage = useCallback(
-    async (pageIdx: number) => {
-      if (!user) return;
-      setPayoutLoading(true);
-      try {
-        const res = await fetch(
-          `/api/points/payouts?limit=${PAYOUT_PAGE_SIZE}&offset=${pageIdx * PAYOUT_PAGE_SIZE}`,
-          {
-            credentials: 'include',
-            headers: getAuthHeaders(),
-            cache: 'no-store',
-          }
-        );
-        if (res.ok) {
-          const data = (await res.json()) as {
-            ok?: boolean;
-            items?: PayoutRequestItem[];
-            total?: number;
-          };
-          if (data.ok && Array.isArray(data.items)) {
-            setPayoutRows(data.items);
-            setPayoutTotal(Number(data.total ?? data.items.length));
-          }
-        }
-      } finally {
-        setPayoutLoading(false);
-      }
-    },
-    [user, getAuthHeaders]
-  );
-
   const loadPointsData = useCallback(async () => {
     setLoading(true);
     try {
@@ -1281,10 +999,14 @@ export const RewardsPayoutSection: React.FC = () => {
       if (tgCfgRes && tgCfgRes.ok) {
         setTgConfig({
           botUsername: tgCfgRes.botUsername || 'LayarDramaBot',
+          telegramChannelUsername: tgCfgRes.telegramChannelUsername || 'LayarDramaChannel',
+          telegramChannelUrl: tgCfgRes.telegramChannelUrl || 'https://t.me/LayarDramaChannel',
           webAppUrl: tgCfgRes.webAppUrl || 'https://layar-drama.xyz/tg',
           spinCostPoints: tgCfgRes.spinCostPoints || 1000,
-          minClaimGramMicros: tgCfgRes.minClaimGramMicros || 50000,
-          minClaimGram: tgCfgRes.minClaimGram || 0.05,
+          minClaimGramMicros: tgCfgRes.minClaimGramMicros || 5000000,
+          minClaimGram: tgCfgRes.minClaimGram || 5,
+          minGramWithdraw: tgCfgRes.minGramWithdraw || 5,
+          gramClaimMethods: tgCfgRes.gramClaimMethods || ['telegram_wallet', 'ton_wallet'],
           referralSpinQualifySeconds: tgCfgRes.referralSpinQualifySeconds || 900,
           segments: tgCfgRes.segments || [],
           botTokenConfigured: Boolean(tgCfgRes.botTokenConfigured),
@@ -1299,18 +1021,14 @@ export const RewardsPayoutSection: React.FC = () => {
       }
 
       if (cfgRes?.ok && cfgRes.config) {
-        setConfig({
-          ...(cfgRes.config as PayoutConfig),
-          banks: cfgRes.banks || (cfgRes.config as PayoutConfig).banks,
-          usdtNetworks: cfgRes.usdtNetworks || (cfgRes.config as PayoutConfig).usdtNetworks,
-        });
+        setConfig(cfgRes.config as PayoutConfig);
         if (typeof cfgRes.dbConnected === 'boolean') {
           setDbAvailable(cfgRes.dbConnected);
           if (!cfgRes.dbConnected) {
             setDbErrorMsg(
               isId
                 ? 'Database PostgreSQL belum terhubung (DATABASE_URL belum diset). Data poin & penarikan hanya dapat disimpan setelah PostgreSQL aktif.'
-                : 'PostgreSQL database is not connected (DATABASE_URL missing). Points & payouts require an active database.'
+                : 'PostgreSQL database is not connected (DATABASE_URL missing). Points & GRAM claims require an active database.'
             );
           } else {
             setDbErrorMsg(null);
@@ -1334,15 +1052,11 @@ export const RewardsPayoutSection: React.FC = () => {
           setLedgerRows(s.ledger || []);
           setLedgerTotal(Number(s.ledgerTotal ?? (s.ledger || []).length));
           setLedgerPage(0);
-          setPayoutRows(s.payouts || []);
-          setPayoutTotal(Number(s.payoutsTotal ?? (s.payouts || []).length));
-          setPayoutPage(0);
           if (meRes.body.config) setConfig(meRes.body.config as PayoutConfig);
         }
       } else if (!user) {
         setSummary(null);
         setLedgerRows([]);
-        setPayoutRows([]);
       }
 
       if (refRes && refRes.body?.ok && refRes.body.referralSummary) {
@@ -1386,10 +1100,10 @@ export const RewardsPayoutSection: React.FC = () => {
   }, [loadLiveFeed]);
 
   useEffect(() => {
-    if (user?.displayName && !holderNameInput.trim()) {
-      setHolderNameInput(user.displayName);
+    if (user?.displayName && !claimHolder.trim()) {
+      setClaimHolder(user.displayName);
     }
-  }, [user?.displayName, holderNameInput]);
+  }, [user?.displayName, claimHolder]);
 
   useEffect(() => {
     const onPointsUpdated = (evt: Event) => {
@@ -1479,85 +1193,28 @@ export const RewardsPayoutSection: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [summary?.cooldownSecondsRemaining]);
 
-  const effectiveMethod: PayoutMethod = useMemo(() => {
-    if (currencyTab === 'USD' && selectedMethod.startsWith('usdt_')) {
-      return selectedUsdtMethod;
-    }
-    return selectedMethod;
-  }, [currencyTab, selectedMethod, selectedUsdtMethod]);
-
-  const idrEwallets = useMemo(
-    () => config.methods.filter((m) => m.category === 'ewallet_idr'),
-    [config.methods]
+  const minGramWithdraw = Math.max(
+    1,
+    tgWallet?.minGramWithdraw ?? tgConfig?.minGramWithdraw ?? config.minGramWithdraw ?? 5
   );
-  const idrBankMethod = useMemo(
-    () => config.methods.find((m) => m.id === 'bank_transfer'),
-    [config.methods]
-  );
-  const usdGlobalMethods = useMemo(
-    () =>
-      config.methods.filter(
-        (m) => m.currency === 'USD' && !m.id.startsWith('usdt_')
-      ),
-    [config.methods]
-  );
-  const usdtMethodBase = useMemo(
-    () =>
-      config.methods.find((m) => m.id === effectiveMethod) ||
-      config.methods.find((m) => m.id === 'usdt_polygon'),
-    [config.methods, effectiveMethod]
-  );
-
-  useEffect(() => {
-    const allowedInTab = config.methods.some(
-      (m) => m.id === effectiveMethod && m.currency === currencyTab
-    );
-    if (!allowedInTab) {
-      const first = config.methods.find((m) => m.currency === currencyTab);
-      if (first) {
-        setSelectedMethod(first.id);
-        setPointsInput(String(first.minPoints));
-      }
-    }
-  }, [currencyTab, config.methods, effectiveMethod]);
-
-  const activeMethodObj = useMemo(
-    () =>
-      config.methods.find((m) => m.id === effectiveMethod) ||
-      usdtMethodBase ||
-      DEFAULT_CONFIG.methods[0],
-    [config.methods, effectiveMethod, usdtMethodBase]
-  );
-
-  const parsedPoints = Math.max(0, Math.floor(Number(pointsInput) || 0));
-  const estimatedReceiveUsd = useMemo(
-    () => Math.round((parsedPoints / Math.max(1, config.pointsPerUsd)) * 100) / 100,
-    [parsedPoints, config.pointsPerUsd]
-  );
-  const estimatedReceiveIdr = useMemo(
-    () => Math.round((parsedPoints / Math.max(1, config.pointsPerUsd)) * config.usdToIdrRate),
-    [parsedPoints, config.pointsPerUsd, config.usdToIdrRate]
-  );
+  const telegramChannelUsername =
+    tgWallet?.telegramChannelUsername ||
+    tgConfig?.telegramChannelUsername ||
+    config.telegramChannelUsername ||
+    'LayarDramaChannel';
+  const telegramChannelUrl =
+    tgWallet?.telegramChannelUrl ||
+    tgConfig?.telegramChannelUrl ||
+    config.telegramChannelUrl ||
+    `https://t.me/${telegramChannelUsername}`;
+  const telegramChannelJoined = Boolean(tgWallet?.telegramChannelJoined);
+  const gramBalance = Math.max(0, tgWallet?.gramBalance ?? 0);
+  const parsedClaimGram = Math.max(0, Number(claimGramInput) || 0);
 
   const destinationCheck = useMemo(
-    () =>
-      validateClientDestination(
-        effectiveMethod,
-        destinationInput,
-        selectedBankCode,
-        banks,
-        language
-      ),
-    [effectiveMethod, destinationInput, selectedBankCode, banks, language]
+    () => validateGramDestination(claimMethod, claimDestination, language),
+    [claimMethod, claimDestination, language]
   );
-
-  const activeNetworkLabel = useMemo(() => {
-    if (!effectiveMethod.startsWith('usdt_')) return undefined;
-    return (
-      usdtNetworks.find((n) => n.method === effectiveMethod)?.network ||
-      'Polygon'
-    );
-  }, [effectiveMethod, usdtNetworks]);
 
   const handleDailyCheckin = async () => {
     if (!user) {
@@ -1918,7 +1575,44 @@ export const RewardsPayoutSection: React.FC = () => {
     }
   };
 
-  const handleRequestWithdrawConfirmation = (e: React.FormEvent) => {
+  const handleVerifyTelegramChannel = async () => {
+    if (!user) {
+      openGuestInviteModal({ source: 'rewards_action', force: true });
+      return;
+    }
+    setVerifyingChannel(true);
+    setChannelFeedback(null);
+    try {
+      const res = await verifyTelegramChannelApi(authToken);
+      if (res.wallet) {
+        setTgWallet(res.wallet);
+      }
+      if (res.joined) {
+        const okMsg = isId
+          ? `Terverifikasi! Kamu sudah bergabung di @${telegramChannelUsername} dan berhak tarik Token GRAM.`
+          : `Verified! You have joined @${telegramChannelUsername} and GRAM withdrawals are unlocked.`;
+        setChannelFeedback({ type: 'success', message: okMsg });
+        pushToast(okMsg, 'gold');
+      } else {
+        const errMsg = isId
+          ? `Belum terdeteksi bergabung di @${telegramChannelUsername}. Silakan buka channel, klik Join, lalu tekan Verifikasi lagi.`
+          : `Membership in @${telegramChannelUsername} not found yet. Please join the channel first and tap Verify again.`;
+        setChannelFeedback({ type: 'error', message: errMsg });
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : isId
+          ? 'Gagal memverifikasi keanggotaan channel Telegram.'
+          : 'Failed to verify Telegram channel membership.';
+      setChannelFeedback({ type: 'error', message: msg });
+    } finally {
+      setVerifyingChannel(false);
+    }
+  };
+
+  const handleRequestGramClaimConfirmation = (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       openGuestInviteModal({ source: 'rewards_action', force: true });
@@ -1931,31 +1625,39 @@ export const RewardsPayoutSection: React.FC = () => {
         type: 'error',
         message:
           dbErrorMsg ||
-          'Database PostgreSQL belum terhubung sehingga penarikan belum dapat diproses.',
+          (isId
+            ? 'Database PostgreSQL belum terhubung sehingga klaim Token GRAM belum dapat diproses.'
+            : 'PostgreSQL database is not connected yet.'),
       });
       return;
     }
 
-    if (parsedPoints < activeMethodObj.minPoints) {
-      const minLabel =
-        activeMethodObj.currency === 'IDR'
-          ? `${formatIdr(config.minPayoutIdr)} (${activeMethodObj.minPoints.toLocaleString()} ${t.rewards.pointsUnit})`
-          : `${formatUsd(config.minPayoutUsd)} (${activeMethodObj.minPoints.toLocaleString()} ${t.rewards.pointsUnit})`;
+    if (telegramChannelUsername && !telegramChannelJoined) {
       setFormFeedback({
         type: 'error',
-        message: `${
-          activeMethodObj.currency === 'IDR'
-            ? t.rewards.ruleMinIdr
-            : t.rewards.ruleMinUsd
-        }: ${minLabel}`,
+        message: isId
+          ? `Wajib bergabung & verifikasi channel @${telegramChannelUsername} terlebih dahulu sebelum menarik Token GRAM.`
+          : `Please join and verify Telegram channel @${telegramChannelUsername} before withdrawing GRAM tokens.`,
       });
       return;
     }
 
-    if (summary && parsedPoints > summary.balance) {
+    if (!Number.isFinite(parsedClaimGram) || parsedClaimGram < minGramWithdraw) {
       setFormFeedback({
         type: 'error',
-        message: isId ? 'Saldo poin aktif tidak mencukupi.' : 'Insufficient active points balance.',
+        message: isId
+          ? `Minimal penarikan adalah ${minGramWithdraw} GRAM.`
+          : `Minimum withdrawal is ${minGramWithdraw} GRAM.`,
+      });
+      return;
+    }
+
+    if (parsedClaimGram > gramBalance) {
+      setFormFeedback({
+        type: 'error',
+        message: isId
+          ? `Saldo Token GRAM belum mencukupi (${formatGram(gramBalance)} GRAM tersedia). Putar Spin GRAM untuk menambah saldo.`
+          : `Insufficient GRAM balance (${formatGram(gramBalance)} GRAM available). Spin the GRAM wheel to earn more.`,
       });
       return;
     }
@@ -1968,83 +1670,57 @@ export const RewardsPayoutSection: React.FC = () => {
       return;
     }
 
-    if (holderNameInput.trim().length < 2) {
+    if (claimHolder.trim().length < 2) {
       setFormFeedback({
         type: 'error',
         message: isId
-          ? 'Masukkan nama lengkap pemilik rekening/akun tujuan.'
-          : 'Enter the account holder full name (min 2 chars).',
+          ? 'Masukkan nama akun/pemilik wallet tujuan (minimal 2 karakter).'
+          : 'Enter the wallet holder name (min 2 chars).',
       });
       return;
     }
 
-    // Generate a fresh idempotencyKey per confirmation modal intent
-    pendingIdempotencyRef.current = generateIdempotencyKey();
-    setConfirmOpen(true);
+    setConfirmClaimOpen(true);
   };
 
-  const handleConfirmWithdraw = async () => {
-    if (!user || submittingPayout) return;
-    setSubmittingPayout(true);
+  const handleConfirmGramClaim = async () => {
+    if (!user || submittingClaim) return;
+    setSubmittingClaim(true);
     setFormFeedback(null);
     try {
-      const res = await fetch('/api/points/redeem', {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          method: effectiveMethod,
-          bankCode: effectiveMethod === 'bank_transfer' ? selectedBankCode : undefined,
-          network: activeNetworkLabel,
-          pointsSpent: parsedPoints,
-          destinationAccount: destinationInput.trim(),
-          accountHolderName: holderNameInput.trim(),
-          idempotencyKey: pendingIdempotencyRef.current,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        summary?: UserPointsSummary;
-      };
-      if (res.status === 503) {
-        setDbAvailable(false);
-        setDbErrorMsg(data.error || 'Database PostgreSQL belum terhubung.');
-        setConfirmOpen(false);
-        return;
+      const res = await claimGramBalanceApi(
+        {
+          gramAmount: parsedClaimGram,
+          method: claimMethod,
+          destinationAccount: claimDestination.trim(),
+          accountHolderName: claimHolder.trim(),
+        },
+        authToken
+      );
+      if (res.wallet) {
+        setTgWallet(res.wallet);
       }
-      if (data.summary) {
-        setSummary(data.summary);
-        setLedgerRows(data.summary.ledger || []);
-        setLedgerTotal(Number(data.summary.ledgerTotal ?? (data.summary.ledger || []).length));
-        setPayoutRows(data.summary.payouts || []);
-        setPayoutTotal(Number(data.summary.payoutsTotal ?? (data.summary.payouts || []).length));
-      }
-
-      if (res.ok && data.ok) {
-        setConfirmOpen(false);
-        setDestinationInput('');
-        setFormFeedback({ type: 'success', message: t.rewards.withdrawSuccess });
-        pushToast(t.rewards.withdrawSuccess, 'gold');
-        void refreshPointsBalance();
-        void loadLiveFeed();
-      } else {
-        setConfirmOpen(false);
-        setFormFeedback({
-          type: 'error',
-          message: data.error || 'Failed to submit withdrawal request',
-        });
-      }
-    } catch {
-      setConfirmOpen(false);
+      setConfirmClaimOpen(false);
+      setClaimDestination('');
+      const okMsg = isId
+        ? `Pengajuan penarikan ${formatGram(parsedClaimGram)} GRAM via ${getGramClaimMethodLabel(claimMethod)} berhasil dikirim!`
+        : `Withdrawal request for ${formatGram(parsedClaimGram)} GRAM via ${getGramClaimMethodLabel(claimMethod)} submitted!`;
+      setFormFeedback({ type: 'success', message: okMsg });
+      pushToast(okMsg, 'gold');
+      void loadLiveFeed();
+    } catch (err) {
+      setConfirmClaimOpen(false);
       setFormFeedback({
         type: 'error',
-        message: isId
-          ? 'Gangguan jaringan saat mengirim pengajuan penarikan.'
-          : 'Network error while submitting request',
+        message:
+          err instanceof Error
+            ? err.message
+            : isId
+            ? 'Gagal mengirim pengajuan penarikan Token GRAM.'
+            : 'Failed to submit GRAM withdrawal request.',
       });
     } finally {
-      setSubmittingPayout(false);
+      setSubmittingClaim(false);
     }
   };
 
@@ -2240,25 +1916,13 @@ export const RewardsPayoutSection: React.FC = () => {
     }
   };
 
-  const renderPayoutStatusBadge = (status: PayoutStatus) => {
+  const renderGramStatusBadge = (status: GramClaimStatus) => {
     switch (status) {
       case 'paid':
-      case 'completed':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
             <CheckCircle2 className="w-3 h-3" />
-            {status === 'completed'
-              ? isId
-                ? 'Selesai'
-                : 'Completed'
-              : t.rewards.statusPaid}
-          </span>
-        );
-      case 'approved':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[11px] font-bold text-sky-300">
-            <ShieldCheck className="w-3 h-3" />
-            {t.rewards.statusApproved}
+            {t.rewards.statusPaid}
           </span>
         );
       case 'processing':
@@ -2269,15 +1933,10 @@ export const RewardsPayoutSection: React.FC = () => {
           </span>
         );
       case 'rejected':
-      case 'failed':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-[11px] font-bold text-rose-300">
             <AlertCircle className="w-3 h-3" />
-            {status === 'failed'
-              ? isId
-                ? 'Gagal (Refund)'
-                : 'Failed (Refunded)'
-              : t.rewards.statusRejected}
+            {t.rewards.statusRejected}
           </span>
         );
       default:
@@ -2315,15 +1974,6 @@ export const RewardsPayoutSection: React.FC = () => {
         );
     }
   };
-
-  const dailyPct = summary
-    ? Math.min(
-        100,
-        Math.round(
-          (summary.todayEarned / Math.max(1, summary.maxDailyEarnPoints)) * 100
-        )
-      )
-    : 0;
 
   const verifiedWatchMinutes = Math.floor(
     (referralSummary?.verifiedWatchSeconds || 0) / 60
@@ -2464,7 +2114,6 @@ export const RewardsPayoutSection: React.FC = () => {
     config.maxDailyWatchPoints || 5500
   );
   const maxWatchMissionPoints = Math.min(dailyWatchCap, rawLevelWatchMax);
-  const oneUsdtPoints = Math.max(1000, config.pointsPerUsd || 100000);
 
   const checkinStreak = summary?.checkinStreak ?? 0;
   const cycleDayProgress =
@@ -2520,7 +2169,7 @@ export const RewardsPayoutSection: React.FC = () => {
         }));
 
   const ledgerMaxPage = Math.max(0, Math.ceil(ledgerTotal / LEDGER_PAGE_SIZE) - 1);
-  const payoutMaxPage = Math.max(0, Math.ceil(payoutTotal / PAYOUT_PAGE_SIZE) - 1);
+  const userGramClaims: TgGramClaimRecord[] = tgWallet?.gramClaims || [];
 
   return (
     <div className="space-y-5">
@@ -2605,32 +2254,42 @@ export const RewardsPayoutSection: React.FC = () => {
                 ) : user ? (
                   isId ? (
                     <>
-                      {t.rewards.estimatedValue}:{' '}
-                      <strong className="text-white font-semibold">
-                        {formatUsd(summary?.estimatedUsd ?? 0)}
+                      Tiket Spin:{' '}
+                      <strong className="text-fuchsia-300 font-semibold">
+                        {tgWallet?.spinTickets ?? 0}x
                       </strong>{' '}
-                      ·{' '}
+                      · Saldo Token GRAM:{' '}
                       <strong className="text-emerald-300 font-semibold">
-                        {formatIdr(summary?.estimatedIdr ?? 0)}
-                      </strong>
+                        {formatGram(gramBalance)} GRAM
+                      </strong>{' '}
+                      <span className="text-[#71717A]">
+                        (Min tarik {minGramWithdraw} GRAM)
+                      </span>
                     </>
                   ) : (
                     <>
-                      {t.rewards.estimatedValue}:{' '}
+                      Spin Tickets:{' '}
+                      <strong className="text-fuchsia-300 font-semibold">
+                        {tgWallet?.spinTickets ?? 0}x
+                      </strong>{' '}
+                      · GRAM Balance:{' '}
                       <strong className="text-emerald-300 font-semibold">
-                        {(summary?.estimatedUsd ?? 0).toFixed(2)} USDT
-                      </strong>
+                        {formatGram(gramBalance)} GRAM
+                      </strong>{' '}
+                      <span className="text-[#71717A]">
+                        (Min claim {minGramWithdraw} GRAM)
+                      </span>
                     </>
                   )
                 ) : isId ? (
                   <>
-                    {oneUsdtPoints.toLocaleString()} {t.rewards.pointsUnit} = 1 USDT ({formatIdr(config.usdToIdrRate)}) · Min tarik{' '}
-                    {formatIdr(config.minPayoutIdr)}
+                    {spinCostPoints.toLocaleString('id-ID')} {t.rewards.pointsUnit} = 1x Tiket Spin · Min tarik{' '}
+                    {minGramWithdraw} GRAM
                   </>
                 ) : (
                   <>
-                    {oneUsdtPoints.toLocaleString()} {t.rewards.pointsUnit} = 1 USDT · Min payout{' '}
-                    {config.minPayoutUsd.toFixed(2)} USDT
+                    {spinCostPoints.toLocaleString()} {t.rewards.pointsUnit} = 1x Spin Ticket · Min claim{' '}
+                    {minGramWithdraw} GRAM
                   </>
                 )}
               </p>
@@ -2810,32 +2469,118 @@ export const RewardsPayoutSection: React.FC = () => {
         </div>
       </section>
 
-      {/* Points-to-Spin Swap & Token GRAM Telegram Hub */}
-      <section className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-[#19120D] via-[#151116] to-[#101622] p-5 sm:p-6 space-y-5">
+      {/* FreeDrama.ai Quick Mission & Action Hub */}
+      <section className="rounded-2xl border border-white/10 bg-[#121117] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1 flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-white flex items-center gap-1.5">
+                <PlayCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>
+                  {isId ? 'Misi Nonton & Aksi Cepat' : 'Watch Mission & Quick Actions'}
+                </span>
+              </span>
+              <span className="font-bold text-amber-300 tabular-nums">
+                {todayMissionMinutes} / {missionMaxMinutes} {isId ? 'mnt' : 'min'}
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#E11D48] to-amber-400 transition-all"
+                style={{
+                  width: `${Math.max(4, Math.min(100, Math.round((todayMissionMinutes / Math.max(1, missionMaxMinutes)) * 100)))}%`,
+                }}
+              />
+            </div>
+            <p className="text-[11px] text-[#A1A1AA]">
+              {isId
+                ? `Login pertama +10.000 · Check-in 500–2.000 · Share +500 · Bind +200 · Referral ≥${spinQualifyMinutes} mnt = +1 Spin (reset 00.00 WIB).`
+                : `First login +10,000 · Check-in 500–2,000 · Share +500 · Bind +200 · Referral ≥${spinQualifyMinutes}m = +1 Spin (resets 17:00 UTC).`}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent('kd:navigate-path', { detail: { path: '/' } })
+                );
+              }}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#F43F5E] text-white text-xs font-extrabold transition-colors"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{isId ? 'Tonton & Klaim' : 'Watch & Claim'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                document
+                  .getElementById('referral-program')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-bold transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>{isId ? 'Bagikan Link' : 'Share Link'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                document
+                  .getElementById('spin-swap-hub')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-xs font-bold transition-colors"
+            >
+              <Ticket className="w-3.5 h-3.5 text-sky-300" />
+              <span>{isId ? 'Tukar ke Spin' : 'Swap to Spin'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent('kd:navigate-path', { detail: { path: '/tg' } })
+                );
+              }}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:brightness-110 text-white text-xs font-extrabold transition-all"
+            >
+              <Gem className="w-3.5 h-3.5" />
+              <span>{isId ? 'Putar Spin GRAM' : 'Spin GRAM'}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Dark Purple-Neon Putar Spin Swap, Join Telegram Channel & Token GRAM Hub */}
+      <section
+        id="spin-swap-hub"
+        className="rounded-2xl border border-purple-500/35 bg-gradient-to-br from-[#140E26] via-[#1C1238] to-[#0D0B18] p-5 sm:p-6 space-y-5 shadow-[0_18px_45px_rgba(91,33,182,0.22)]"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/25 to-rose-500/20 border border-amber-400/35 flex items-center justify-center shrink-0">
-              <Ticket className="w-5 h-5 text-amber-300" />
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-fuchsia-500/30 to-purple-600/30 border border-fuchsia-400/45 flex items-center justify-center shrink-0">
+              <Ticket className="w-5 h-5 text-fuchsia-300" />
             </div>
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="font-bold uppercase tracking-wider text-amber-300">
-                  {isId ? 'Tukar Poin ke Spin' : 'Points to Spin Swap'}
+                <span className="font-bold uppercase tracking-wider text-fuchsia-300">
+                  {isId ? 'Layar Putar · Token GRAM' : 'Putar Spin · GRAM Token'}
                 </span>
-                <span className="text-[#71717A]">·</span>
+                <span className="text-white/30">·</span>
                 <span className="font-medium text-sky-300">
-                  {isId ? 'Hadiah Token GRAM Telegram' : 'Telegram GRAM Token Rewards'}
+                  {isId ? `Min Tarik ${minGramWithdraw} GRAM` : `Min Claim ${minGramWithdraw} GRAM`}
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
                 {isId
-                  ? 'Swap Poin ke Tiket Spin & Putar Roda Token GRAM'
+                  ? 'Tukar Poin ke Spin & Putar Roda Token GRAM'
                   : 'Swap Points for Spin Tickets & Win GRAM Tokens'}
               </h2>
-              <p className="text-xs text-[#C8C2BA] leading-relaxed">
+              <p className="text-xs text-[#D4CEF0] leading-relaxed">
                 {isId
-                  ? `Tukar ${spinCostPoints.toLocaleString('id-ID')} poin menjadi 1x Tiket Spin langsung dari sini atau lewat Telegram Mini App. Menangkan hingga 0.5 GRAM dan sinkron otomatis.`
-                  : `Swap ${spinCostPoints.toLocaleString()} points for 1x Spin Ticket right here or via Telegram Mini App. Win up to 0.5 GRAM with real-time wallet sync.`}
+                  ? `Tukar ${spinCostPoints.toLocaleString('id-ID')} poin menjadi 1x Tiket Spin, pilih mode Putar (Grid 3x3) atau Roda, menangkan hingga 1 GRAM & tarik min. ${minGramWithdraw} GRAM.`
+                  : `Swap ${spinCostPoints.toLocaleString()} pts for 1x Spin Ticket, play Putar (3x3 Grid) or Wheel mode, win up to 1 GRAM & withdraw min. ${minGramWithdraw} GRAM.`}
               </p>
             </div>
           </div>
@@ -2852,10 +2597,10 @@ export const RewardsPayoutSection: React.FC = () => {
                   })
                 );
               }}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:brightness-110 text-white text-xs font-bold shadow-lg whitespace-nowrap transition-all"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 via-purple-600 to-indigo-600 hover:brightness-110 text-white text-xs font-extrabold shadow-lg whitespace-nowrap transition-all"
             >
               <Gem className="w-4 h-4 shrink-0" />
-              <span>{isId ? 'Putar Spin Token GRAM' : 'Spin GRAM Wheel'}</span>
+              <span>{isId ? 'Buka Layar Putar GRAM' : 'Open Putar GRAM'}</span>
             </a>
             <a
               href={getTelegramMiniAppLink(referralSummary?.referralCode || undefined)}
@@ -2873,31 +2618,31 @@ export const RewardsPayoutSection: React.FC = () => {
         {/* Live Balances + Direct Swap Control */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-4 border-t border-white/10">
           <div className="lg:col-span-5 grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl bg-[#0D0B10] border border-white/10 p-3 flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">
+            <div className="rounded-xl bg-[#0D0A19] border border-white/10 p-3 flex flex-col justify-between">
+              <span className="text-[11px] text-[#A9A2C8]">
                 {isId ? 'Saldo Poin' : 'Points'}
               </span>
               <span className="mt-1 text-base sm:text-lg font-extrabold text-amber-300 tabular-nums">
                 {availablePointsForSpin.toLocaleString(isId ? 'id-ID' : 'en-US')}
               </span>
             </div>
-            <div className="rounded-xl bg-[#0D0B10] border border-white/10 p-3 flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">
+            <div className="rounded-xl bg-[#0D0A19] border border-fuchsia-500/25 p-3 flex flex-col justify-between">
+              <span className="text-[11px] text-[#A9A2C8]">
                 {isId ? 'Tiket Spin' : 'Spin Tickets'}
               </span>
-              <span className="mt-1 text-base sm:text-lg font-extrabold text-sky-300 tabular-nums">
+              <span className="mt-1 text-base sm:text-lg font-extrabold text-fuchsia-300 tabular-nums">
                 {tgWallet?.spinTickets ?? 0}x
               </span>
             </div>
-            <div className="rounded-xl bg-[#0D0B10] border border-emerald-500/25 p-3 flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Token GRAM</span>
+            <div className="rounded-xl bg-[#0D0A19] border border-emerald-500/25 p-3 flex flex-col justify-between">
+              <span className="text-[11px] text-[#A9A2C8]">Token GRAM</span>
               <span className="mt-1 text-base sm:text-lg font-extrabold text-emerald-400 tabular-nums">
-                {(tgWallet?.gramBalance ?? 0).toFixed(4).replace(/\.?0+$/, '') || '0'}
+                {formatGram(gramBalance)}
               </span>
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-xl bg-[#0D0B10] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="lg:col-span-7 rounded-xl bg-[#0D0A19] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {[1, 3, 5, 10].map((preset) => (
                 <button
@@ -2906,8 +2651,8 @@ export const RewardsPayoutSection: React.FC = () => {
                   onClick={() => setSwapSpinCount(preset)}
                   className={`min-h-[40px] px-3 rounded-lg text-xs font-bold border tabular-nums transition-colors ${
                     swapSpinCount === preset
-                      ? 'bg-amber-400 text-[#09090B] border-amber-300'
-                      : 'bg-[#17141C] text-[#E4E4E7] border-white/10 hover:border-amber-400/40'
+                      ? 'bg-fuchsia-500 text-white border-fuchsia-300'
+                      : 'bg-[#17122B] text-[#E4E4E7] border-white/10 hover:border-fuchsia-400/40'
                   }`}
                 >
                   {preset}x
@@ -2924,12 +2669,12 @@ export const RewardsPayoutSection: React.FC = () => {
                     Math.max(1, Math.min(50, Math.floor(Number(e.target.value) || 1)))
                   )
                 }
-                className="w-16 min-h-[40px] px-2.5 rounded-lg bg-[#17141C] border border-white/10 text-xs font-bold text-white text-center tabular-nums focus:outline-none focus:border-amber-400"
+                className="w-16 min-h-[40px] px-2.5 rounded-lg bg-[#17122B] border border-white/10 text-xs font-bold text-white text-center tabular-nums focus:outline-none focus:border-fuchsia-400"
               />
               <button
                 type="button"
                 onClick={() => setSwapSpinCount(Math.min(50, maxAffordableSpins))}
-                className="min-h-[40px] px-2.5 rounded-lg bg-[#17141C] border border-white/10 text-[11px] font-semibold text-amber-300 hover:border-amber-400/40 tabular-nums"
+                className="min-h-[40px] px-2.5 rounded-lg bg-[#17122B] border border-white/10 text-[11px] font-semibold text-fuchsia-300 hover:border-fuchsia-400/40 tabular-nums"
               >
                 Max
               </button>
@@ -2939,7 +2684,7 @@ export const RewardsPayoutSection: React.FC = () => {
               type="button"
               onClick={() => void handleSwapPointsToSpin()}
               disabled={swappingToSpin}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-[#09090B] text-xs font-extrabold disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap tabular-nums shrink-0"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-fuchsia-500 to-purple-600 hover:brightness-110 text-white text-xs font-extrabold disabled:opacity-60 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap tabular-nums shrink-0"
             >
               {swappingToSpin ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -2954,6 +2699,79 @@ export const RewardsPayoutSection: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Join Channel Telegram Verification Card */}
+        {telegramChannelUsername && (
+          <div className="rounded-xl bg-[#0D0A19] border border-sky-500/25 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <Send className="w-4 h-4 text-sky-400 shrink-0" />
+                <span className="text-xs sm:text-sm font-bold text-white">
+                  {isId
+                    ? `Syarat Tarik GRAM: Gabung Channel @${telegramChannelUsername}`
+                    : `GRAM Claim Requirement: Join @${telegramChannelUsername}`}
+                </span>
+                {user && (
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                      telegramChannelJoined
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                    }`}
+                  >
+                    {telegramChannelJoined
+                      ? isId
+                        ? 'Terverifikasi'
+                        : 'Verified'
+                      : isId
+                      ? 'Belum Verifikasi'
+                      : 'Not Verified'}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[#A9A2C8] leading-relaxed">
+                {isId
+                  ? 'Diverifikasi otomatis melalui Telegram Bot API sebelum pengajuan tarik minimal 5 GRAM.'
+                  : 'Automatically verified via Telegram Bot API before submitting a min 5 GRAM withdrawal.'}
+              </p>
+              {channelFeedback && (
+                <p
+                  className={`text-[11px] font-medium ${
+                    channelFeedback.type === 'success' ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {channelFeedback.message}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+              <a
+                href={telegramChannelUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isId ? 'Buka Channel' : 'Open Channel'}</span>
+                <ExternalLink className="w-3 h-3 opacity-80" />
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleVerifyTelegramChannel()}
+                disabled={verifyingChannel}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap"
+              >
+                {verifyingChannel ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                )}
+                <span>{isId ? 'Verifikasi Gabung' : 'Verify Join'}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 2. Daily Check-in Card */}
@@ -4082,16 +3900,16 @@ export const RewardsPayoutSection: React.FC = () => {
         )}
       </section>
 
-      {/* Categorized Withdrawal Form + Real Live Payout Feed */}
+      {/* GRAM Token Withdrawal Form (Telegram Wallet & TON Wallet, Min 5 GRAM) + Live Feed */}
       <div id="withdraw-section" className="grid grid-cols-1 xl:grid-cols-12 gap-6 scroll-mt-20">
         <form
-          onSubmit={handleRequestWithdrawConfirmation}
-          className="xl:col-span-7 rounded-2xl bg-[#121117] border border-white/10 p-5 sm:p-6 space-y-5"
+          onSubmit={handleRequestGramClaimConfirmation}
+          className="xl:col-span-7 rounded-2xl bg-[#121117] border border-purple-500/25 p-5 sm:p-6 space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-[#FBBF24]">
-                <Wallet className="w-4 h-4" />
+              <span className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
+                <Gem className="w-4 h-4" />
               </span>
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-white">
@@ -4099,384 +3917,125 @@ export const RewardsPayoutSection: React.FC = () => {
                 </h2>
                 <p className="text-[11px] text-[#A1A1AA]">
                   {isId
-                    ? 'Pilih metode pencairan'
-                    : 'Choose payout method'}
+                    ? `Penarikan eksklusif Token GRAM Telegram · Minimal ${minGramWithdraw} GRAM`
+                    : `Exclusive Telegram GRAM token claims · Minimum ${minGramWithdraw} GRAM`}
                 </p>
               </div>
             </div>
 
-            <div className="inline-flex p-1 rounded-xl bg-[#0B0B0F] border border-white/10">
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrencyTab('IDR');
-                  setBankDropdownOpen(false);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                  currencyTab === 'IDR'
-                    ? 'cd-accent-bg text-white shadow'
-                    : 'text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                <Banknote className="w-3.5 h-3.5" />
-                <span>{t.rewards.regionIdrLabel}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrencyTab('USD');
-                  setBankDropdownOpen(false);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                  currencyTab === 'USD'
-                    ? 'cd-accent-bg text-white shadow'
-                    : 'text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                <Globe2 className="w-3.5 h-3.5" />
-                <span>{t.rewards.regionUsdLabel}</span>
-              </button>
+            <div className="px-3 py-1.5 rounded-xl bg-[#0B0B0F] border border-emerald-500/30 text-xs font-bold text-emerald-300 tabular-nums">
+              {isId ? 'Saldo:' : 'Balance:'} {formatGram(gramBalance)} GRAM
             </div>
           </div>
 
-          {currencyTab === 'IDR' ? (
-            <div className="space-y-3.5">
-              {/* Tidy 6-Option Method Grid (5 E-Wallets + 1 Transfer Bank card) */}
-              <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#D4D4D8]">
+          {user && telegramChannelUsername && !telegramChannelJoined && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-100 leading-relaxed">
                   {isId
-                    ? 'Metode Pencairan Indonesia (Min Rp 50.000)'
-                    : 'Indonesian Payout Methods (Min Rp 50,000)'}
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {idrEwallets.map((m) => {
-                    const active = effectiveMethod === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedMethod(m.id);
-                          setBankDropdownOpen(false);
-                          if (parsedPoints < m.minPoints) {
-                            setPointsInput(String(m.minPoints));
-                          }
-                        }}
-                        className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                          active
-                            ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white shadow-sm'
-                            : 'bg-[#0B0B0F] border-white/10 text-[#D4D4D8] hover:border-white/25'
-                        }`}
-                      >
-                        <PaymentMethodLogo method={m.id} size="sm" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold truncate">{m.label}</p>
-                          <p className="text-[10px] text-[#A1A1AA]">E-Wallet</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  {idrBankMethod && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedMethod('bank_transfer');
-                        if (parsedPoints < idrBankMethod.minPoints) {
-                          setPointsInput(String(idrBankMethod.minPoints));
-                        }
-                      }}
-                      className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                        effectiveMethod === 'bank_transfer'
-                          ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white shadow-sm'
-                          : 'bg-[#0B0B0F] border-white/10 text-[#D4D4D8] hover:border-white/25'
-                      }`}
-                    >
-                      <PaymentMethodLogo
-                        method="bank_transfer"
-                        bankCode={
-                          effectiveMethod === 'bank_transfer'
-                            ? selectedBankCode
-                            : undefined
-                        }
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold truncate">
-                          {isId ? 'Transfer Bank' : 'Bank Transfer'}
-                        </p>
-                        <p className="text-[10px] text-[#A1A1AA] truncate">
-                          {effectiveMethod === 'bank_transfer' && selectedBankObj
-                            ? selectedBankObj.shortName
-                            : `${banks.length} Bank`}
-                        </p>
-                      </div>
-                    </button>
-                  )}
-                </div>
+                    ? `Gabung & verifikasi channel Telegram @${telegramChannelUsername} terlebih dahulu untuk mengaktifkan penarikan Token GRAM.`
+                    : `Join and verify Telegram channel @${telegramChannelUsername} first to unlock GRAM withdrawals.`}
+                </p>
               </div>
-
-              {/* Clean Single-Row Searchable Bank Dropdown — Shown ONLY when Transfer Bank is selected */}
-              {idrBankMethod && effectiveMethod === 'bank_transfer' && (
-                <div ref={bankDropdownRef} className="relative space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#D4D4D8]">
-                    {isId ? 'Pilih Bank Tujuan' : 'Select Destination Bank'}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBankSearchQuery('');
-                      setBankDropdownOpen((prev) => !prev);
-                    }}
-                    aria-expanded={bankDropdownOpen}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border border-white/15 hover:border-[#D4AF37]/60 flex items-center justify-between gap-3 text-left transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <PaymentMethodLogo
-                        method="bank_transfer"
-                        bankCode={selectedBankObj?.code}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-bold text-white truncate">
-                          {selectedBankObj?.label || selectedBankCode}
-                        </p>
-                        {selectedBankObj && (
-                          <p className="text-[11px] text-[#A1A1AA] tabular-nums">
-                            {isId
-                              ? `Nomor rekening ${
-                                  selectedBankObj.minDigits === selectedBankObj.maxDigits
-                                    ? `${selectedBankObj.minDigits}`
-                                    : `${selectedBankObj.minDigits}-${selectedBankObj.maxDigits}`
-                                } digit`
-                              : `${selectedBankObj.minDigits}-${selectedBankObj.maxDigits} digits`}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <ChevronDown
-                      className={`w-4 h-4 text-[#A1A1AA] shrink-0 transition-transform ${
-                        bankDropdownOpen ? 'rotate-180 text-[#D4AF37]' : ''
-                      }`}
-                    />
-                  </button>
-
-                  {bankDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-2xl bg-[#16151E] border border-white/15 shadow-[0_18px_40px_rgba(0,0,0,0.8)] overflow-hidden">
-                      <div className="p-2.5 border-b border-white/10">
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={bankSearchQuery}
-                            onChange={(e) => setBankSearchQuery(e.target.value)}
-                            placeholder={
-                              isId ? 'Cari nama atau kode bank...' : 'Search bank name...'
-                            }
-                            autoFocus
-                            className="w-full pl-8 pr-3 py-2 rounded-lg bg-[#0B0B0F] border border-white/10 focus:border-[#D4AF37] focus:outline-none text-xs text-white placeholder:text-[#71717A]"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="max-h-60 overflow-y-auto divide-y divide-white/5 p-1">
-                        {filteredBanks.length === 0 ? (
-                          <p className="py-4 text-center text-xs text-[#A1A1AA]">
-                            {isId ? 'Bank tidak ditemukan' : 'No matching bank'}
-                          </p>
-                        ) : (
-                          filteredBanks.map((b) => {
-                            const isPicked = selectedBankCode === b.code;
-                            return (
-                              <button
-                                key={b.code}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedBankCode(b.code);
-                                  setSelectedMethod('bank_transfer');
-                                  setBankDropdownOpen(false);
-                                }}
-                                className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left transition-colors ${
-                                  isPicked
-                                    ? 'bg-[#D4AF37]/15 text-white'
-                                    : 'text-[#D4D4D8] hover:bg-white/5'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <PaymentMethodLogo
-                                    method="bank_transfer"
-                                    bankCode={b.code}
-                                    size="sm"
-                                  />
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-bold truncate">{b.label}</p>
-                                    <p className="text-[10px] text-[#A1A1AA] tabular-nums">
-                                      {b.minDigits === b.maxDigits
-                                        ? `${b.minDigits} digit`
-                                        : `${b.minDigits}-${b.maxDigits} digit`}
-                                    </p>
-                                  </div>
-                                </div>
-                                {isPicked && (
-                                  <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                                )}
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#D4D4D8]">
-                  {isId ? 'Metode Penarikan Global & Crypto (Min $5.00 USD)' : 'Global & Crypto Payouts (Min $5.00 USD)'}
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {usdGlobalMethods.map((m) => {
-                    const active = effectiveMethod === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedMethod(m.id);
-                          if (parsedPoints < m.minPoints) {
-                            setPointsInput(String(m.minPoints));
-                          }
-                        }}
-                        className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                          active
-                            ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white'
-                            : 'bg-[#0B0B0F] border-white/10 text-[#D4D4D8] hover:border-white/25'
-                        }`}
-                      >
-                        <PaymentMethodLogo method={m.id} size="md" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold truncate">{m.label}</p>
-                          <p className="text-[11px] text-[#A1A1AA] tabular-nums">
-                            Min {formatUsd(config.minPayoutUsd)}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedMethod(selectedUsdtMethod);
-                      const minPts = usdtMethodBase?.minPoints || config.minPayoutPointsUsd;
-                      if (parsedPoints < minPts) setPointsInput(String(minPts));
-                    }}
-                    className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                      effectiveMethod.startsWith('usdt_')
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white'
-                        : 'bg-[#0B0B0F] border-white/10 text-[#D4D4D8] hover:border-white/25'
-                    }`}
-                  >
-                    <PaymentMethodLogo method={selectedUsdtMethod} network={activeNetworkLabel} size="md" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">USDT Stablecoin</p>
-                      <p className="text-[11px] text-[#A1A1AA] tabular-nums">
-                        Polygon · TRC20 · BEP20 · ERC20
-                      </p>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {effectiveMethod.startsWith('usdt_') && (
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-[#D4D4D8]">
-                    {isId ? 'Pilih Jaringan Wallet USDT' : 'Select USDT Network'}
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {usdtNetworks.map((net) => {
-                      const active = effectiveMethod === net.method;
-                      return (
-                        <button
-                          key={net.method}
-                          type="button"
-                          onClick={() => {
-                            setSelectedUsdtMethod(net.method);
-                            setSelectedMethod(net.method);
-                          }}
-                          className={`px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
-                            active
-                              ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300'
-                              : 'bg-[#0B0B0F] border-white/10 text-[#A1A1AA] hover:text-white'
-                          }`}
-                        >
-                          {net.network}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => void handleVerifyTelegramChannel()}
+                disabled={verifyingChannel}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-amber-400 text-[#09090B] text-xs font-extrabold hover:brightness-110 shrink-0"
+              >
+                {verifyingChannel
+                  ? '...'
+                  : isId
+                  ? 'Verifikasi Channel'
+                  : 'Verify Channel'}
+              </button>
             </div>
           )}
 
-          {/* Points Amount + Quick Fill + Live Estimation */}
+          {/* 2-Option GRAM Claim Method Grid (Telegram Wallet & TON Wallet ONLY) */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#D4D4D8]">
+              {isId
+                ? `Pilih Dompet Penerima Token GRAM (Min ${minGramWithdraw} GRAM)`
+                : `Select GRAM Token Wallet (Min ${minGramWithdraw} GRAM)`}
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(
+                [
+                  {
+                    id: 'telegram_wallet' as const,
+                    label: 'Telegram Wallet (@wallet)',
+                    desc: isId ? 'Instan via @username Telegram' : 'Instant via Telegram @username',
+                  },
+                  {
+                    id: 'ton_wallet' as const,
+                    label: 'TON Wallet (Tonkeeper)',
+                    desc: isId ? 'Alamat jaringan TON (UQ.../EQ...)' : 'TON network address (UQ.../EQ...)',
+                  },
+                ]
+              ).map((m) => {
+                const active = claimMethod === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setClaimMethod(m.id)}
+                    className={`p-3 rounded-xl border flex items-center gap-3 text-left transition-all ${
+                      active
+                        ? 'bg-emerald-500/15 border-emerald-400 text-white shadow-sm'
+                        : 'bg-[#0B0B0F] border-white/10 text-[#D4D4D8] hover:border-white/25'
+                    }`}
+                  >
+                    <PaymentMethodLogo method={m.id} size="md" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{m.label}</p>
+                      <p className="text-[11px] text-[#A1A1AA] truncate">{m.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* GRAM Amount + Quick Presets */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-[#D4D4D8]">
-                {t.rewards.pointsAmountLabel}
+                {isId ? 'Jumlah Token GRAM' : 'GRAM Token Amount'}
               </label>
               <input
                 type="number"
-                min={activeMethodObj.minPoints}
-                step={100}
-                value={pointsInput}
-                onChange={(e) => setPointsInput(e.target.value)}
+                min={minGramWithdraw}
+                step="0.1"
+                value={claimGramInput}
+                onChange={(e) => setClaimGramInput(e.target.value)}
                 disabled={!user}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border border-white/10 focus:border-[#D4AF37] focus:outline-none text-sm text-white tabular-nums disabled:opacity-50"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border border-white/10 focus:border-emerald-400 focus:outline-none text-sm text-white tabular-nums disabled:opacity-50"
               />
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  {
-                    label: isId ? 'Min' : 'Min',
-                    val: activeMethodObj.minPoints,
-                  },
-                  ...(summary && summary.balance > activeMethodObj.minPoints
-                    ? [
-                        {
-                          label: '50%',
-                          val: Math.max(
-                            activeMethodObj.minPoints,
-                            Math.floor(summary.balance / 2)
-                          ),
-                        },
-                        {
-                          label: 'Max',
-                          val: summary.balance,
-                        },
-                      ]
-                    : [
-                        { label: '100K', val: 100000 },
-                        { label: '200K', val: 200000 },
-                      ]),
+                  { label: `Min (${minGramWithdraw})`, val: minGramWithdraw },
+                  { label: '10 GRAM', val: 10 },
+                  ...(gramBalance >= minGramWithdraw
+                    ? [{ label: 'Max', val: Number(gramBalance.toFixed(4)) }]
+                    : []),
                 ].map((preset) => (
                   <button
                     key={preset.label}
                     type="button"
                     disabled={!user}
-                    onClick={() => setPointsInput(String(preset.val))}
+                    onClick={() => setClaimGramInput(String(preset.val))}
                     className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-[#E4E4E7] tabular-nums disabled:opacity-40"
                   >
-                    {preset.label} ({preset.val.toLocaleString()})
+                    {preset.label}
                   </button>
                 ))}
               </div>
               <p className="text-[11px] text-[#A1A1AA] tabular-nums">
-                {activeMethodObj.currency === 'IDR'
-                  ? `Min: ${formatIdr(config.minPayoutIdr)} (${activeMethodObj.minPoints.toLocaleString()} ${t.rewards.pointsUnit})`
-                  : `Min: ${formatUsd(config.minPayoutUsd)} (${activeMethodObj.minPoints.toLocaleString()} ${t.rewards.pointsUnit})`}
+                {isId
+                  ? `Minimal penarikan ${minGramWithdraw} GRAM · Sumber saldo dari Putar Spin GRAM`
+                  : `Minimum withdrawal ${minGramWithdraw} GRAM · Earned from GRAM Spin Wheel`}
               </p>
             </div>
 
@@ -4484,46 +4043,21 @@ export const RewardsPayoutSection: React.FC = () => {
               <span className="block text-xs font-semibold text-[#D4D4D8]">
                 {t.rewards.estimatedReceive}
               </span>
-              <div className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B0B0F] border border-[#D4AF37]/35 flex items-center justify-between gap-2">
+              <div className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B0B0F] border border-emerald-500/35 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <PaymentMethodLogo
-                    method={effectiveMethod}
-                    bankCode={
-                      effectiveMethod === 'bank_transfer'
-                        ? selectedBankCode
-                        : undefined
-                    }
-                    network={activeNetworkLabel}
-                    size="sm"
-                  />
-                  <span className="text-base font-extrabold text-[#D4AF37] tabular-nums truncate">
-                    {currencyTab === 'IDR'
-                      ? formatIdr(estimatedReceiveIdr)
-                      : isId
-                      ? formatUsd(estimatedReceiveUsd)
-                      : `${estimatedReceiveUsd.toFixed(2)} USDT`}
+                  <PaymentMethodLogo method={claimMethod} size="sm" />
+                  <span className="text-base font-extrabold text-emerald-400 tabular-nums truncate">
+                    {formatGram(parsedClaimGram)} GRAM
                   </span>
                 </div>
-                <span className="text-[11px] text-[#A1A1AA] tabular-nums shrink-0">
-                  {currencyTab === 'IDR'
-                    ? isId
-                      ? formatUsd(estimatedReceiveUsd)
-                      : `${estimatedReceiveUsd.toFixed(2)} USDT`
-                    : isId
-                    ? formatIdr(estimatedReceiveIdr)
-                    : `~$${estimatedReceiveUsd.toFixed(2)} USD`}
+                <span className="text-[11px] text-[#A1A1AA] shrink-0">
+                  {getGramClaimMethodLabel(claimMethod)}
                 </span>
               </div>
               <p className="text-[11px] text-[#71717A] tabular-nums">
-                {isId || currencyTab === 'IDR'
-                  ? `1 USD = ${formatIdr(config.usdToIdrRate)}`
-                  : `${oneUsdtPoints.toLocaleString()} ${t.rewards.pointsUnit} = 1 USDT`}{' '}
-                ·{' '}
-                {getMethodDisplayLabel(
-                  effectiveMethod,
-                  selectedBankCode,
-                  activeNetworkLabel
-                )}
+                {isId
+                  ? 'Tanpa konversi IDR/USD · Langsung dikirim dalam Token GRAM'
+                  : 'Direct GRAM Token payout · Verified on server'}
               </p>
             </div>
           </div>
@@ -4531,22 +4065,28 @@ export const RewardsPayoutSection: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#D4D4D8]">
-                {t.rewards.destinationLabel}
+                {claimMethod === 'telegram_wallet'
+                  ? isId
+                    ? 'Username / ID Telegram Wallet'
+                    : 'Telegram @username / Wallet ID'
+                  : isId
+                  ? 'Alamat TON Wallet'
+                  : 'TON Wallet Address'}
               </label>
               <input
                 type="text"
-                value={destinationInput}
-                onChange={(e) => setDestinationInput(e.target.value)}
+                value={claimDestination}
+                onChange={(e) => setClaimDestination(e.target.value)}
                 disabled={!user}
                 required
                 placeholder={destinationCheck.hint}
                 className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border focus:outline-none text-sm text-white placeholder:text-[#71717A] disabled:opacity-50 ${
-                  destinationInput && !destinationCheck.valid
+                  claimDestination && !destinationCheck.valid
                     ? 'border-rose-500/60 focus:border-rose-400'
-                    : 'border-white/10 focus:border-[#D4AF37]'
+                    : 'border-white/10 focus:border-emerald-400'
                 }`}
               />
-              {destinationInput && destinationCheck.error && (
+              {claimDestination && destinationCheck.error && (
                 <p className="text-[11px] text-rose-300">{destinationCheck.error}</p>
               )}
             </div>
@@ -4557,12 +4097,12 @@ export const RewardsPayoutSection: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={holderNameInput}
-                onChange={(e) => setHolderNameInput(e.target.value)}
+                value={claimHolder}
+                onChange={(e) => setClaimHolder(e.target.value)}
                 disabled={!user}
                 required
                 placeholder={t.rewards.accountHolderPlaceholder}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border border-white/10 focus:border-[#D4AF37] focus:outline-none text-sm text-white placeholder:text-[#71717A] disabled:opacity-50"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border border-white/10 focus:border-emerald-400 focus:outline-none text-sm text-white placeholder:text-[#71717A] disabled:opacity-50"
               />
             </div>
           </div>
@@ -4590,10 +4130,14 @@ export const RewardsPayoutSection: React.FC = () => {
             ) : user ? (
               <button
                 type="submit"
-                disabled={submittingPayout || !dbAvailable}
-                className="px-6 py-2.5 min-h-[44px] rounded-xl cd-accent-bg text-xs sm:text-sm font-bold text-white shadow-lg hover:brightness-110 transition-all disabled:opacity-55 whitespace-nowrap shrink-0"
+                disabled={submittingClaim || !dbAvailable}
+                className="px-6 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-xs sm:text-sm font-extrabold text-[#09090B] shadow-lg hover:brightness-110 transition-all disabled:opacity-55 whitespace-nowrap shrink-0"
               >
-                {submittingPayout ? t.rewards.submittingWithdraw : t.rewards.submitWithdraw}
+                {submittingClaim
+                  ? t.rewards.submittingWithdraw
+                  : isId
+                  ? 'Tarik Token GRAM'
+                  : 'Withdraw GRAM'}
               </button>
             ) : (
               <button
@@ -4607,7 +4151,7 @@ export const RewardsPayoutSection: React.FC = () => {
           </div>
         </form>
 
-        {/* Real Live Payout History Feed */}
+        {/* Live Token GRAM Payout Feed */}
         <div className="xl:col-span-5 rounded-2xl bg-[#121117] border border-white/10 p-5 sm:p-6 space-y-4">
           <div className="space-y-0.5">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -4619,16 +4163,16 @@ export const RewardsPayoutSection: React.FC = () => {
 
           {liveFeed.length === 0 ? (
             <div className="p-6 rounded-xl bg-[#0B0B0F] border border-white/10 text-center space-y-1.5">
-              <Coins className="w-6 h-6 text-[#D4AF37]/70 mx-auto" />
+              <Gem className="w-6 h-6 text-emerald-400/70 mx-auto" />
               <p className="text-xs font-semibold text-white">
                 {isId
-                  ? 'Belum ada pencairan terbaru'
-                  : 'No recent payouts yet'}
+                  ? 'Belum ada penarikan GRAM terbaru'
+                  : 'No recent GRAM withdrawals yet'}
               </p>
               <p className="text-[11px] text-[#71717A] leading-relaxed">
                 {isId
-                  ? 'Daftar ini hanya menampilkan pencairan yang sudah disetujui atau dibayar.'
-                  : 'Only approved or completed withdrawals are shown here.'}
+                  ? 'Daftar ini menampilkan penarikan Token GRAM minimal 5 GRAM yang telah diproses.'
+                  : 'Verified GRAM withdrawals of at least 5 GRAM appear here.'}
               </p>
             </div>
           ) : (
@@ -4642,7 +4186,7 @@ export const RewardsPayoutSection: React.FC = () => {
                     <PaymentMethodLogo method={item.method} size="sm" />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-white truncate">
-                        {item.maskedUser} · {item.countryCode} · {item.methodLabel}
+                        {item.maskedUser} · {item.methodLabel}
                       </p>
                       <p className="text-[11px] text-[#71717A] tabular-nums">
                         <RelativeTimeText iso={item.createdAt} lang={language} />
@@ -4652,9 +4196,7 @@ export const RewardsPayoutSection: React.FC = () => {
 
                   <div className="text-right shrink-0">
                     <p className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">
-                      {item.currency === 'IDR'
-                        ? formatIdr(item.idrAmount)
-                        : formatUsd(item.usdAmount)}
+                      {formatGram(item.gramAmount)} GRAM
                     </p>
                     <span className="text-[10px] font-semibold text-emerald-400/90 uppercase">
                       {item.status === 'paid' || item.status === 'completed'
@@ -4669,7 +4211,7 @@ export const RewardsPayoutSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Paginated User Payout History & Auditable Ledger */}
+      {/* User GRAM Withdrawal History & Auditable Ledger */}
       {user && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-2xl bg-[#111015] border border-white/10 p-5 sm:p-6 space-y-4">
@@ -4677,91 +4219,40 @@ export const RewardsPayoutSection: React.FC = () => {
               <h3 className="text-sm sm:text-base font-bold text-white">
                 {t.rewards.historyPayoutsTitle}{' '}
                 <span className="text-xs font-normal text-[#A1A1AA] tabular-nums">
-                  ({payoutTotal})
+                  ({userGramClaims.length})
                 </span>
               </h3>
-              {payoutTotal > PAYOUT_PAGE_SIZE && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={payoutPage <= 0 || payoutLoading}
-                    onClick={() => {
-                      const next = Math.max(0, payoutPage - 1);
-                      setPayoutPage(next);
-                      void loadPayoutsPage(next);
-                    }}
-                    className="p-1.5 rounded-lg bg-[#0B0B0F] border border-white/10 text-[#D4D4D8] disabled:opacity-40"
-                    aria-label="Previous payout page"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[11px] text-[#A1A1AA] px-1.5 tabular-nums">
-                    {payoutPage + 1}/{payoutMaxPage + 1}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={payoutPage >= payoutMaxPage || payoutLoading}
-                    onClick={() => {
-                      const next = Math.min(payoutMaxPage, payoutPage + 1);
-                      setPayoutPage(next);
-                      void loadPayoutsPage(next);
-                    }}
-                    className="p-1.5 rounded-lg bg-[#0B0B0F] border border-white/10 text-[#D4D4D8] disabled:opacity-40"
-                    aria-label="Next payout page"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
             </div>
 
-            {payoutLoading && payoutRows.length === 0 ? (
-              <div className="space-y-2.5" aria-busy="true">
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <div key={idx} className="p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10 space-y-2">
-                    <div className="h-3.5 w-44 rounded skeleton-espresso" />
-                    <div className="h-3 w-64 rounded skeleton-espresso" />
-                  </div>
-                ))}
-              </div>
-            ) : payoutRows.length === 0 ? (
+            {userGramClaims.length === 0 ? (
               <div className="rounded-xl border border-white/10 bg-[#0B0B0F] py-8 px-4 text-center space-y-2">
                 <Wallet className="w-7 h-7 text-[#71717A] mx-auto" />
                 <p className="text-xs text-[#A1A1AA]">{t.rewards.noPayouts}</p>
               </div>
             ) : (
               <div className="divide-y divide-white/10 border border-white/10 rounded-xl bg-[#0B0B0F] max-h-[380px] overflow-y-auto">
-                {payoutRows.map((p) => (
-                  <div key={p.id} className="p-3.5 space-y-1.5">
+                {userGramClaims.map((c) => (
+                  <div key={c.id} className="p-3.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <PaymentMethodLogo
-                          method={p.method}
-                          bankCode={p.bankCode}
-                          network={p.network}
-                          size="sm"
-                        />
+                        <PaymentMethodLogo method={c.method} size="sm" />
                         <span className="text-xs font-bold text-white truncate tabular-nums">
-                          {getMethodDisplayLabel(p.method, p.bankCode, p.network)} ·{' '}
-                          {p.currency === 'IDR'
-                            ? formatIdr(p.idrAmount)
-                            : formatUsd(p.usdAmount)}
+                          {getGramClaimMethodLabel(c.method)} · {formatGram(c.gramAmount)} GRAM
                         </span>
                       </div>
-                      {renderPayoutStatusBadge(p.status)}
+                      {renderGramStatusBadge(c.status)}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A1A1AA]">
                       <span className="truncate max-w-[250px] font-mono">
-                        {p.accountHolderName} · {p.destinationMasked || p.destinationAccount}
+                        {c.accountHolderName} · {c.destinationAccount}
                       </span>
                       <span className="tabular-nums">
-                        -{p.pointsSpent.toLocaleString()} {t.rewards.pointsUnit} ·{' '}
-                        <RelativeTimeText iso={p.createdAt} lang={language} />
+                        <RelativeTimeText iso={c.createdAt} lang={language} />
                       </span>
                     </div>
-                    {p.adminNote && (
+                    {c.note && (
                       <p className="text-[11px] text-[#D4D4D8] bg-white/5 px-2.5 py-1.5 rounded-lg">
-                        {p.adminNote}
+                        {c.note}
                       </p>
                     )}
                   </div>
@@ -4896,15 +4387,13 @@ export const RewardsPayoutSection: React.FC = () => {
         </div>
       )}
 
-      {/* Crawlable /rewards Public Guide, Official Rate Table, Supported Channels & FAQ */}
+      {/* Crawlable /rewards Public Guide, Swap Spin, Referral Spin & GRAM Token FAQ */}
       <RewardsSeoContent
         language={language}
-        usdToIdrRate={config.usdToIdrRate}
-        pointsPerUsd={config.pointsPerUsd}
-        minPayoutIdr={config.minPayoutIdr}
-        minPayoutUsd={config.minPayoutUsd}
-        minPayoutPointsIdr={config.minPayoutPointsIdr}
-        minPayoutPointsUsd={config.minPayoutPointsUsd}
+        spinCostPoints={spinCostPoints}
+        minGramWithdraw={minGramWithdraw}
+        referralSpinQualifyMinutes={spinQualifyMinutes}
+        telegramChannelUsername={telegramChannelUsername}
         firstLoginBonusPoints={effectiveFirstLoginBonusPoints}
         bindReferralBonusPoints={config.bindReferralBonusPoints ?? 200}
         dailyCheckinPoints={effectiveDailyCheckinPoints}
@@ -4918,57 +4407,44 @@ export const RewardsPayoutSection: React.FC = () => {
         referralOngoingMaxSteps={config.referralOngoingMaxSteps ?? 10}
         episodeBonusPoints={effectiveEpisodeBonusPoints}
         maxDailyEpisodeBonusCount={effectiveMaxDailyEpisodes}
-        dailySocialSharePoints={config.dailySocialSharePoints ?? 1000}
+        dailySocialSharePoints={config.dailySocialSharePoints ?? 500}
         maxDailyEarnPoints={config.maxDailyEarnPoints}
         isSignedIn={Boolean(user)}
         onActionSignIn={() => openAuthModal()}
       />
 
-      {/* Withdrawal Confirmation Modal */}
-      {confirmOpen && (
+      {/* GRAM Withdrawal Confirmation Modal */}
+      {confirmClaimOpen && (
         <div
           className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="withdraw-confirm-title"
-          onClick={() => !submittingPayout && setConfirmOpen(false)}
+          onClick={() => !submittingClaim && setConfirmClaimOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-[#14131A] border border-[#D4AF37]/40 p-5 sm:p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl bg-[#14131A] border border-emerald-500/40 p-5 sm:p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <PaymentMethodLogo
-                  method={effectiveMethod}
-                  bankCode={
-                    effectiveMethod === 'bank_transfer'
-                      ? selectedBankCode
-                      : undefined
-                  }
-                  network={activeNetworkLabel}
-                  size="md"
-                />
+                <PaymentMethodLogo method={claimMethod} size="md" />
                 <div>
                   <h3
                     id="withdraw-confirm-title"
                     className="text-base font-extrabold text-white"
                   >
-                    {isId ? 'Konfirmasi Penarikan Saldo' : 'Confirm Withdrawal Request'}
+                    {isId ? 'Konfirmasi Tarik Token GRAM' : 'Confirm GRAM Token Withdrawal'}
                   </h3>
                   <p className="text-xs text-[#A1A1AA]">
-                    {getMethodDisplayLabel(
-                      effectiveMethod,
-                      selectedBankCode,
-                      activeNetworkLabel
-                    )}
+                    {getGramClaimMethodLabel(claimMethod)}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                disabled={submittingPayout}
-                onClick={() => setConfirmOpen(false)}
+                disabled={submittingClaim}
+                onClick={() => setConfirmClaimOpen(false)}
                 className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-white/10"
                 aria-label="Close confirmation"
               >
@@ -4979,26 +4455,10 @@ export const RewardsPayoutSection: React.FC = () => {
             <div className="rounded-xl bg-[#0B0B0F] border border-white/10 divide-y divide-white/10 text-xs">
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <span className="text-[#A1A1AA]">
-                  {isId ? 'Poin Ditukarkan' : 'Points Debited'}
+                  {isId ? 'Jumlah Penarikan' : 'Withdraw Amount'}
                 </span>
-                <span className="font-bold text-white tabular-nums">
-                  {parsedPoints.toLocaleString()} {t.rewards.pointsUnit}
-                </span>
-              </div>
-              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-[#A1A1AA]">
-                  {isId ? 'Estimasi Diterima' : 'Estimated Payout'}
-                </span>
-                <span className="font-extrabold text-[#D4AF37] tabular-nums">
-                  {currencyTab === 'IDR'
-                    ? `${formatIdr(estimatedReceiveIdr)} (${
-                        isId
-                          ? formatUsd(estimatedReceiveUsd)
-                          : `${estimatedReceiveUsd.toFixed(2)} USDT`
-                      })`
-                    : isId
-                    ? `${formatUsd(estimatedReceiveUsd)} (${formatIdr(estimatedReceiveIdr)})`
-                    : `${estimatedReceiveUsd.toFixed(2)} USDT`}
+                <span className="font-extrabold text-emerald-400 tabular-nums">
+                  {formatGram(parsedClaimGram)} GRAM
                 </span>
               </div>
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -5006,7 +4466,7 @@ export const RewardsPayoutSection: React.FC = () => {
                   {t.rewards.destinationLabel}
                 </span>
                 <span className="font-mono font-semibold text-white truncate max-w-[200px]">
-                  {destinationInput.trim()}
+                  {claimDestination.trim()}
                 </span>
               </div>
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -5014,37 +4474,37 @@ export const RewardsPayoutSection: React.FC = () => {
                   {t.rewards.accountHolderLabel}
                 </span>
                 <span className="font-semibold text-white truncate max-w-[200px]">
-                  {holderNameInput.trim()}
+                  {claimHolder.trim()}
                 </span>
               </div>
             </div>
 
             <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
               {isId
-                ? 'Pastikan nomor tujuan atau alamat wallet sudah benar. Poin langsung ditahan saat pengajuan dikirim.'
-                : 'Double-check your receiving account or wallet address. Points are held once submitted.'}
+                ? 'Pastikan @username Telegram atau alamat TON Wallet sudah benar. Saldo Token GRAM langsung dipotong saat pengajuan dikirim.'
+                : 'Double-check your Telegram @username or TON Wallet address. Your GRAM balance is deducted immediately once submitted.'}
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
-                disabled={submittingPayout}
-                onClick={() => setConfirmOpen(false)}
+                disabled={submittingClaim}
+                onClick={() => setConfirmClaimOpen(false)}
                 className="px-4 py-2 min-h-[40px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#D4D4D8]"
               >
                 {isId ? 'Periksa Lagi' : 'Review'}
               </button>
               <button
                 type="button"
-                disabled={submittingPayout}
-                onClick={() => void handleConfirmWithdraw()}
-                className="px-5 py-2 min-h-[40px] rounded-xl cd-accent-bg text-xs font-extrabold text-white shadow-lg hover:brightness-110 disabled:opacity-60"
+                disabled={submittingClaim}
+                onClick={() => void handleConfirmGramClaim()}
+                className="px-5 py-2 min-h-[40px] rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-xs font-extrabold text-[#09090B] shadow-lg hover:brightness-110 disabled:opacity-60"
               >
-                {submittingPayout
+                {submittingClaim
                   ? t.rewards.submittingWithdraw
                   : isId
-                  ? 'Kirim Penarikan'
-                  : 'Confirm & Submit'}
+                  ? 'Kirim Klaim GRAM'
+                  : 'Confirm & Claim'}
               </button>
             </div>
           </div>

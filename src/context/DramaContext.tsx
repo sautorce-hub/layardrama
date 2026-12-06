@@ -203,6 +203,7 @@ function mapServerUser(srvUser: ServerAuthenticatedUser): GoogleUser {
     signedInAt: Date.now(),
     bio: srvUser.bio,
     preferredLanguage: srvUser.preferredLanguage,
+    referralCode: srvUser.referralCode,
   };
 }
 
@@ -256,6 +257,7 @@ interface DramaContextValue {
   closeGuestInviteModal: (markDismissed?: boolean) => void;
   gmailLoginCount: number;
   refreshGmailLoginCount: () => Promise<number>;
+  userReferralCode: string;
   pointsBalance: number | null;
   pointsDbConnected: boolean | null;
   pointsDbError: string | null;
@@ -4039,6 +4041,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       closeGuestInviteModal,
       gmailLoginCount,
       refreshGmailLoginCount,
+      userReferralCode: user?.referralCode || '',
       pointsBalance,
       pointsDbConnected,
       pointsDbError,
@@ -4142,6 +4145,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       closeGuestInviteModal,
       gmailLoginCount,
       refreshGmailLoginCount,
+      user?.referralCode,
       pointsBalance,
       pointsDbConnected,
       pointsDbError,

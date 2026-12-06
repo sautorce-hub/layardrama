@@ -1,5 +1,5 @@
 import React from 'react';
-import { Landmark } from 'lucide-react';
+import { Gem, Send, Wallet } from 'lucide-react';
 
 export interface PaymentMethodLogoProps {
   method: string;
@@ -15,115 +15,59 @@ interface BadgeVisual {
   label: string;
   subLabel?: string;
   ring?: string;
+  icon?: 'telegram' | 'ton' | 'gram';
 }
 
-const BANK_COLORS: Record<string, { bg: string; text: string; short: string }> = {
-  BCA: { bg: '#0066AE', text: '#FFFFFF', short: 'BCA' },
-  BRI: { bg: '#00529C', text: '#FFFFFF', short: 'BRI' },
-  BNI: { bg: '#F15A22', text: '#FFFFFF', short: 'BNI' },
-  MANDIRI: { bg: '#003D79', text: '#FACC15', short: 'MDR' },
-  BSI: { bg: '#00A39D', text: '#FFFFFF', short: 'BSI' },
-  CIMB: { bg: '#790008', text: '#FFFFFF', short: 'CIMB' },
-  JAGO: { bg: '#F59E0B', text: '#09090B', short: 'JAGO' },
-  SEABANK: { bg: '#EE4D2D', text: '#FFFFFF', short: 'SEA' },
-  PERMATA: { bg: '#15803D', text: '#FFFFFF', short: 'PRM' },
-  BTN: { bg: '#1D4ED8', text: '#FDE047', short: 'BTN' },
-  DANAMON: { bg: '#EA580C', text: '#FFFFFF', short: 'BDN' },
-  OCBC: { bg: '#DC2626', text: '#FFFFFF', short: 'OCBC' },
-  MEGA: { bg: '#B45309', text: '#FFFFFF', short: 'MEGA' },
-  PANIN: { bg: '#0284C7', text: '#FFFFFF', short: 'PAN' },
-  MAYBANK: { bg: '#EAB308', text: '#09090B', short: 'MAY' },
-};
-
-function resolveVisual(method: string, bankCode?: string, network?: string): BadgeVisual {
+function resolveVisual(method: string, network?: string): BadgeVisual {
   const m = (method || '').trim().toLowerCase();
 
-  if (m === 'dana') {
-    return { bg: '#118EEA', text: '#FFFFFF', label: 'DANA', ring: 'border-sky-400/40' };
-  }
-  if (m === 'gopay') {
-    return { bg: '#00AED6', text: '#FFFFFF', label: 'GO', ring: 'border-cyan-400/40' };
-  }
-  if (m === 'ovo') {
-    return { bg: '#4C3494', text: '#FFFFFF', label: 'OVO', ring: 'border-violet-400/40' };
-  }
-  if (m === 'shopeepay') {
-    return { bg: '#EE4D2D', text: '#FFFFFF', label: 'SPay', ring: 'border-orange-400/40' };
-  }
-  if (m === 'linkaja') {
-    return { bg: '#E11D48', text: '#FFFFFF', label: 'Link', ring: 'border-rose-400/40' };
-  }
-  if (m === 'paypal') {
-    return { bg: '#003087', text: '#FFFFFF', label: 'PP', ring: 'border-blue-400/40' };
-  }
-  if (m === 'wise') {
-    return { bg: '#9FE870', text: '#163300', label: 'WISE', ring: 'border-lime-400/50' };
-  }
-  if (m.startsWith('usdt')) {
-    const netTag =
-      network ||
-      (m === 'usdt_polygon'
-        ? 'POL'
-        : m === 'usdt_trc20'
-          ? 'TRC'
-          : m === 'usdt_bep20'
-            ? 'BEP'
-            : m === 'usdt_erc20'
-              ? 'ERC'
-              : '');
+  if (m === 'telegram_wallet' || m === 'telegram') {
     return {
-      bg: '#26A17B',
+      bg: '#229ED9',
       text: '#FFFFFF',
-      label: '₮',
-      subLabel: netTag ? netTag.slice(0, 3).toUpperCase() : undefined,
-      ring: 'border-emerald-400/40',
+      label: 'TG',
+      subLabel: 'GRAM',
+      ring: 'border-sky-300/50',
+      icon: 'telegram',
     };
   }
-  if (m === 'bank_transfer') {
-    const code = (bankCode || '').trim().toUpperCase();
-    const bankTheme = code ? BANK_COLORS[code] : undefined;
-    if (bankTheme) {
-      return {
-        bg: bankTheme.bg,
-        text: bankTheme.text,
-        label: bankTheme.short,
-        ring: 'border-white/25',
-      };
-    }
-    if (code) {
-      return {
-        bg: '#1E293B',
-        text: '#F8FAFC',
-        label: code.slice(0, 4),
-        ring: 'border-white/25',
-      };
-    }
+  if (m === 'ton_wallet' || m === 'ton') {
     return {
-      bg: '#1E293B',
-      text: '#D4AF37',
-      label: 'BANK',
-      ring: 'border-[#D4AF37]/40',
+      bg: '#0098EA',
+      text: '#FFFFFF',
+      label: 'TON',
+      subLabel: network ? network.slice(0, 3).toUpperCase() : 'GRAM',
+      ring: 'border-cyan-300/50',
+      icon: 'ton',
+    };
+  }
+  if (m === 'gram' || m === 'gram_token') {
+    return {
+      bg: '#7C3AED',
+      text: '#FFFFFF',
+      label: 'GRAM',
+      ring: 'border-violet-300/50',
+      icon: 'gram',
     };
   }
 
-  const fallback = (method || 'PAY').replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'PAY';
+  const fallback =
+    (method || 'GRAM').replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'GRAM';
   return {
-    bg: '#27272A',
-    text: '#FAFAFA',
+    bg: '#3B0764',
+    text: '#F5F3FF',
     label: fallback,
-    ring: 'border-white/20',
+    ring: 'border-violet-400/35',
   };
 }
 
 export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
   method,
-  bankCode,
   network,
   size = 'md',
   className = '',
 }) => {
-  const visual = resolveVisual(method, bankCode, network);
-  const isBankIconOnly = method.trim().toLowerCase() === 'bank_transfer' && !bankCode;
+  const visual = resolveVisual(method, network);
 
   const boxClass =
     size === 'sm'
@@ -143,8 +87,12 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
       style={{ backgroundColor: visual.bg, color: visual.text }}
       aria-hidden="true"
     >
-      {isBankIconOnly ? (
-        <Landmark className={iconClass} />
+      {visual.icon === 'telegram' ? (
+        <Send className={iconClass} />
+      ) : visual.icon === 'ton' ? (
+        <Wallet className={iconClass} />
+      ) : visual.icon === 'gram' ? (
+        <Gem className={iconClass} />
       ) : (
         <span className="leading-none truncate px-0.5">{visual.label}</span>
       )}

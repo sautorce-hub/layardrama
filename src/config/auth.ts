@@ -20,6 +20,7 @@ export interface ServerAuthenticatedUser {
   streakCount?: number;
   lastVisitDate?: string;
   isVip?: boolean;
+  referralCode?: string;
 }
 
 export interface GoogleAuthResult {
@@ -99,19 +100,104 @@ export function getProductionReferralUrl(referralCode: string): string {
 }
 
 export function getTelegramBotUsername(): string {
-  return (
-    ((import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined) || '').trim() ||
-    'LayarDramaBot'
-  );
+  const envObj = (import.meta as { env?: Record<string, string | undefined> }).env;
+  return (envObj?.VITE_TELEGRAM_BOT_USERNAME || '').trim() || 'LayarDramaBot';
+}
+
+export interface ParsedTelegramStartParam {
+  raw: string;
+  dramaId?: string;
+  episodeNumber?: number;
+  referralCode?: string;
+}
+
+export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return { raw: '' };
+  const upper = trimmed.toUpperCase();
+  if (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(upper)) {
+    return { raw: trimmed, referralCode: upper };
+  }
+  const dramaMatch =
+    /^drama_(.+?)_ep_(\d+)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
+  if (dramaMatch) {
+    const epNum = Math.max(1, Math.floor(Number(dramaMatch[2]) || 1));
+    return {
+      raw: trimmed,
+      dramaId: dramaMatch[1],
+      episodeNumber: epNum,
+      referralCode: dramaMatch[3] ? dramaMatch[3].toUpperCase() : undefined,
+    };
+  }
+  const trailingRef = /(?:^|_)ref_((?:LD|KD)[A-F0-9]{6,12})$/i.exec(trimmed);
+  return {
+    raw: trimmed,
+    referralCode: trailingRef ? trailingRef[1].toUpperCase() : undefined,
+  };
+}
+
+export function buildTelegramDramaDeepLink(options: {
+  bookId: string;
+  episodeNumber?: number;
+  referralCode?: string | null;
+  botUsername?: string;
+}): string {
+  const bot = (options.botUsername || getTelegramBotUsername())
+    .trim()
+    .replace(/^@+/, '') || 'LayarDramaBot';
+  const safeId = (options.bookId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeEp = Math.max(1, Math.floor(Number(options.episodeNumber) || 1));
+  const cleanRef = (options.referralCode || '').trim().toUpperCase();
+  const hasRef = /^(?:LD|KD)[A-F0-9]{6,12}$/.test(cleanRef);
+  if (!safeId) {
+    return hasRef
+      ? `https://t.me/${bot}?startapp=${encodeURIComponent(cleanRef)}`
+      : `https://t.me/${bot}`;
+  }
+  const startPayload = hasRef
+    ? `drama_${safeId}_ep_${safeEp}_ref_${cleanRef}`
+    : `drama_${safeId}_ep_${safeEp}`;
+  return `https://t.me/${bot}?startapp=${encodeURIComponent(startPayload)}`;
+}
+
+export function readTelegramDramaLaunchTarget(): {
+  dramaId: string;
+  episodeNumber: number;
+  referralCode?: string;
+} | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tgWebAppStartParam =
+      params.get('tgWebAppStartParam') ||
+      params.get('startapp') ||
+      (
+        window as Window & {
+          Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string } } };
+        }
+      ).Telegram?.WebApp?.initDataUnsafe?.start_param ||
+      '';
+    const parsed = parseTelegramStartParam(tgWebAppStartParam);
+    if (parsed.dramaId) {
+      return {
+        dramaId: parsed.dramaId,
+        episodeNumber: Math.max(1, parsed.episodeNumber || 1),
+        referralCode: parsed.referralCode,
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
 }
 
 export function getTelegramMiniAppLink(referralCode?: string): string {
   const botUsername = getTelegramBotUsername().replace(/^@+/, '');
   const cleanRef = (referralCode || '').trim().toUpperCase();
   if (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(cleanRef)) {
-    return `https://t.me/${botUsername}/app?startapp=${encodeURIComponent(cleanRef)}`;
+    return `https://t.me/${botUsername}?startapp=${encodeURIComponent(cleanRef)}`;
   }
-  return `https://t.me/${botUsername}/app`;
+  return `https://t.me/${botUsername}`;
 }
 
 export function getClientDeviceFingerprint(): string {
@@ -147,14 +233,25 @@ export function getClientDeviceFingerprint(): string {
 export function captureReferralCodeFromUrl(): string {
   if (typeof window === 'undefined') return '';
   try {
-    const refParam = (
-      new URLSearchParams(window.location.search).get('ref') || ''
-    )
-      .trim()
-      .toUpperCase();
+    const params = new URLSearchParams(window.location.search);
+    const refParam = (params.get('ref') || '').trim().toUpperCase();
     if (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(refParam)) {
       localStorage.setItem(PENDING_REF_STORAGE_KEY, refParam);
       return refParam;
+    }
+    const startRaw =
+      params.get('tgWebAppStartParam') ||
+      params.get('startapp') ||
+      (
+        window as Window & {
+          Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string } } };
+        }
+      ).Telegram?.WebApp?.initDataUnsafe?.start_param ||
+      '';
+    const parsedStart = parseTelegramStartParam(startRaw);
+    if (parsedStart.referralCode) {
+      localStorage.setItem(PENDING_REF_STORAGE_KEY, parsedStart.referralCode);
+      return parsedStart.referralCode;
     }
     return (localStorage.getItem(PENDING_REF_STORAGE_KEY) || '').trim().toUpperCase();
   } catch {
@@ -705,10 +802,14 @@ export async function fetchTelegramConfig() {
     ok?: boolean;
     error?: string;
     botUsername?: string;
+    telegramChannelUsername?: string;
+    telegramChannelUrl?: string;
     webAppUrl?: string;
     spinCostPoints?: number;
     minClaimGramMicros?: number;
     minClaimGram?: number;
+    minGramWithdraw?: number;
+    gramClaimMethods?: string[];
     referralSpinQualifySeconds?: number;
     segments?: import('../types/drama').SpinSegmentItem[];
     botTokenConfigured?: boolean;
@@ -776,6 +877,30 @@ export async function fetchTelegramWallet(bearerToken?: string | null) {
   return data.wallet;
 }
 
+export async function verifyTelegramChannelApi(bearerToken?: string | null) {
+  const res = await fetch('/api/tg/verify-channel', {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: buildTgHeaders(bearerToken, true),
+    body: JSON.stringify({}),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    joined?: boolean;
+    status?: string;
+    reason?: string;
+    channelUsername?: string;
+    channelUrl?: string;
+    error?: string;
+    wallet?: import('../types/drama').TgWalletSummary;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Gagal memverifikasi keanggotaan channel Telegram.');
+  }
+  return data;
+}
+
 export async function exchangePointsForSpinsApi(
   spinCount: number,
   bearerToken?: string | null
@@ -815,6 +940,7 @@ export async function spinLuckyWheelApi(bearerToken?: string | null) {
     spin?: import('../types/drama').TgSpinHistoryRecord;
     segmentIndex?: number;
     spinTickets?: number;
+    pointsBalance?: number;
     gramBalanceMicros?: number;
     gramBalance?: number;
     wallet?: import('../types/drama').TgWalletSummary;
@@ -844,6 +970,7 @@ export async function claimGramBalanceApi(
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
     error?: string;
+    reason?: string;
     claim?: import('../types/drama').TgGramClaimRecord;
     gramBalanceMicros?: number;
     gramBalance?: number;

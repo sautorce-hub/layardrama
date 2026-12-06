@@ -156,6 +156,7 @@ export interface GoogleUser {
   signedInAt: number;
   bio?: string;
   preferredLanguage?: LanguageCode;
+  referralCode?: string;
 }
 
 export interface DailyStreakState {
@@ -474,10 +475,15 @@ export type LegalModalTopic =
   | 'dmca'
   | 'contact';
 
+export type SpinRewardType = 'gram' | 'spin' | 'points' | 'retry';
+
 export interface SpinSegmentItem {
   id: string;
   label: string;
+  rewardType?: SpinRewardType;
   gramMicros: number;
+  pointsReward?: number;
+  spinsReward?: number;
   weight: number;
   color: string;
   accent?: string;
@@ -497,8 +503,11 @@ export interface TgSpinHistoryRecord {
   userId: string;
   segmentId: string;
   segmentLabel: string;
+  rewardType?: SpinRewardType;
   gramMicros: number;
   gramAmount: number;
+  pointsAwarded?: number;
+  spinsAwarded?: number;
   isWin: boolean;
   createdAt: string;
 }
@@ -518,12 +527,15 @@ export interface TgGramClaimRecord {
 
 export interface MiniAppReferralItem {
   id: string;
-  refereeUid: string;
-  refereeDisplayName: string;
-  status: string;
+  maskedReferee: string;
+  refereeUid?: string;
+  refereeDisplayName?: string;
   watchSeconds: number;
+  spinQualifySeconds: number;
   spinRewardGranted: boolean;
-  qualifiedAt: string | null;
+  spinQualifiedAt: string | null;
+  spinsAwarded: number;
+  status: string;
   createdAt: string;
 }
 
@@ -534,7 +546,13 @@ export interface TgWalletSummary {
   telegramId: number | null;
   telegramUsername: string;
   telegramLinked: boolean;
+  telegramChannelUsername?: string;
+  telegramChannelUrl?: string;
+  telegramChannelJoined?: boolean;
+  telegramChannelJoinedAt?: string | null;
   referralCode: string;
+  hasReferrer?: boolean;
+  referredByCode?: string | null;
   pointsBalance: number;
   spinTickets: number;
   gramBalanceMicros: number;
@@ -542,6 +560,7 @@ export interface TgWalletSummary {
   spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
+  minGramWithdraw?: number;
   referralSpinQualifySeconds: number;
   referralStats: {
     totalInvited: number;
@@ -553,6 +572,8 @@ export interface TgWalletSummary {
   dailyCheckinClaimedToday: boolean;
   dailySocialShareClaimedToday: boolean;
   checkinStreakDay: number;
+  todayWatchSeconds?: number;
+  dailyMissionMaxWatchSeconds?: number;
   dbConnected: boolean;
   storageMode: 'postgresql' | 'preview_fallback';
   botUsername: string;
@@ -564,10 +585,14 @@ export interface TgWalletSummary {
 
 export interface TgRuntimeConfig {
   botUsername: string;
+  telegramChannelUsername?: string;
+  telegramChannelUrl?: string;
   webAppUrl: string;
   spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
+  minGramWithdraw?: number;
+  gramClaimMethods?: string[];
   referralSpinQualifySeconds?: number;
   segments: SpinSegmentItem[];
   botTokenConfigured: boolean;

@@ -265,10 +265,10 @@ export const SpotlightFeedbackModal: React.FC = () => {
               <div className="border-t border-white/6 pt-3 flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-2 text-[#D4D4D8]">
                   <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>{isId ? 'Konversi Penarikan' : 'Redemption Rate'}</span>
+                  <span>{isId ? 'Swap ke Spin & Token GRAM' : 'Spin Swap & GRAM Token'}</span>
                 </span>
                 <span className="font-semibold text-amber-200 tabular-nums">
-                  100.000 pts = $1 USDT / IDR
+                  {isId ? '1.000 poin = 1 Spin · Min 5 GRAM' : '1,000 pts = 1 Spin · Min 5 GRAM'}
                 </span>
               </div>
             </div>

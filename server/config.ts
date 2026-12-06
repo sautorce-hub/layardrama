@@ -8,10 +8,6 @@ import crypto from 'node:crypto';
  */
 
 export const REWARDS_DEFAULTS = {
-  usdToIdrRate: 18_200,
-  pointsPerUsd: 100_000, // 100.000 poin = 1 USDT ($1.00 USD)
-  minPayoutIdr: 50_000,
-  minPayoutUsd: 5.0,
   maxDailyEarnPoints: 25_000,
   maxDailyWatchPoints: 5_500, // Batas poin nonton harian (per-menit + milestone)
   claimCooldownSeconds: 45,
@@ -40,11 +36,16 @@ export const REWARDS_DEFAULTS = {
   maxDailyVerifiedWatchSeconds: 28_800, // 8 hours/day telemetry cap
 } as const;
 
+export type SpinRewardType = 'gram' | 'spin' | 'points' | 'retry';
+
 export interface SpinSegmentConfig {
   id: string;
   label: string;
+  rewardType: SpinRewardType;
   gramMicros: number;
   gramAmount: number;
+  pointsAwarded: number;
+  spinsAwarded: number;
   weight: number;
   color: string;
   accentColor: string;
@@ -55,61 +56,105 @@ export const SPIN_SEGMENTS: readonly SpinSegmentConfig[] = [
   {
     id: 'gram_001',
     label: '0.01 GRAM',
+    rewardType: 'gram',
     gramMicros: 10_000,
     gramAmount: 0.01,
-    weight: 32,
-    color: '#1C1614',
+    pointsAwarded: 0,
+    spinsAwarded: 0,
+    weight: 30,
+    color: '#1A1033',
     accentColor: '#F59E0B',
     isWin: true,
   },
   {
-    id: 'retry',
-    label: 'Coba Lagi',
+    id: 'free_spin_1',
+    label: 'Putar +1',
+    rewardType: 'spin',
     gramMicros: 0,
     gramAmount: 0,
-    weight: 26,
-    color: '#261E1B',
-    accentColor: '#9CA3AF',
-    isWin: false,
+    pointsAwarded: 0,
+    spinsAwarded: 1,
+    weight: 12,
+    color: '#261447',
+    accentColor: '#38BDF8',
+    isWin: true,
   },
   {
     id: 'gram_002',
     label: '0.02 GRAM',
+    rewardType: 'gram',
     gramMicros: 20_000,
     gramAmount: 0.02,
-    weight: 20,
-    color: '#2A1818',
-    accentColor: '#FBBF24',
+    pointsAwarded: 0,
+    spinsAwarded: 0,
+    weight: 18,
+    color: '#1E113A',
+    accentColor: '#EC4899',
+    isWin: true,
+  },
+  {
+    id: 'points_200',
+    label: '200 Poin',
+    rewardType: 'points',
+    gramMicros: 0,
+    gramAmount: 0,
+    pointsAwarded: 200,
+    spinsAwarded: 0,
+    weight: 14,
+    color: '#2B1450',
+    accentColor: '#A855F7',
     isWin: true,
   },
   {
     id: 'gram_005',
     label: '0.05 GRAM',
+    rewardType: 'gram',
     gramMicros: 50_000,
     gramAmount: 0.05,
-    weight: 13,
-    color: '#191412',
-    accentColor: '#F59E0B',
+    pointsAwarded: 0,
+    spinsAwarded: 0,
+    weight: 10,
+    color: '#1A1033',
+    accentColor: '#10B981',
     isWin: true,
   },
   {
-    id: 'gram_01',
-    label: '0.1 GRAM',
-    gramMicros: 100_000,
-    gramAmount: 0.1,
-    weight: 7,
-    color: '#3B1518',
-    accentColor: '#FCD34D',
-    isWin: true,
+    id: 'retry',
+    label: 'Coba Lagi',
+    rewardType: 'retry',
+    gramMicros: 0,
+    gramAmount: 0,
+    pointsAwarded: 0,
+    spinsAwarded: 0,
+    weight: 13,
+    color: '#150D26',
+    accentColor: '#94A3B8',
+    isWin: false,
   },
   {
     id: 'gram_05',
     label: '0.5 GRAM',
+    rewardType: 'gram',
     gramMicros: 500_000,
     gramAmount: 0.5,
+    pointsAwarded: 0,
+    spinsAwarded: 0,
     weight: 2,
-    color: '#7F1D1D',
-    accentColor: '#FEF08A',
+    color: '#3B0764',
+    accentColor: '#FDE047',
+    isWin: true,
+  },
+  {
+    id: 'gram_1',
+    label: '1 GRAM',
+    rewardType: 'gram',
+    gramMicros: 1_000_000,
+    gramAmount: 1,
+    pointsAwarded: 0,
+    spinsAwarded: 0,
+    weight: 1,
+    color: '#4C1D95',
+    accentColor: '#FBBF24',
     isWin: true,
   },
 ] as const;
@@ -123,11 +168,19 @@ export function getSpinCostPoints(): number {
 }
 
 export function getMinClaimGramMicros(): number {
-  const raw = Number(process.env.MIN_GRAM_CLAIM);
-  if (Number.isFinite(raw) && raw >= 0.001 && raw <= 100) {
-    return Math.round(raw * 1_000_000);
+  const rawWithdraw = Number(process.env.MIN_GRAM_WITHDRAW);
+  if (Number.isFinite(rawWithdraw) && rawWithdraw >= 0.01 && rawWithdraw <= 10_000) {
+    return Math.round(rawWithdraw * 1_000_000);
   }
-  return 50_000; // Default 0.05 Gram
+  const rawClaim = Number(process.env.MIN_GRAM_CLAIM);
+  if (Number.isFinite(rawClaim) && rawClaim >= 0.01 && rawClaim <= 10_000) {
+    return Math.round(rawClaim * 1_000_000);
+  }
+  return 5_000_000; // Default MIN_GRAM_WITHDRAW = 5 GRAM
+}
+
+export function getMinGramWithdraw(): number {
+  return Number((getMinClaimGramMicros() / 1_000_000).toFixed(4));
 }
 
 export function getTelegramBotUsername(): string {
@@ -139,6 +192,24 @@ export function getTelegramBotUsername(): string {
     .trim()
     .replace(/^@+/, '');
   return raw || 'LayarDramaBot';
+}
+
+export function getTelegramChannelUsername(): string {
+  const raw = (
+    process.env.TELEGRAM_CHANNEL_USERNAME ||
+    process.env.VITE_TELEGRAM_CHANNEL_USERNAME ||
+    ''
+  )
+    .trim()
+    .replace(/^https?:\/\/t\.me\//i, '')
+    .replace(/^@+/, '')
+    .replace(/\/.*$/, '');
+  return raw;
+}
+
+export function getTelegramChannelUrl(): string {
+  const username = getTelegramChannelUsername();
+  return username ? `https://t.me/${username}` : '';
 }
 
 export const ANTI_CHEAT_DEFAULTS = {
@@ -385,12 +456,11 @@ export const ACCOUNT_LEVEL_TIERS: readonly AccountLevelTierConfig[] = [
 ] as const;
 
 export interface RewardsRuntimeValues {
-  usdToIdrRate: number;
-  pointsPerUsd: number;
-  minPayoutIdr: number;
-  minPayoutUsd: number;
-  minPayoutPointsIdr: number;
-  minPayoutPointsUsd: number;
+  minGramWithdraw: number;
+  minClaimGramMicros: number;
+  spinCostPoints: number;
+  telegramChannelUsername: string;
+  telegramChannelUrl: string;
   maxDailyEarnPoints: number;
   maxDailyWatchPoints: number;
   claimCooldownSeconds: number;
@@ -419,10 +489,6 @@ export interface RewardsRuntimeValues {
 
 export function getRewardsRuntimeValues(): RewardsRuntimeValues {
   const {
-    usdToIdrRate,
-    pointsPerUsd,
-    minPayoutIdr,
-    minPayoutUsd,
     maxDailyEarnPoints,
     maxDailyWatchPoints,
     claimCooldownSeconds,
@@ -451,16 +517,12 @@ export function getRewardsRuntimeValues(): RewardsRuntimeValues {
     maxDailyVerifiedWatchSeconds,
   } = REWARDS_DEFAULTS;
 
-  const minPayoutPointsIdr = Math.ceil((minPayoutIdr / usdToIdrRate) * pointsPerUsd);
-  const minPayoutPointsUsd = Math.ceil(minPayoutUsd * pointsPerUsd);
-
   return {
-    usdToIdrRate,
-    pointsPerUsd,
-    minPayoutIdr,
-    minPayoutUsd,
-    minPayoutPointsIdr,
-    minPayoutPointsUsd,
+    minGramWithdraw: getMinGramWithdraw(),
+    minClaimGramMicros: getMinClaimGramMicros(),
+    spinCostPoints: getSpinCostPoints(),
+    telegramChannelUsername: getTelegramChannelUsername(),
+    telegramChannelUrl: getTelegramChannelUrl(),
     maxDailyEarnPoints,
     maxDailyWatchPoints,
     claimCooldownSeconds,

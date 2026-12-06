@@ -28,7 +28,11 @@ import {
   notifyAdminTelegramPointsEarned,
   notifyAdminTelegramReferralQualified,
 } from '../server/telegramNotify';
-import { getProductionReferralUrl } from '../src/config/auth';
+import { parseTelegramStartParam } from '../server/tgMiniApp';
+import {
+  buildTelegramDramaDeepLink,
+  getProductionReferralUrl,
+} from '../src/config/auth';
 import { generateMetadata } from '../src/i18n/helpers';
 
 interface MemUser {
@@ -5627,12 +5631,13 @@ test('LayarDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asy
     assert.equal(refSummaryRes.referralSummary.referrals[0].spinRewardGranted, true);
     assert.ok(refSummaryRes.referralSummary.referrals[0].watchSeconds >= 900);
 
-    // Config exposes Token GRAM segments (0.01 .. 0.5 GRAM + Coba Lagi)
+    // Config exposes Token GRAM segments (0.01 .. 1 GRAM + Coba Lagi)
     const tgCfg = await fetch(`${baseUrl}/api/tg/config`).then((r) => r.json());
     assert.equal(tgCfg.ok, true);
     assert.equal(tgCfg.referralSpinQualifySeconds, 900);
     assert.ok(tgCfg.segments.some((s: { label: string }) => s.label === '0.01 GRAM'));
     assert.ok(tgCfg.segments.some((s: { label: string }) => s.label === '0.5 GRAM'));
+    assert.ok(tgCfg.segments.some((s: { label: string }) => s.label === '1 GRAM'));
 
     // Swap 1,000 points for 1x additional Spin Ticket (1 + 1 = 2 tickets, 1,000 points left)
     const swapRes = await fetch(`${baseUrl}/api/tg/exchange`, {
@@ -5663,5 +5668,27 @@ test('LayarDrama Points, Anti-Cheat, Referral, Withdrawal & SEO Full Audit', asy
     assert.equal(spinJson.ok, true);
     assert.equal(spinJson.spinTickets, 1);
     assert.equal(state.spinHistory.length, 1);
+  });
+
+  test('composite Telegram drama deep link start_param parses dramaId, episodeNumber, and referralCode', () => {
+    const deepUrl = buildTelegramDramaDeepLink({
+      bookId: '410001234',
+      episodeNumber: 7,
+      referralCode: 'LDAA11BB22',
+      botUsername: 'LayarDramaBot',
+    });
+    assert.equal(
+      deepUrl,
+      'https://t.me/LayarDramaBot?startapp=drama_410001234_ep_7_ref_LDAA11BB22'
+    );
+
+    const parsedComposite = parseTelegramStartParam('drama_410001234_ep_7_ref_LDAA11BB22');
+    assert.equal(parsedComposite.dramaId, '410001234');
+    assert.equal(parsedComposite.episodeNumber, 7);
+    assert.equal(parsedComposite.referralCode, 'LDAA11BB22');
+
+    const parsedPlainRef = parseTelegramStartParam('LDAA11BB22');
+    assert.equal(parsedPlainRef.referralCode, 'LDAA11BB22');
+    assert.equal(parsedPlainRef.dramaId, undefined);
   });
 });

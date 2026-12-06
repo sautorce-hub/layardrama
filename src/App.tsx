@@ -857,6 +857,10 @@ function parseDramaRouteFromLocation(): {
   if (slugOrIdMatch) {
     const segment = safeDecodeURIComponent(slugOrIdMatch[1]);
     const normSegment = segment.toLowerCase();
+    const queryEp = Number(params.get('ep'));
+    const hasWatchEp = Number.isFinite(queryEp) && queryEp >= 1;
+    const routeMode: 'detail' | 'watch' = hasWatchEp ? 'watch' : 'detail';
+    const resolvedWatchEp = hasWatchEp ? Math.floor(queryEp) : undefined;
     const segmentCandidates = extractLegacySlugLookupCandidates(normSegment, pHint);
     const ssr = window.__INITIAL_DRAMA__;
     const ssrCanonicalSlug = ssr?.drama
@@ -880,6 +884,8 @@ function parseDramaRouteFromLocation(): {
         providerHint: ssr.drama?.provider ?? pHint,
         drama: ssr.drama ?? null,
         episodes: Array.isArray(ssr.episodes) ? ssr.episodes : [],
+        mode: routeMode,
+        watchEpisode: resolvedWatchEp,
       };
     }
 
@@ -890,6 +896,8 @@ function parseDramaRouteFromLocation(): {
         providerHint: cached?.provider ?? pHint ?? 'DramaBoxV2',
         drama: cached,
         episodes: [],
+        mode: routeMode,
+        watchEpisode: resolvedWatchEp,
       };
     }
 
@@ -903,6 +911,8 @@ function parseDramaRouteFromLocation(): {
         providerHint: cachedByHist?.provider ?? histProv ?? pHint,
         drama: cachedByHist,
         episodes: [],
+        mode: routeMode,
+        watchEpisode: resolvedWatchEp,
       };
     }
 
@@ -913,6 +923,8 @@ function parseDramaRouteFromLocation(): {
         providerHint: cachedBySlug.provider ?? pHint,
         drama: cachedBySlug,
         episodes: [],
+        mode: routeMode,
+        watchEpisode: resolvedWatchEp,
       };
     }
 
@@ -924,6 +936,8 @@ function parseDramaRouteFromLocation(): {
       drama: null,
       episodes: [],
       notFound: ssrNotFound,
+      mode: routeMode,
+      watchEpisode: resolvedWatchEp,
     };
   }
 
@@ -4287,6 +4301,10 @@ export default function App() {
               <TelegramMiniAppView
                 onBackToHome={() => handleNavigateTab('home')}
                 onOpenRewards={() => handleNavigateTab('rewards')}
+                onWatchDrama={(d, ep = 1, resumeTimeSec) =>
+                  handlePlayEpisode(d, ep, [], resumeTimeSec)
+                }
+                catalogItems={allLoadedDramas}
               />
             </Suspense>
           ) : activeTab === 'dashboard' || activeTab === 'rewards' ? (

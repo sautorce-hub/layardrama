@@ -3102,14 +3102,14 @@ export function syncSectionDocumentSeo(
           '@type': 'Question',
           name:
             lang === 'id'
-              ? 'Berapa minimal penarikan poin ke saldo DANA, Bank Indonesia, PayPal, atau USDT?'
-              : 'What is the points conversion rate and minimum withdrawal?',
+              ? 'Berapa minimal penarikan Token GRAM dan bagaimana cara mendapatkannya?'
+              : 'What is the minimum GRAM token withdrawal and how do I earn GRAM?',
           acceptedAnswer: {
             '@type': 'Answer',
             text:
               lang === 'id'
-                ? 'Nilai tukar resmi adalah 100.000 poin = 1 USDT ($1.00 USD) = Rp 18.200. Minimal penarikan lokal IDR (DANA, GoPay, OVO, ShopeePay, LinkAja, atau Transfer Bank Indonesia) adalah Rp 50.000, sedangkan metode global (PayPal, Wise, USDT) minimal $5.00 USD.'
-                : '100,000 points equal 1 USDT ($1.00 USD). Global payouts (PayPal, Wise, USDT) start at 5.00 USDT ($5.00 USD).',
+                ? 'Poin tontonan dapat ditukar ke tiket Spin (1.000 poin = 1 Spin) atau diperoleh dari referral valid (nonton minimal 15 menit = +1 Spin) untuk memutar roda hadiah Token GRAM Telegram. Penarikan Token GRAM minimal 5 GRAM melalui Telegram Wallet atau TON Wallet setelah bergabung dengan channel Telegram resmi.'
+                : 'Watch points can be swapped for Spin tickets (1,000 pts = 1 Spin) or earned from valid referrals (15+ min active watch = +1 Spin) to win Telegram GRAM tokens. Minimum GRAM withdrawal is 5 GRAM via Telegram Wallet or TON Wallet after verifying official Telegram channel membership.',
           },
         },
         {
@@ -3122,8 +3122,8 @@ export function syncSectionDocumentSeo(
             '@type': 'Answer',
             text:
               lang === 'id'
-              ? 'LayarDrama memisahkan Bonus Bind Referral (+200 poin), Bonus Referral Utama (+5.000 poin), dan Reward Lanjutan Referral Valid (+500 poin/jam tambahan hingga +5.000 poin). Daftar lewat tautan ?ref= atau bind kode 1x untuk +200 poin. Setelah teman menyelesaikan 1 jam (3.600 detik) tontonan aktif terverifikasi, pengundang menerima +5.000 poin dan terus meraih +500 poin setiap tambahan 1 jam tontonan aktif teman. Tersedia juga tugas share media sosial harian (+500 poin/hari, reset 00.00 WIB).'
-              : 'LayarDrama separates the Bind Referral Bonus (+200 pts), Main Referral Bonus (+5,000 pts), and Ongoing Qualified Referral Bonus (+500 pts per extra hour up to +5,000 extra pts). Sign up via a referral link or bind a code once for +200 pts. Once the invited friend completes 1 hour (3,600s) of verified active watching, the referrer earns +5,000 pts, plus +500 pts for every extra hour the qualified referral actively watches. A daily social share task (+500 pts/day, resets 17:00 UTC) is also available.',
+                ? 'LayarDrama memisahkan Bonus Bind Referral (+200 poin), Validasi Spin 15 Menit (+1 Spin saat teman menonton minimal 15 menit / 900 detik), Bonus Referral Utama (+5.000 poin setelah 1 jam), dan Reward Lanjutan (+500 poin/jam tambahan hingga +5.000 poin). Tersedia juga tugas share media sosial harian (+500 poin/hari, reset 00.00 WIB).'
+                : 'LayarDrama rewards Referral Bind (+200 pts), 15-Minute Spin Validation (+1 Spin once your friend watches at least 15 minutes / 900s), Main Referral Bonus (+5,000 pts at 1 hour), and Ongoing Hourly Bonus (+500 pts per extra hour up to +5,000 extra pts). A daily social share task (+500 pts/day, resets 17:00 UTC) is also available.',
           },
         },
       ],

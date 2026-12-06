@@ -2461,6 +2461,9 @@ export async function findDramaBySlugInHomeCache(
       bookId: item.bookId,
       provider: item.provider,
     });
+    if (item.bookId && item.bookId.trim().toLowerCase() === rawTarget) {
+      return { matched: true, canonicalSlug };
+    }
     if (candidateSet.has(canonicalSlug)) {
       return { matched: true, canonicalSlug };
     }

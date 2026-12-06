@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
-import { ChevronDown, Coins, Gift, Globe2, ShieldCheck, Wallet } from 'lucide-react';
+import { ChevronDown, Coins, Gem, Gift, ShieldCheck, Ticket, Wallet } from 'lucide-react';
 import { PaymentMethodLogo } from './PaymentMethodLogo';
 
 interface RewardsSeoContentProps {
   language: string;
-  usdToIdrRate?: number;
-  pointsPerUsd?: number;
-  minPayoutIdr?: number;
-  minPayoutUsd?: number;
-  minPayoutPointsIdr?: number;
-  minPayoutPointsUsd?: number;
+  spinCostPoints?: number;
+  minGramWithdraw?: number;
+  referralSpinQualifyMinutes?: number;
+  telegramChannelUsername?: string;
   firstLoginBonusPoints?: number;
   bindReferralBonusPoints?: number;
   dailyCheckinPoints?: number;
@@ -36,47 +34,30 @@ interface RewardsSeoContentProps {
   onActionSignIn?: () => void;
 }
 
-const EWALLET_SHOWCASE = [
-  { id: 'dana', label: 'DANA' },
-  { id: 'gopay', label: 'GoPay' },
-  { id: 'ovo', label: 'OVO' },
-  { id: 'shopeepay', label: 'ShopeePay' },
-  { id: 'linkaja', label: 'LinkAja' },
-];
-
-const BANK_SHOWCASE = [
-  { code: 'BCA', label: 'BCA' },
-  { code: 'BRI', label: 'BRI' },
-  { code: 'BNI', label: 'BNI' },
-  { code: 'MANDIRI', label: 'Mandiri' },
-  { code: 'BSI', label: 'BSI' },
-  { code: 'CIMB', label: 'CIMB Niaga' },
-  { code: 'JAGO', label: 'Bank Jago' },
-  { code: 'SEABANK', label: 'SeaBank' },
-  { code: 'PERMATA', label: 'PermataBank' },
-  { code: 'BTN', label: 'BTN' },
-];
-
-const GLOBAL_SHOWCASE = [
-  { id: 'paypal', label: 'PayPal (USD)' },
-  { id: 'wise', label: 'Wise Multi-Currency' },
-  { id: 'usdt_polygon', label: 'USDT Polygon', network: 'POL' },
-  { id: 'usdt_trc20', label: 'USDT TRC20', network: 'TRC' },
-  { id: 'usdt_bep20', label: 'USDT BEP20', network: 'BEP' },
-  { id: 'usdt_erc20', label: 'USDT ERC20', network: 'ERC' },
+const GRAM_PAYOUT_SHOWCASE = [
+  {
+    id: 'telegram_wallet',
+    label: 'Telegram Wallet (@wallet)',
+    noteId: 'Klaim langsung ke akun @wallet Telegram · Min 5 GRAM',
+    noteEn: 'Direct claim to Telegram @wallet · Min 5 GRAM',
+  },
+  {
+    id: 'ton_wallet',
+    label: 'TON Wallet (Tonkeeper / MyTonWallet)',
+    noteId: 'Alamat jaringan TON (UQ.../EQ...) · Min 5 GRAM',
+    noteEn: 'TON network address (UQ.../EQ...) · Min 5 GRAM',
+  },
 ];
 
 export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
   language,
-  usdToIdrRate = 18200,
-  pointsPerUsd = 100000,
-  minPayoutIdr = 50000,
-  minPayoutUsd = 5,
-  minPayoutPointsIdr = 274726,
-  minPayoutPointsUsd = 500000,
-  firstLoginBonusPoints = 25000,
+  spinCostPoints = 1000,
+  minGramWithdraw = 5,
+  referralSpinQualifyMinutes = 15,
+  telegramChannelUsername = 'LayarDramaChannel',
+  firstLoginBonusPoints = 10000,
   bindReferralBonusPoints = 200,
-  dailyCheckinPoints = 1000,
+  dailyCheckinPoints = 500,
   dailyCheckinDay7Points = 2000,
   watchMinutePoints = 40,
   dailyMissionMilestones = [
@@ -91,18 +72,14 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
   referralOngoingMaxSteps = 10,
   episodeBonusPoints = 500,
   maxDailyEpisodeBonusCount = 3,
-  dailySocialSharePoints = 1000,
+  dailySocialSharePoints = 500,
   maxDailyEarnPoints = 25000,
   isSignedIn = false,
   onActionSignIn,
 }) => {
   const isId = language === 'id';
   const [openFaqIdx, setOpenFaqIdx] = useState<number>(0);
-  const [showAllBanks, setShowAllBanks] = useState<boolean>(false);
 
-  const usd5Points = pointsPerUsd * 5;
-  const formattedMinIdr = `Rp ${minPayoutIdr.toLocaleString('id-ID')}`;
-  const formattedRateIdr = `Rp ${usdToIdrRate.toLocaleString('id-ID')}`;
   const ongoingStepMinutes = Math.max(1, Math.round(referralOngoingStepSeconds / 60));
   const ongoingMaxTotalPoints = referralOngoingBonusPoints * referralOngoingMaxSteps;
   const milestoneSummaryText = dailyMissionMilestones
@@ -110,42 +87,42 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
     .join(' · ');
   const tierSummaryText =
     levelTiers.length > 0
-      ? levelTiers
-          .map((t) => `${t.tierName} ${t.multiplier}x`)
-          .join(' → ')
+      ? levelTiers.map((t) => `${t.tierName} ${t.multiplier}x`).join(' → ')
       : 'Bronze 1.0x → Silver 1.2x → Gold 1.4x → Platinum 1.6x';
+
+  const cleanChannel = (telegramChannelUsername || 'LayarDramaChannel').replace(/^@+/, '');
 
   const faqs = isId
     ? [
         {
-          q: 'Bagaimana cara mengumpulkan poin di LayarDrama?',
-          a: `Login pertama langsung dapat +${firstLoginBonusPoints.toLocaleString()} poin. Setelah itu, kamu bisa dapat poin dari check-in harian (+${dailyCheckinPoints.toLocaleString()} poin/hari, H-7 +${dailyCheckinDay7Points.toLocaleString()} poin), share harian (+${dailySocialSharePoints.toLocaleString()} poin/hari), selesai episode (+${episodeBonusPoints.toLocaleString()} poin, maks. ${maxDailyEpisodeBonusCount}/hari), dan nonton aktif kecepatan 1x (+${watchMinutePoints} poin/menit hingga 60 menit/hari plus milestone 15m/30m/60m), dengan batas harian ${maxDailyEarnPoints.toLocaleString()} poin.`,
+          q: 'Bagaimana cara mengumpulkan poin & menukarnya menjadi tiket Spin?',
+          a: `Login pertama langsung memberi +${firstLoginBonusPoints.toLocaleString()} poin. Tambah poin lewat check-in harian (+${dailyCheckinPoints.toLocaleString()} poin/hari, H-7 +${dailyCheckinDay7Points.toLocaleString()} poin), share harian (+${dailySocialSharePoints.toLocaleString()} poin/hari), selesai episode (+${episodeBonusPoints.toLocaleString()} poin, maks. ${maxDailyEpisodeBonusCount}/hari), dan nonton aktif 1x (+${watchMinutePoints} poin/menit hingga 60 menit/hari plus milestone), batas harian ${maxDailyEarnPoints.toLocaleString()} poin. Setiap ${spinCostPoints.toLocaleString()} poin dapat ditukar menjadi 1x Tiket Spin berhadiah Token GRAM.`,
         },
         {
-          q: 'Berapa nilai tukar poin dan minimum penarikan?',
-          a: `Kurs acuan adalah ${pointsPerUsd.toLocaleString()} poin = 1 USDT ($1.00 USD / ${formattedRateIdr}), atau ${usd5Points.toLocaleString()} poin = $5.00 USD. Penarikan Rupiah (DANA, GoPay, OVO, ShopeePay, LinkAja, dan transfer bank) mulai dari ${formattedMinIdr} (${minPayoutPointsIdr.toLocaleString()} poin). Untuk PayPal, Wise, atau USDT mulai dari $${minPayoutUsd.toFixed(2)} USD (${minPayoutPointsUsd.toLocaleString()} poin).`,
+          q: `Berapa minimum penarikan Token GRAM dan apa syarat klaimnya?`,
+          a: `Penarikan hadiah dilakukan eksklusif dalam Token GRAM Telegram melalui Telegram Wallet atau alamat TON Wallet dengan minimal ${minGramWithdraw} GRAM. Sebelum mengajukan klaim GRAM, pastikan akun Anda sudah bergabung di channel Telegram resmi (@${cleanChannel}) dan lolos verifikasi otomatis bot.`,
         },
         {
-          q: `Bagaimana aturan bonus referral (+${referralBonusPoints.toLocaleString()} poin) & bind kode (+${bindReferralBonusPoints.toLocaleString()} poin)?`,
-          a: `Teman yang daftar lewat tautan ?ref= atau memasukkan kode sekali langsung dapat +${bindReferralBonusPoints.toLocaleString()} poin. Kamu dapat +${referralBonusPoints.toLocaleString()} poin setelah teman menonton aktif 1 jam (60 menit), lalu +${referralOngoingBonusPoints.toLocaleString()} poin lagi setiap tambahan ${ongoingStepMinutes} menit nonton (maks. ${referralOngoingMaxSteps} tahap / +${ongoingMaxTotalPoints.toLocaleString()} poin).`,
+          q: `Bagaimana aturan Referral Valid (${referralSpinQualifyMinutes} menit = +1 Spin) & bind kode (+${bindReferralBonusPoints.toLocaleString()} poin)?`,
+          a: `Teman yang daftar lewat tautan ?ref= atau bind kode 1x langsung dapat +${bindReferralBonusPoints.toLocaleString()} poin. Begitu teman mencapai durasi tontonan aktif minimal ${referralSpinQualifyMinutes} menit, Anda otomatis menerima +1 Tiket Spin. Saat teman mencapai 1 jam (60 menit), Anda juga menerima +${referralBonusPoints.toLocaleString()} poin dan +${referralOngoingBonusPoints.toLocaleString()} poin tiap +${ongoingStepMinutes} menit lanjutan (maks. ${referralOngoingMaxSteps} tahap / +${ongoingMaxTotalPoints.toLocaleString()} poin).`,
         },
         {
           q: 'Kapan check-in dan misi harian direset?',
-          a: 'Check-in harian, misi nonton, klaim milestone, tugas share, dan batas harian direset otomatis setiap pukul 00.00 WIB.',
+          a: 'Check-in harian, misi nonton, klaim milestone, tugas share harian, dan batas poin harian direset otomatis setiap pukul 00.00 WIB.',
         },
       ]
     : [
         {
-          q: 'How do I earn points on LayarDrama?',
-          a: `Your first sign-in grants +${firstLoginBonusPoints.toLocaleString()} pts. Keep earning via daily check-ins (+${dailyCheckinPoints.toLocaleString()} pts/day, Day 7 +${dailyCheckinDay7Points.toLocaleString()} pts), daily social share (+${dailySocialSharePoints.toLocaleString()} pts/day), finishing episodes (+${episodeBonusPoints.toLocaleString()} pts up to ${maxDailyEpisodeBonusCount}/day), and active 1x-speed watching (+${watchMinutePoints} pts/min up to 60 min/day plus 15m/30m/60m milestones), capped at ${maxDailyEarnPoints.toLocaleString()} pts/day.`,
+          q: 'How do I earn points and swap them for GRAM Spin tickets?',
+          a: `Your first sign-in grants +${firstLoginBonusPoints.toLocaleString()} pts. Keep earning via daily check-ins (+${dailyCheckinPoints.toLocaleString()} pts/day, Day 7 +${dailyCheckinDay7Points.toLocaleString()} pts), daily social share (+${dailySocialSharePoints.toLocaleString()} pts/day), finishing episodes (+${episodeBonusPoints.toLocaleString()} pts up to ${maxDailyEpisodeBonusCount}/day), and active 1x-speed watching (+${watchMinutePoints} pts/min up to 60 min/day plus milestones), capped at ${maxDailyEarnPoints.toLocaleString()} pts/day. Swap every ${spinCostPoints.toLocaleString()} pts into 1x Spin Ticket for GRAM rewards.`,
         },
         {
-          q: 'What is the exchange rate and minimum withdrawal?',
-          a: `The base rate is ${pointsPerUsd.toLocaleString()} pts = 1 USDT ($1.00 USD), or ${usd5Points.toLocaleString()} pts = ${minPayoutUsd.toFixed(2)} USDT. PayPal, Wise, and USDT payouts start at $${minPayoutUsd.toFixed(2)} USD (${minPayoutPointsUsd.toLocaleString()} pts).`,
+          q: 'What is the minimum GRAM token withdrawal and claim requirement?',
+          a: `All withdrawals are issued strictly in Telegram GRAM tokens via Telegram Wallet or a TON Wallet address starting at ${minGramWithdraw} GRAM. You must join and verify membership in our official Telegram channel (@${cleanChannel}) before submitting a GRAM claim.`,
         },
         {
-          q: `How do Referral (+${referralBonusPoints.toLocaleString()} pts) and Bind (+${bindReferralBonusPoints.toLocaleString()} pts) bonuses work?`,
-          a: `Friends get +${bindReferralBonusPoints.toLocaleString()} pts when signing up via your ?ref= link or binding your code once. You unlock +${referralBonusPoints.toLocaleString()} pts after they watch 1 hour (60 min) actively, plus +${referralOngoingBonusPoints.toLocaleString()} pts for each extra ${ongoingStepMinutes} min watched (up to ${referralOngoingMaxSteps} steps / +${ongoingMaxTotalPoints.toLocaleString()} pts).`,
+          q: `How do Valid Referrals (${referralSpinQualifyMinutes}m = +1 Spin) and Bind (+${bindReferralBonusPoints.toLocaleString()} pts) work?`,
+          a: `Friends receive +${bindReferralBonusPoints.toLocaleString()} pts when signing up via your ?ref= link or binding your code once. Once they reach ${referralSpinQualifyMinutes} minutes of verified active watching, you automatically earn +1 Spin Ticket. At 1 hour (60 min), you also unlock +${referralBonusPoints.toLocaleString()} pts plus +${referralOngoingBonusPoints.toLocaleString()} pts for every extra ${ongoingStepMinutes} min (up to ${referralOngoingMaxSteps} steps / +${ongoingMaxTotalPoints.toLocaleString()} pts).`,
         },
         {
           q: 'When do daily missions and check-ins reset?',
@@ -161,21 +138,21 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
       {/* Guide Header */}
       <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5 max-w-3xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-            {isId ? 'Panduan Poin LayarDrama' : 'LayarDrama Rewards Guide'}
+          <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+            {isId ? 'Panduan Poin, Spin & Token GRAM' : 'Points, Spin & GRAM Token Guide'}
           </p>
           <h2
             id="layardrama-rewards-guide-heading"
             className="text-lg sm:text-xl font-bold text-white tracking-tight"
           >
             {isId
-              ? 'Nonton Drama Favorit & Tukar Poin ke E-Wallet, Bank, atau USD'
-              : 'Watch Dramas & Cash Out to E-Wallets, Bank Transfer, or USD'}
+              ? 'Nonton Drama, Tukar Poin ke Spin & Klaim Token GRAM Telegram'
+              : 'Watch Dramas, Swap Points to Spin & Claim Telegram GRAM Tokens'}
           </h2>
           <p className="text-xs sm:text-sm text-[#A1A1AA] leading-relaxed">
             {isId
-              ? 'Kumpulkan poin dari check-in WIB, nonton aktif, tugas harian, dan referral, lalu tarik langsung saat saldo memenuhi batas minimum.'
-              : 'Earn points from daily UTC check-ins, active watch time, sharing, and referrals, then cash out once you meet the minimum threshold.'}
+              ? `Kumpulkan poin dari check-in WIB, nonton aktif, tugas share, dan referral. Tukar poin ke tiket Spin atau raih +1 Spin per referral valid (${referralSpinQualifyMinutes} menit), lalu klaim minimal ${minGramWithdraw} GRAM ke Telegram Wallet.`
+              : `Earn points from UTC check-ins, active watch time, sharing, and referrals. Swap points for Spin tickets or earn +1 Spin per valid referral (${referralSpinQualifyMinutes} min), then claim from ${minGramWithdraw} GRAM to Telegram Wallet.`}
           </p>
         </div>
 
@@ -183,7 +160,7 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
           <button
             type="button"
             onClick={onActionSignIn}
-            className="px-5 py-2.5 min-h-[42px] rounded-xl bg-[#D4AF37] text-[#09090B] text-xs sm:text-sm font-extrabold hover:brightness-110 transition-all whitespace-nowrap shrink-0"
+            className="px-5 py-2.5 min-h-[42px] rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs sm:text-sm font-extrabold hover:brightness-110 transition-all whitespace-nowrap shrink-0"
           >
             {isId ? 'Masuk & Mulai' : 'Sign In & Start'}
           </button>
@@ -196,8 +173,8 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
           <Coins className="w-4 h-4 text-[#D4AF37]" />
           <span>
             {isId
-              ? 'Rincian Poin & Aturan Penarikan'
-              : 'Earning Rates & Withdrawal Rules'}
+              ? 'Rincian Poin, Spin & Aturan Klaim GRAM'
+              : 'Earning Rates, Spin & GRAM Claim Rules'}
           </span>
         </div>
 
@@ -209,7 +186,7 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
                   {isId ? 'Aktivitas' : 'Activity'}
                 </th>
                 <th className="py-2.5 pr-4 font-semibold">
-                  {isId ? 'Poin / Nilai' : 'Reward / Rate'}
+                  {isId ? 'Hadiah / Rasio' : 'Reward / Rate'}
                 </th>
                 <th className="py-2.5 font-semibold">
                   {isId ? 'Catatan' : 'Notes'}
@@ -293,7 +270,8 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
                   {isId ? 'Selesai Episode' : 'Episode Finished'}
                 </td>
                 <td className="py-2.5 pr-4 font-bold text-[#FDE68A] tabular-nums">
-                  +{episodeBonusPoints.toLocaleString()} {isId ? `poin (maks ${maxDailyEpisodeBonusCount}/hr)` : `pts (max ${maxDailyEpisodeBonusCount}/day)`}
+                  +{episodeBonusPoints.toLocaleString()}{' '}
+                  {isId ? `poin (maks ${maxDailyEpisodeBonusCount}/hr)` : `pts (max ${maxDailyEpisodeBonusCount}/day)`}
                 </td>
                 <td className="py-2.5 text-[#A1A1AA]">
                   {isId ? 'Min 20 dtk per episode unik' : 'Min 20s per unique episode'}
@@ -301,30 +279,45 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
               </tr>
               <tr>
                 <td className="py-2.5 pr-4 font-medium">
-                  {isId ? 'Referral & Bind' : 'Referral & Bind'}
+                  {isId ? 'Referral Valid & Bind' : 'Valid Referral & Bind'}
                 </td>
                 <td className="py-2.5 pr-4 font-bold text-emerald-300 tabular-nums">
-                  +{bindReferralBonusPoints.toLocaleString()} bind · +{referralBonusPoints.toLocaleString()} + +{referralOngoingBonusPoints.toLocaleString()}/{ongoingStepMinutes}m
+                  +1 Spin ({referralSpinQualifyMinutes}m) · +{bindReferralBonusPoints.toLocaleString()} bind · +{referralBonusPoints.toLocaleString()}
                 </td>
                 <td className="py-2.5 text-[#A1A1AA]">
                   {isId
-                    ? `+${referralBonusPoints.toLocaleString()} setelah 1 jam; +${referralOngoingBonusPoints.toLocaleString()} tiap +${ongoingStepMinutes} mnt (maks ${referralOngoingMaxSteps}x)`
-                    : `+${referralBonusPoints.toLocaleString()} after 1h; +${referralOngoingBonusPoints.toLocaleString()} per extra ${ongoingStepMinutes}m (max ${referralOngoingMaxSteps}x)`}
+                    ? `+1 Spin saat teman nonton ${referralSpinQualifyMinutes} mnt; +${referralBonusPoints.toLocaleString()} di 1 jam`
+                    : `+1 Spin at ${referralSpinQualifyMinutes}m watch; +${referralBonusPoints.toLocaleString()} at 1h`}
                 </td>
               </tr>
               <tr>
                 <td className="py-2.5 pr-4 font-medium">
-                  {isId ? 'Kurs & Minimum Tarik' : 'Rate & Min Payout'}
+                  {isId ? 'Swap Poin ke Spin' : 'Swap Points to Spin'}
                 </td>
-                <td className="py-2.5 pr-4 font-bold text-white tabular-nums">
-                  {isId
-                    ? `${pointsPerUsd.toLocaleString()} poin = 1 USDT (${formattedRateIdr})`
-                    : `${pointsPerUsd.toLocaleString()} pts = 1 USDT ($1.00 USD)`}
+                <td className="py-2.5 pr-4 font-bold text-violet-300 tabular-nums">
+                  {spinCostPoints.toLocaleString()} {isId ? 'poin = 1x Spin' : 'pts = 1x Spin'}
                 </td>
-                <td className="py-2.5 text-[#A1A1AA] tabular-nums">
+                <td className="py-2.5 text-[#A1A1AA] flex items-center gap-1.5">
+                  <Ticket className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                  <span>
+                    {isId
+                      ? 'Putar layar Putar/Roda untuk menang Token GRAM, Spin, atau Poin'
+                      : 'Spin Putar/Wheel to win GRAM tokens, bonus Spins, or Points'}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-4 font-medium">
+                  {isId ? 'Penarikan Token GRAM' : 'GRAM Token Withdrawal'}
+                </td>
+                <td className="py-2.5 pr-4 font-bold text-emerald-300 tabular-nums flex items-center gap-1.5">
+                  <Gem className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Min {minGramWithdraw} GRAM</span>
+                </td>
+                <td className="py-2.5 text-[#A1A1AA]">
                   {isId
-                    ? `Min ${formattedMinIdr} (${minPayoutPointsIdr.toLocaleString()} poin) · USD $${minPayoutUsd.toFixed(2)} (${minPayoutPointsUsd.toLocaleString()} poin)`
-                    : `Min ${minPayoutUsd.toFixed(2)} USDT ($${minPayoutUsd.toFixed(2)} USD · ${minPayoutPointsUsd.toLocaleString()} pts)`}
+                    ? `Wajib verifikasi gabung channel @${cleanChannel}`
+                    : `Requires verified @${cleanChannel} channel membership`}
                 </td>
               </tr>
             </tbody>
@@ -332,95 +325,32 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
         </div>
       </div>
 
-      {/* Supported Payout Channels Showcase */}
+      {/* Supported GRAM Payout Channels */}
       <div className="p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2 text-sm font-bold text-white">
           <Wallet className="w-4 h-4 text-emerald-400" />
           <span>
             {isId
-              ? 'Metode Pencairan yang Tersedia'
-              : 'Supported Withdrawal Methods'}
+              ? 'Metode Klaim Eksklusif Token GRAM Telegram'
+              : 'Exclusive Telegram GRAM Token Withdrawal Methods'}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-[#D4AF37]">
-              {isId ? 'E-Wallet Indonesia (Min Rp 50.000)' : 'Indonesia E-Wallets (Min Rp 50,000)'}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {EWALLET_SHOWCASE.map((w) => (
-                <div
-                  key={w.id}
-                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0B0F] border border-white/10 text-xs font-semibold text-white"
-                >
-                  <PaymentMethodLogo method={w.id} size="sm" />
-                  <span>{w.label}</span>
-                </div>
-              ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {GRAM_PAYOUT_SHOWCASE.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center gap-3 p-3.5 rounded-xl bg-[#0B0B0F] border border-white/10"
+            >
+              <PaymentMethodLogo method={item.id} size="md" />
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-white truncate">{item.label}</p>
+                <p className="text-[11px] text-[#A1A1AA]">
+                  {isId ? item.noteId : item.noteEn}
+                </p>
+              </div>
             </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-sky-300">
-                {isId ? 'Transfer Bank Lokal (10 Bank)' : 'Indonesia Local Banks (10 Banks)'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowAllBanks((prev) => !prev)}
-                className="text-[11px] font-semibold text-[#A1A1AA] hover:text-white underline underline-offset-2"
-              >
-                {showAllBanks
-                  ? isId
-                    ? 'Ringkas'
-                    : 'Show less'
-                  : isId
-                  ? `Lihat semua (${BANK_SHOWCASE.length})`
-                  : `View all (${BANK_SHOWCASE.length})`}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {(showAllBanks ? BANK_SHOWCASE : BANK_SHOWCASE.slice(0, 4)).map((b) => (
-                <div
-                  key={b.code}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0B0B0F] border border-white/10 text-xs font-semibold text-white"
-                >
-                  <PaymentMethodLogo method="bank_transfer" bankCode={b.code} size="sm" />
-                  <span>{b.label}</span>
-                </div>
-              ))}
-              {!showAllBanks && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllBanks(true)}
-                  className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#D4D4D8]"
-                >
-                  +{BANK_SHOWCASE.length - 4} {isId ? 'bank lainnya' : 'more banks'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
-              <Globe2 className="w-3.5 h-3.5" />
-              <span>
-                {isId ? 'Global USD & USDT (Min $5.00)' : 'Global USD & USDT (Min $5.00)'}
-              </span>
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {GLOBAL_SHOWCASE.map((g) => (
-                <div
-                  key={g.id}
-                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0B0F] border border-white/10 text-xs font-semibold text-white"
-                >
-                  <PaymentMethodLogo method={g.id} network={g.network} size="sm" />
-                  <span>{g.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
         </div>
       </div>
 
@@ -430,8 +360,8 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
           <Gift className="w-4 h-4 text-[#D4AF37]" />
           <span>
             {isId
-              ? 'Pertanyaan Umum Sistem Poin & Referral LayarDrama'
-              : 'LayarDrama Points & Referral FAQ'}
+              ? 'Pertanyaan Umum Poin, Spin & Klaim GRAM LayarDrama'
+              : 'LayarDrama Points, Spin & GRAM Claim FAQ'}
           </span>
         </div>
 
@@ -467,8 +397,8 @@ export const RewardsSeoContent: React.FC<RewardsSeoContentProps> = ({
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>
             {isId
-              ? 'Semua perolehan poin, bonus referral, dan status penarikan tercatat otomatis di mutasi akun.'
-              : 'All earned points, referral bonuses, and payout updates are logged in your transaction history.'}
+              ? 'Semua perolehan poin, swap tiket spin, referral valid 15 menit, dan status klaim GRAM tercatat otomatis.'
+              : 'All earned points, spin swaps, 15m referral validations, and GRAM claim updates are logged automatically.'}
           </span>
         </p>
       </div>

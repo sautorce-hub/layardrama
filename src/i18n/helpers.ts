@@ -791,9 +791,9 @@ const SECTION_SEO_COPY: Record<
     },
     rewards: {
       path: '/rewards',
-      title: 'Earn Points Watching Dramas — Redeem for PayPal, Wise & USDT | LayarDrama',
+      title: 'Earn Points Watching Dramas — Swap to Spin & Claim GRAM | LayarDrama',
       description:
-        'Earn +40 pts/min watching dramas, daily check-in (+500, Day 7 +2,000), share (+500), bind (+200) & +5,000 referral bonus. Redeem via PayPal, Wise or USDT!',
+        'Earn +40 pts/min watching dramas, daily check-in (+500, Day 7 +2,000), share (+500), bind (+200) & 15m referral (+1 Spin). Swap points to Spin & claim GRAM!',
     },
   },
   id: {
@@ -865,9 +865,9 @@ const SECTION_SEO_COPY: Record<
     },
     rewards: {
       path: '/rewards',
-      title: 'Kumpulkan Poin & Reward Nonton Drama — Tarik ke DANA & USDT | LayarDrama',
+      title: 'Kumpulkan Poin, Putar Spin & Klaim Token GRAM Telegram | LayarDrama',
       description:
-        'Nonton drama dapat poin (+40/mnt), check-in WIB (+500, H-7 +2.000), share (+500), bind (+200) & referral (+5.000). Tarik ke DANA, Bank & USDT!',
+        'Nonton drama dapat poin (+40/mnt), check-in WIB (+500, H-7 +2.000), share (+500), bind (+200) & referral 15 mnt (+1 Spin). Tukar ke Spin & tarik minimal 5 GRAM!',
     },
   },
   cn: {
@@ -935,8 +935,8 @@ const SECTION_SEO_COPY: Record<
     },
     rewards: {
       path: '/rewards',
-      title: '看短剧赚积分与现金奖励 — LayarDrama 积分与邀请计划',
-      description: '看短剧每分钟得+40积分，每日签到（+500，第7天+2,000）、每日分享（+500）、绑定（+200）及邀请好友赢+5,000积分，支持兑换USDT、PayPal或Wise。',
+      title: '看短剧赚积分换抽奖并领取 Telegram GRAM 代币 — LayarDrama',
+      description: '看短剧每分钟得+40积分，每日签到（+500，第7天+2,000）、每日分享（+500）、绑定（+200）及15分钟有效邀请得+1抽奖，满5 GRAM可提现至Telegram钱包。',
     },
   },
   vi: {
@@ -1070,8 +1070,8 @@ const SECTION_SEO_COPY: Record<
     },
     rewards: {
       path: '/rewards',
-      title: 'Gana Puntos Viendo Dramas Cortos — LayarDrama Puntos y Referidos',
-      description: 'Gana +40 pts/min viendo dramas cortos, racha diaria, compartir (+500), código (+200) y +5,000 por referido. Retira en PayPal, Wise o USDT.',
+      title: 'Gana Puntos Viendo Dramas Cortos y Reclama Tokens GRAM | LayarDrama',
+      description: 'Gana +40 pts/min viendo dramas cortos, racha diaria, compartir (+500), código (+200) y +1 Spin por referido de 15 min. Retira desde 5 GRAM en Telegram.',
     },
   },
   ko: {
@@ -2650,8 +2650,8 @@ export function generateMetadata(
           ? [
               'Nonton drama dapat poin',
               'Nonton drama China dapat reward',
-              'Nonton drama dapat saldo DANA',
-              'Nonton short drama dapat hadiah',
+              'Nonton drama dapat token GRAM Telegram',
+              'Spin token GRAM LayarDrama',
               'Reward LayarDrama',
               'LayarDrama Poin dan Referral',
               'LayarDrama',
@@ -2661,7 +2661,7 @@ export function generateMetadata(
               'Watch short dramas earn points',
               'LayarDrama Rewards',
               'LayarDrama Referral Program',
-              'Earn PayPal Wise USDT watching dramas',
+              'Win Telegram GRAM tokens watching dramas',
               'LayarDrama',
               'layar-drama.xyz',
             ]

@@ -18,20 +18,17 @@ import express, { type Request, type Response } from 'express';
 import compression from 'compression';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import {
-  ALLOWED_PAYOUT_METHODS,
   ACTIVE_VISITOR_TTL_SECONDS,
   DatabaseUnavailableError,
-  INDONESIAN_BANK_OPTIONS,
-  USDT_NETWORK_OPTIONS,
   authenticateEmailAccountInDb,
   bindReferralForUserInDb,
   buildGmailAccountKey,
+  buildReferralCodeForUser,
   claimDailyCheckinInDb,
   claimDailySocialShareInDb,
   claimEpisodeBonusInDb,
   claimWatchMilestoneInDb,
   createCommentInDb,
-  createPayoutRequestInDb,
   deleteWatchHistoryInDb,
   ensureDatabaseReady,
   filterCatalogFromDb,
@@ -82,7 +79,6 @@ import {
   updateFavoriteFolderInDb,
   updateUserProfileInDb,
   upsertWatchHistoryInDb,
-  type PayoutMethod,
 } from './server/db.ts';
 import {
   API_DETAIL_CACHE_TTL_MS,
@@ -198,29 +194,34 @@ import {
   getConfiguredSiteUrl,
   getGoogleClientSecret,
   getMinClaimGramMicros,
+  getMinGramWithdraw,
   getMolaApiToken,
   getPrimaryGoogleClientId,
   getSpinCostPoints,
   getStreamSigningSecret,
   getTelegramBotToken,
   getTelegramBotUsername,
+  getTelegramChannelUrl,
+  getTelegramChannelUsername,
   resolveServerPort,
   SPIN_SEGMENTS,
 } from './server/config.ts';
 import {
+  ALLOWED_GRAM_CLAIM_METHODS,
   claimPreviewMiniAppTask,
   createGramClaim,
   exchangePointsForSpins,
   executeLuckySpin,
   getTelegramWalletSummary,
+  parseTelegramStartParam,
   upsertTelegramUserAccount,
+  verifyTelegramChannelMembership,
   verifyTelegramWebAppInitData,
 } from './server/tgMiniApp.ts';
 import {
   notifyAdminTelegramCriticalError,
   notifyAdminTelegramGramClaim,
   notifyAdminTelegramNewUser,
-  notifyAdminTelegramNewWithdrawal,
   notifyAdminTelegramPointsEarned,
   notifyAdminTelegramReferralQualified,
 } from './server/telegramNotify.ts';
@@ -4773,52 +4774,52 @@ function injectPageMetadataIntoHtml(
               ? [
                   {
                     '@type': 'Question',
-                    name: 'Bagaimana cara nonton drama dapat poin di LayarDrama?',
+                    name: 'Bagaimana cara nonton drama dapat poin & tukar Spin GRAM di LayarDrama?',
                     acceptedAnswer: {
                       '@type': 'Answer',
-                      text: 'Daftar atau masuk dengan akun Anda untuk langsung memperoleh bonus login pertama +10.000 poin (1x per akun), lalu tonton drama pendek atau film secara aktif pada kecepatan 1x. Anda memperoleh +40 poin per menit otomatis hingga 60 menit per hari (dikalikan multiplier level akun hingga 1,6x), check-in harian +500 poin (H-1 s.d. H-6) dan Hari ke-7 +2.000 poin (total 5.000 poin/minggu), +500 poin bonus selesai episode (maks. 3 episode/hari), serta bonus milestone 15, 30, dan 60 menit (+300 / +600 / +1.200 poin) hingga batas 5.500 poin nonton harian yang reset otomatis setiap pukul 00.00 WIB.',
+                      text: 'Daftar atau masuk dengan akun Anda untuk memperoleh bonus login pertama +10.000 poin (1x per akun), lalu tonton drama pendek atau film secara aktif pada kecepatan 1x. Anda mendapat +40 poin/menit otomatis (maks. 60 menit/hari × multiplier level), check-in harian +500 poin (H-1 s.d. H-6) dan Hari ke-7 +2.000 poin, +500 poin bonus selesai episode (maks. 3/hari), share media sosial harian +500 poin, serta milestone 15/30/60 menit (+300 / +600 / +1.200 poin) hingga batas 5.500 poin nonton harian (reset 00.00 WIB). Saldo Poin dapat ditukar langsung menjadi Tiket Spin (1.000 poin = 1x Putar) untuk memenangkan hadiah token GRAM Telegram.',
                     },
                   },
                   {
                     '@type': 'Question',
-                    name: 'Berapa nilai tukar poin dan minimal penarikan saldo DANA, Bank, PayPal, atau USDT?',
+                    name: 'Berapa minimal penarikan Token GRAM dan apa syarat klaimnya?',
                     acceptedAnswer: {
                       '@type': 'Answer',
-                      text: 'Nilai tukar resmi adalah 100.000 poin = 1 USDT ($1.00 USD) = Rp 18.200. Penarikan lokal IDR (DANA, GoPay, OVO, ShopeePay, LinkAja, Bank Transfer BCA/BRI/BNI/Mandiri/Jago/SeaBank) minimal Rp 50.000, dan penarikan global (PayPal, Wise, USDT Polygon/TRC20/BEP20/ERC20) minimal $5.00 USD. Anda juga dapat menukarkan 1.000 poin menjadi 1x Spin berhadiah Gram di Telegram Mini App LayarDrama.',
+                      text: 'Semua hadiah spin dan penarikan di LayarDrama berfokus 100% pada Token GRAM Telegram dengan minimal penarikan 5 GRAM melalui Telegram Wallet atau TON Wallet. Sebelum mengajukan klaim token GRAM, pengguna Telegram Mini App wajib bergabung ke channel resmi Telegram dan lolos verifikasi keanggotaan otomatis di aplikasi.',
                     },
                   },
                   {
                     '@type': 'Question',
-                    name: 'Bagaimana cara kerja bonus Bind Referral (+200 poin), Bonus Referral (+5.000 poin + lanjutan), dan Share Harian (+500 poin)?',
+                    name: 'Bagaimana cara kerja Bind Referral (+200 poin) dan Referral Valid 15 Menit (+1 Spin)?',
                     acceptedAnswer: {
                       '@type': 'Answer',
-                      text: 'LayarDrama memisahkan Bonus Bind Referral (+200 poin) dan Bonus Referral Utama (+5.000 poin). Jika mendaftar langsung lewat tautan ?ref= teman, bonus bind +200 poin otomatis masuk; jika belum lewat tautan, Anda dapat menautkan kode referral teman sekali untuk +200 poin. Setelah teman menyelesaikan minimal 1 jam (3.600 detik) waktu tonton aktif terverifikasi, +5.000 poin masuk ke akun pengundang, dan pengundang terus meraih +500 poin setiap tambahan 1 jam nonton aktif lanjutan referral valid (hingga +5.000 poin lanjutan). Tersedia juga tugas share media sosial harian (+500 poin/hari, reset pukul 00.00 WIB).',
+                      text: 'Pengguna yang mendaftar lewat tautan ?ref= atau menautkan kode referral sekali memperoleh Bonus Bind +200 poin. Saat teman yang diundang menonton aktif minimal 15 menit (900 detik) terverifikasi di server, referral otomatis berstatus Valid dan pengundang langsung menerima +1 Tiket Spin secara idempoten (tidak digandakan).',
                     },
                   },
                 ]
               : [
                   {
                     '@type': 'Question',
-                    name: 'How do I earn points watching dramas on LayarDrama?',
+                    name: 'How do I earn points watching dramas and swap them for GRAM Spin tickets on LayarDrama?',
                     acceptedAnswer: {
                       '@type': 'Answer',
-                      text: 'Sign in to claim a +10,000 points first-login welcome bonus (once per account), then actively watch short dramas or movies at normal 1x speed. You earn +40 points/min automatically up to 60 minutes daily (scaled up to 1.6x by your account level), +500 points daily check-in (Days 1–6) and +2,000 points on Day 7 (5,000 points/week), +500 points per completed episode (up to 3/day), +500 points daily social share, plus +300 / +600 / +1,200 milestone bonuses up to 5,500 daily watch points (all daily missions reset at 17:00 UTC).',
+                      text: 'Sign in to claim a +10,000 points first-login welcome bonus (once per account), then actively watch short dramas or movies at normal 1x speed. You earn +40 points/min automatically up to 60 minutes daily (scaled by your account level multiplier), +500 points daily check-in (Days 1–6) and +2,000 points on Day 7, +500 points per completed episode (up to 3/day), +500 points daily social share, plus +300 / +600 / +1,200 milestone bonuses up to 5,500 daily watch points (resets at 17:00 UTC). Exchange points into Spin tickets (1,000 points = 1x Spin) to win Telegram GRAM tokens.',
                     },
                   },
                   {
                     '@type': 'Question',
-                    name: 'What is the points conversion rate and minimum withdrawal?',
+                    name: 'What is the minimum GRAM token withdrawal and claim requirement?',
                     acceptedAnswer: {
                       '@type': 'Answer',
-                      text: 'The official rate is 100,000 points = 1 USDT ($1.00 USD). Global payouts (PayPal, Wise, USDT Polygon/TRC20/BEP20/ERC20) start from 5.00 USDT ($5.00 USD). You can also exchange 1,000 points for 1x Lucky Spin to win Gram rewards in the LayarDrama Telegram Mini App.',
+                      text: 'Withdrawals on LayarDrama are exclusively processed in Telegram GRAM tokens with a minimum withdrawal of 5 GRAM to Telegram Wallet or TON Wallet. Joining and verifying membership in our official Telegram Channel is required to unlock GRAM token claims.',
                     },
                   },
                   {
                     '@type': 'Question',
-                    name: 'How do the +200 bind bonus, +5,000 referral + ongoing watch bonus, and +500 daily social share work?',
+                    name: 'How do the +200 bind bonus and 15-minute valid referral (+1 Spin) work?',
                     acceptedAnswer: {
                       '@type': 'Answer',
-                      text: 'LayarDrama separates the Bind Referral Bonus (+200 pts) from the Main Referral Bonus (+5,000 pts). Users who register directly via a friend referral link automatically receive +200 pts per applicable rules, or users who registered without a link can bind a code once for +200 pts. Once the invited friend completes 1 hour (3,600 seconds) of verified active watch time, +5,000 pts are credited to the referrer, plus an ongoing +500 pts for every extra 1 hour your qualified referral actively watches (up to +5,000 extra pts). Users can also claim +500 pts once per day for sharing LayarDrama on social media (resets at 17:00 UTC).',
+                      text: 'New users joining via a ?ref= link or binding a referral code once receive a +200 points bind bonus. Once your invited friend reaches at least 15 minutes (900 seconds) of server-verified active watch time, the referral becomes Valid and +1 Spin ticket is automatically granted to the inviter idempotently.',
                     },
                   },
                 ],
@@ -4967,49 +4968,49 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
     const ssrRewardsHtml = isIdSsr
       ? `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
       <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> / <span>${escapeHtmlAttr(sectionLabelMap.rewards)}</span></nav>
-      <h1>Nonton Drama China &amp; Short Drama Dapat Poin &amp; Saldo — Reward LayarDrama</h1>
+      <h1>Nonton Drama Dapat Poin, Tukar Spin &amp; Hadiah Token GRAM — LayarDrama</h1>
       <p>${escapeHtmlAttr(meta.description)}</p>
       <section>
-        <h2>Cara Mengumpulkan Poin LayarDrama</h2>
+        <h2>Cara Mengumpulkan Poin &amp; Tiket Spin GRAM</h2>
         <ul>
           <li>Bonus login pertama akun baru: +10.000 poin otomatis saat pertama kali masuk (1x per akun).</li>
           <li>Tonton drama pendek &amp; film aktif (kecepatan normal): +40 poin per menit otomatis (maksimal 60 menit/hari) × multiplier level akun (Bronze 1.0x hingga Platinum 1.6x).</li>
-          <li>Check-in harian &amp; streak 7 hari: +500 poin/hari (H-1 s.d. H-6) dan +2.000 poin di H-7 (total 5.000 poin/minggu, reset pukul 00.00 WIB).</li>
-          <li>Bonus milestone harian (klaim manual setelah target tercapai): +300 poin (15 menit), +600 poin (30 menit), dan +1.200 poin (60 menit), dengan batas poin nonton harian 5.500 poin.</li>
-          <li>Bonus selesai episode / misi ringan: +500 poin per episode terverifikasi (maksimal 3 episode/hari).</li>
-          <li>Tugas Share Media Sosial Harian: +500 poin sekali per hari (reset serentak pukul 00.00 WIB).</li>
-          <li>Program Referral LayarDrama: +200 poin Bonus Bind Referral, +5.000 poin Bonus Referral Utama setelah teman menyelesaikan 1 jam waktu tonton terverifikasi, serta reward lanjutan +500 poin per tambahan 1 jam nonton aktif referral valid (maks. +5.000 poin lanjutan).</li>
-          <li>Telegram Mini App Lucky Spin: Tukarkan 1.000 poin menjadi 1x Spin berhadiah saldo Gram (0.001 – 0.1 Gram).</li>
+          <li>Check-in harian &amp; streak 7 hari: +500 poin/hari (H-1 s.d. H-6) dan +2.000 poin di H-7 (reset pukul 00.00 WIB).</li>
+          <li>Bonus milestone harian: +300 poin (15 menit), +600 poin (30 menit), dan +1.200 poin (60 menit), dengan batas poin nonton harian 5.500 poin.</li>
+          <li>Bonus selesai episode: +500 poin per episode terverifikasi (maksimal 3 episode/hari).</li>
+          <li>Tugas Share Link Film Harian: +500 poin sekali per hari (reset pukul 00.00 WIB).</li>
+          <li>Referral Valid 15 Menit = +1 Spin: +200 poin Bonus Bind Referral, dan otomatis +1 Tiket Spin untuk pengundang begitu teman yang diundang menonton aktif minimal 15 menit (900 detik).</li>
+          <li>Swap Poin ke Spin &amp; Layar Putar GRAM: Tukarkan 1.000 poin menjadi 1x Tiket Spin, lalu putar mode Putar (Grid 3x3) atau Roda untuk memenangkan token GRAM Telegram, putaran gratis, atau bonus poin.</li>
         </ul>
       </section>
       <section>
-        <h2>Konversi Poin &amp; Metode Penarikan Resmi</h2>
-        <p>100.000 poin = 1 USDT ($1.00 USD) = Rp 18.200 IDR. Minimal penarikan lokal Rp 50.000 ke DANA, GoPay, OVO, ShopeePay, LinkAja, serta transfer bank BCA, BRI, BNI, Mandiri, BSI, CIMB Niaga, Bank Jago, SeaBank, Permata, dan BTN. Minimal penarikan global $5.00 USD ke PayPal, Wise, dan USDT (Polygon, TRC20, BEP20, ERC20).</p>
+        <h2>Verifikasi Channel Telegram &amp; Penarikan Token GRAM (Min. 5 GRAM)</h2>
+        <p>Gabung dan verifikasi keanggotaan Channel Telegram resmi LayarDrama untuk membuka akses klaim. Penarikan hadiah hanya mendukung Token GRAM Telegram melalui Telegram Wallet atau TON Wallet dengan minimal penarikan 5 GRAM.</p>
       </section>
-      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/tg">Telegram Mini App</a></nav>
+      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/tg">Telegram Mini App Putar GRAM</a></nav>
     </main>`
       : `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
       <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> / <span>${escapeHtmlAttr(sectionLabelMap.rewards)}</span></nav>
       <h1>${escapeHtmlAttr(meta.title)}</h1>
       <p>${escapeHtmlAttr(meta.description)}</p>
       <section>
-        <h2>How to Earn Points on LayarDrama (17:00 UTC Reset)</h2>
+        <h2>How to Earn Points &amp; GRAM Spin Tickets (17:00 UTC Reset)</h2>
         <ul>
           <li>First-login welcome bonus: +10,000 points credited automatically on your first sign-in (once per account).</li>
           <li>Watch short dramas &amp; movies actively (normal 1x speed): +40 points per minute automatically (up to 60 minutes/day) × account level multiplier (Bronze 1.0x up to Platinum 1.6x).</li>
-          <li>Daily check-in &amp; 7-day streak bonus: +500 points/day (Days 1–6) and +2,000 points on Day 7 (5,000 points/week total, resets at 17:00 UTC).</li>
-          <li>Daily milestone bonuses (manual claim once reached): +300 points (15 min), +600 points (30 min), and +1,200 points (60 min), within a 5,500 daily watch points cap.</li>
+          <li>Daily check-in &amp; 7-day streak bonus: +500 points/day (Days 1–6) and +2,000 points on Day 7 (resets at 17:00 UTC).</li>
+          <li>Daily milestone bonuses: +300 points (15 min), +600 points (30 min), and +1,200 points (60 min), within a 5,500 daily watch points cap.</li>
           <li>Episode completion light mission: +500 points per verified completed episode (up to 3 episodes/day).</li>
-          <li>Daily social share task: +500 points once per daily cycle (resets at 17:00 UTC).</li>
-          <li>LayarDrama Referral Program: +200 points Bind Referral Bonus, +5,000 points Main Referral Bonus once your friend completes 1 hour of verified watch time, plus ongoing +500 points per extra 1 hour your qualified referral keeps watching (up to +5,000 ongoing points).</li>
-          <li>Telegram Mini App Lucky Spin: Exchange 1,000 points for 1x Spin to win Gram rewards (0.001 – 0.1 Gram).</li>
+          <li>Daily movie link share task: +500 points once per daily cycle (resets at 17:00 UTC).</li>
+          <li>15-Minute Valid Referral = +1 Spin: +200 points Bind Referral Bonus, plus +1 Spin ticket granted automatically and idempotently once your invited friend reaches 15 minutes (900 seconds) of active watch time.</li>
+          <li>Swap Points to Spin &amp; GRAM Wheel: Exchange 1,000 points per 1x Spin ticket and play the Putar (3x3 Grid) or Wheel mode to win Telegram GRAM tokens, free spins, or bonus points.</li>
         </ul>
       </section>
       <section>
-        <h2>Points Conversion &amp; Official Payout Methods</h2>
-        <p>100,000 points = 1 USDT ($1.00 USD). Minimum global withdrawal 5.00 USDT ($5.00 USD) via PayPal, Wise, and USDT (Polygon, TRC20, BEP20, ERC20).</p>
+        <h2>Telegram Channel Verification &amp; GRAM Token Withdrawal (Min. 5 GRAM)</h2>
+        <p>Join and verify membership in the official LayarDrama Telegram Channel to unlock claims. Withdrawals are processed exclusively in Telegram GRAM tokens via Telegram Wallet or TON Wallet starting from 5 GRAM.</p>
       </section>
-      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/tg">Telegram Mini App</a></nav>
+      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/tg">Telegram Mini App Spin GRAM</a></nav>
     </main>`;
     return injectRootSsrMarkup(withHead, ssrRewardsHtml);
   }
@@ -7491,6 +7492,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           streakCount: dbUser?.streakCount || 1,
           lastVisitDate: dbUser?.lastVisitDate || getJakartaDateKey(),
           isVip: Boolean(dbUser?.isVip),
+          referralCode: buildReferralCodeForUser(session.uid),
         },
       });
     } catch (err) {
@@ -7654,6 +7656,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           streakCount: synced?.streakCount || 1,
           lastVisitDate: synced?.lastVisitDate || getJakartaDateKey(),
           isVip: Boolean(synced?.isVip),
+          referralCode: buildReferralCodeForUser(uid),
         },
       });
     } catch (err) {
@@ -7798,6 +7801,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           streakCount: dbUser.streakCount || 1,
           lastVisitDate: dbUser.lastVisitDate || getJakartaDateKey(),
           isVip: Boolean(dbUser.isVip),
+          referralCode: buildReferralCodeForUser(dbUser.uid),
         },
       });
     } catch (err) {
@@ -7935,6 +7939,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           streakCount: dbUser.streakCount || 1,
           lastVisitDate: dbUser.lastVisitDate || getJakartaDateKey(),
           isVip: Boolean(dbUser.isVip),
+          referralCode: buildReferralCodeForUser(dbUser.uid),
         },
       });
     } catch (err) {
@@ -8377,112 +8382,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     });
   }
 
-  function validatePayoutDestinationAccount(
-    method: PayoutMethod,
-    rawDestination: string,
-    rawBankCode?: string
-  ): { valid: boolean; normalized: string; bankCode?: string; error?: string } {
-    const trimmed = rawDestination.trim();
-    if (!trimmed) {
-      return { valid: false, normalized: '', error: 'Destination account is required' };
-    }
-    if (trimmed.length > 160) {
-      return { valid: false, normalized: '', error: 'Destination account is too long' };
-    }
-
-    switch (method) {
-      case 'dana':
-      case 'ovo':
-      case 'gopay':
-      case 'shopeepay':
-      case 'linkaja': {
-        const digitsOnly = trimmed.replace(/[\s\-().]/g, '');
-        if (!/^(\+?62|0)8[0-9]{7,13}$/.test(digitsOnly)) {
-          return {
-            valid: false,
-            normalized: trimmed,
-            error: 'Masukkan nomor HP/e-wallet Indonesia yang valid (contoh: 0812xxxxxxxx).',
-          };
-        }
-        return { valid: true, normalized: digitsOnly };
-      }
-      case 'bank_transfer': {
-        const bankCode = cleanText(rawBankCode).toUpperCase();
-        const bankOpt = INDONESIAN_BANK_OPTIONS.find((b) => b.code === bankCode);
-        if (!bankOpt) {
-          return {
-            valid: false,
-            normalized: trimmed,
-            error: 'Pilih bank Indonesia tujuan (BCA, BRI, BNI, Mandiri, BSI, CIMB, Jago, SeaBank, Permata, BTN).',
-          };
-        }
-        const digits = trimmed.replace(/[^0-9]/g, '');
-        if (digits.length < bankOpt.minDigits || digits.length > bankOpt.maxDigits) {
-          return {
-            valid: false,
-            normalized: trimmed,
-            bankCode: bankOpt.code,
-            error: `Nomor rekening ${bankOpt.shortName} harus ${bankOpt.minDigits}–${bankOpt.maxDigits} digit angka.`,
-          };
-        }
-        return {
-          valid: true,
-          normalized: `${bankOpt.shortName} - ${digits}`,
-          bankCode: bankOpt.code,
-        };
-      }
-      case 'paypal': {
-        if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed)) {
-          return {
-            valid: false,
-            normalized: trimmed,
-            error: 'Please enter a valid PayPal email address.',
-          };
-        }
-        return { valid: true, normalized: trimmed.toLowerCase() };
-      }
-      case 'wise': {
-        const isEmail = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed);
-        const isWiseTagOrIban = /^[@a-zA-Z0-9._-]{4,80}$/.test(trimmed);
-        if (!isEmail && !isWiseTagOrIban) {
-          return {
-            valid: false,
-            normalized: trimmed,
-            error: 'Please enter a valid Wise email, @wisetag, or account ID.',
-          };
-        }
-        return { valid: true, normalized: isEmail ? trimmed.toLowerCase() : trimmed };
-      }
-      case 'usdt_polygon':
-      case 'usdt_bep20':
-      case 'usdt_erc20': {
-        if (!/^0x[a-fA-F0-9]{40}$/.test(trimmed)) {
-          const netLabel =
-            method === 'usdt_polygon'
-              ? 'Polygon'
-              : method === 'usdt_bep20'
-              ? 'BEP20 (BNB Smart Chain)'
-              : 'ERC20 (Ethereum)';
-          return {
-            valid: false,
-            normalized: trimmed,
-            error: `Please enter a valid ${netLabel} (0x...) wallet address.`,
-          };
-        }
-        return { valid: true, normalized: trimmed };
-      }
-      case 'usdt_trc20': {
-        if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(trimmed)) {
-          return {
-            valid: false,
-            normalized: trimmed,
-            error: 'Please enter a valid TRON TRC20 (T...) wallet address.',
-          };
-        }
-        return { valid: true, normalized: trimmed };
-      }
-    }
-  }
+  // Legacy bank/ewallet/USDT destination validation removed; withdrawals are exclusively GRAM token via Telegram Wallet / TON Wallet.
 
   function verifyAdminPayoutAuth(req: Request, res: Response): boolean {
     res.setHeader('Cache-Control', 'no-store');
@@ -8542,8 +8442,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ok: true,
         dbConnected: isDatabaseEnabled(),
         config,
-        banks: INDONESIAN_BANK_OPTIONS,
-        usdtNetworks: USDT_NETWORK_OPTIONS,
+        gramClaimMethods: Array.from(ALLOWED_GRAM_CLAIM_METHODS),
       });
     } catch (err) {
       res.status(500).json({
@@ -8977,145 +8876,28 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
-  app.post('/api/points/redeem', async (req: Request, res: Response) => {
-    try {
-      const { session, viaCookie } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      if (viaCookie && !isTrustedSameOriginMutation(req)) {
-        res.status(403).json({ ok: false, error: 'Untrusted origin' });
-        return;
-      }
-      const isId = isIndonesianRequest(req);
-      if (isEndpointRateLimited(`redeem:${session.uid}`, 8, 60_000)) {
-        res.status(429).json({
-          ok: false,
-          error: isId
-            ? 'Terlalu banyak permintaan penarikan. Silakan tunggu sebentar.'
-            : 'Too many payout requests. Please wait a moment.',
-        });
-        return;
-      }
-
-      let methodRaw = cleanText(req.body?.method).toLowerCase();
-      if (methodRaw === 'usdt') {
-        const net = cleanText(req.body?.network, 'polygon').toLowerCase();
-        methodRaw = net.startsWith('usdt_') ? net : `usdt_${net}`;
-      }
-      if (!ALLOWED_PAYOUT_METHODS.has(methodRaw as PayoutMethod)) {
-        res.status(400).json({ ok: false, error: 'Unsupported payout method' });
-        return;
-      }
-      const method = methodRaw as PayoutMethod;
-
-      const pointsSpent = Math.floor(Number(req.body?.pointsSpent) || 0);
-      if (!Number.isFinite(pointsSpent) || pointsSpent <= 0 || pointsSpent > 10_000_000) {
-        res.status(400).json({ ok: false, error: 'Invalid points amount' });
-        return;
-      }
-
-      const accountHolderName = cleanText(req.body?.accountHolderName).slice(0, 100);
-      if (accountHolderName.length < 2) {
-        res.status(400).json({
-          ok: false,
-          error: 'Account holder / recipient name is required (min 2 chars)',
-        });
-        return;
-      }
-
-      const destCheck = validatePayoutDestinationAccount(
-        method,
-        String(req.body?.destinationAccount || ''),
-        cleanText(req.body?.bankCode)
-      );
-      if (!destCheck.valid) {
-        res.status(400).json({
-          ok: false,
-          error: destCheck.error || 'Invalid destination account',
-        });
-        return;
-      }
-
-      const idempotencyKey = cleanText(
-        req.body?.idempotencyKey ?? req.headers['idempotency-key']
-      ).slice(0, 80);
-
-      const cfg = getPayoutRuntimeConfig();
-      const result = await createPayoutRequestInDb({
-        userId: session.uid,
-        pointsSpent,
-        method,
-        destinationAccount: destCheck.normalized,
-        accountHolderName,
-        displayName: session.displayName,
-        bankCode: destCheck.bankCode,
-        network: cleanText(req.body?.network).slice(0, 24) || undefined,
-        idempotencyKey: idempotencyKey || undefined,
-      });
-
-      res.setHeader('Cache-Control', 'no-store');
-      if (!result.ok) {
-        const isIdrMethod = [
-          'dana',
-          'ovo',
-          'gopay',
-          'shopeepay',
-          'linkaja',
-          'bank_transfer',
-        ].includes(method);
-        const message =
-          result.reason === 'below_minimum'
-            ? isIdrMethod
-              ? isId
-                ? `Minimum penarikan Rupiah adalah Rp ${cfg.minPayoutIdr.toLocaleString('id-ID')} (${result.minRequiredPoints} poin)`
-                : `Minimum IDR withdrawal is Rp ${cfg.minPayoutIdr.toLocaleString('en-US')} (${result.minRequiredPoints} points)`
-              : `Minimum Global withdrawal is $${cfg.minPayoutUsd.toFixed(2)} USD (${result.minRequiredPoints} points)`
-            : result.reason === 'insufficient_balance'
-            ? isId
-              ? 'Saldo poin aktif tidak mencukupi untuk penarikan ini.'
-              : 'Insufficient points balance for this withdrawal.'
-            : result.reason === 'invalid_method_details'
-            ? isId
-              ? 'Detail metode atau kode bank tujuan tidak valid.'
-              : 'Invalid payout method or bank code details.'
-            : 'Unable to submit payout request';
-        res.status(400).json({
-          ok: false,
-          reason: result.reason,
-          minRequiredPoints: result.minRequiredPoints,
-          minPayoutIdr: cfg.minPayoutIdr,
-          minPayoutUsd: cfg.minPayoutUsd,
-          error: message,
-          summary: result.summary,
-          config: cfg,
-        });
-        return;
-      }
-
-      if (!result.deduplicated && result.payout) {
-        void notifyAdminTelegramNewWithdrawal({
-          payout: result.payout,
-          destinationAccountRaw: destCheck.normalized,
-          userId: session.uid,
-          userEmail: session.email,
-          userDisplayName: session.displayName,
-          levelInfo: result.summary?.levelInfo,
-        }).catch(() => {});
-      }
-
-      res.status(result.deduplicated ? 200 : 201).json({
-        ok: true,
-        deduplicated: Boolean(result.deduplicated),
-        idempotentReplay: Boolean(result.deduplicated),
-        payout: result.payout,
-        summary: result.summary,
-        config: cfg,
-      });
-    } catch (err) {
-      handlePointsDbError(res, err, 'Failed to create payout request');
+  app.post('/api/points/redeem', (req: Request, res: Response) => {
+    const { session, viaCookie } = extractAuthSessionFromRequest(req);
+    if (!session) {
+      res.status(401).json({ ok: false, error: 'Authentication required' });
+      return;
     }
+    if (viaCookie && !isTrustedSameOriginMutation(req)) {
+      res.status(403).json({ ok: false, error: 'Untrusted origin' });
+      return;
+    }
+    const isId = isIndonesianRequest(req);
+    const cfg = getPayoutRuntimeConfig();
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(410).json({
+      ok: false,
+      reason: 'legacy_payout_removed',
+      minGramWithdraw: cfg.minGramWithdraw,
+      config: cfg,
+      error: isId
+        ? `Penarikan e-wallet, bank, dan USDT telah dihapus. Tukarkan poin ke tiket Spin dan tarik token GRAM (minimal ${cfg.minGramWithdraw} GRAM) via Telegram Mini App.`
+        : `E-wallet, bank, and USDT payouts have been retired. Swap points for Spin tickets and withdraw Telegram GRAM tokens (minimum ${cfg.minGramWithdraw} GRAM) via Telegram Mini App.`,
+    });
   });
 
   // --- Referral Program (1-Hour Verified Active Watch) & Watch Heartbeat ---
@@ -9549,14 +9331,20 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   app.get('/api/tg/config', (_req: Request, res: Response) => {
     const botUsername = getTelegramBotUsername();
     const payoutCfg = getPayoutRuntimeConfig();
+    const telegramChannelUsername = getTelegramChannelUsername();
+    const telegramChannelUrl = getTelegramChannelUrl();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       botUsername,
       webAppUrl: `https://t.me/${botUsername}/app`,
+      telegramChannelUsername,
+      telegramChannelUrl,
       spinCostPoints: getSpinCostPoints(),
       minClaimGramMicros: getMinClaimGramMicros(),
       minClaimGram: Number((getMinClaimGramMicros() / 1_000_000).toFixed(4)),
+      minGramWithdraw: getMinGramWithdraw(),
+      gramClaimMethods: Array.from(ALLOWED_GRAM_CLAIM_METHODS),
       referralSpinQualifySeconds: payoutCfg.referralSpinQualifySeconds,
       segments: SPIN_SEGMENTS,
       botTokenConfigured: Boolean(getTelegramBotToken()),
@@ -9603,9 +9391,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         displayName: tgAccount.displayName,
       }).catch(() => null);
 
-      const candidateRefCode = cleanText(
-        req.body?.referralCode || verification.startParam
-      ).toUpperCase();
+      const parsedStart = parseTelegramStartParam(verification.startParam);
+      const explicitRefCode = cleanText(req.body?.referralCode).toUpperCase();
+      const candidateRefCode =
+        (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(explicitRefCode) ? explicitRefCode : '') ||
+        parsedStart.referralCode ||
+        '';
       const referralBindResult = /^(?:LD|KD)[A-F0-9]{6,12}$/.test(candidateRefCode)
         ? await bindReferralForUserInDb({
             refereeUid: tgAccount.uid,
@@ -9651,6 +9442,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ok: true,
         sessionToken,
         firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
+        startContext: parsedStart,
         referralBindResult: referralBindResult
           ? {
               bound: referralBindResult.bound,
@@ -9665,6 +9457,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           photoURL: tgAccount.photoURL,
           telegramId: tgAccount.telegramId,
           telegramUsername: tgAccount.telegramUsername,
+          referralCode: wallet.referralCode,
         },
         wallet,
       });
@@ -9694,6 +9487,66 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to load Mini App wallet',
+      });
+    }
+  });
+
+  app.post('/api/tg/verify-channel', async (req: Request, res: Response) => {
+    try {
+      const { session, viaCookie } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`tg-ch:${session.uid}`, 15, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering memeriksa keanggotaan channel. Tunggu sebentar.',
+        });
+        return;
+      }
+
+      const result = await verifyTelegramChannelMembership({ userId: session.uid });
+      res.setHeader('Cache-Control', 'no-store');
+      if (!result.ok) {
+        const status =
+          result.reason === 'bot_token_not_configured' ||
+          result.reason === 'channel_not_configured'
+            ? 503
+            : 400;
+        res.status(status).json({
+          ok: false,
+          joined: false,
+          reason: result.reason,
+          channelUsername: result.channelUsername,
+          channelUrl: result.channelUrl,
+          error: result.error || 'Gagal memverifikasi keanggotaan channel Telegram.',
+        });
+        return;
+      }
+
+      const wallet = await getTelegramWalletSummary(session.uid, {
+        displayName: session.displayName,
+        photoURL: session.photoURL,
+        timeZone: extractUserTimeZone(req),
+      });
+
+      res.json({
+        ok: true,
+        joined: result.joined,
+        status: result.status,
+        channelUsername: result.channelUsername,
+        channelUrl: result.channelUrl,
+        wallet,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to verify Telegram channel membership',
       });
     }
   });
@@ -9809,6 +9662,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         spin: result.spin,
         segmentIndex: result.segmentIndex,
         spinTickets: result.spinTickets,
+        pointsBalance: result.pointsBalance,
         gramBalanceMicros: result.gramBalanceMicros,
         gramBalance: result.gramBalance,
         wallet,
@@ -9833,14 +9687,26 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         return;
       }
       if (isEndpointRateLimited(`tg-claim:${session.uid}`, 8, 60_000)) {
-        res.status(429).json({ ok: false, error: 'Terlalu banyak pengajuan klaim Gram.' });
+        res.status(429).json({ ok: false, error: 'Terlalu banyak pengajuan klaim Token GRAM.' });
         return;
       }
 
       const gramAmount = Number(req.body?.gramAmount) || 0;
-      const method = cleanText(req.body?.method, 'dana').toLowerCase();
+      const method = cleanText(req.body?.method, 'telegram_wallet').toLowerCase();
       const destinationAccount = cleanText(req.body?.destinationAccount);
       const accountHolderName = cleanText(req.body?.accountHolderName);
+      const isId = isIndonesianRequest(req);
+
+      if (!ALLOWED_GRAM_CLAIM_METHODS.has(method)) {
+        res.status(400).json({
+          ok: false,
+          reason: 'invalid_input',
+          error: isId
+            ? 'Penarikan hanya mendukung Token GRAM Telegram melalui Telegram Wallet atau TON Wallet.'
+            : 'Withdrawals only support Telegram GRAM tokens via Telegram Wallet or TON Wallet.',
+        });
+        return;
+      }
 
       const result = await createGramClaim({
         userId: session.uid,
@@ -9852,24 +9718,28 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
       res.setHeader('Cache-Control', 'no-store');
       if (!result.ok) {
-        const isId = isIndonesianRequest(req);
-        res.status(400).json({
+        const statusCode = result.reason === 'channel_not_joined' ? 403 : 400;
+        res.status(statusCode).json({
           ok: false,
           reason: result.reason,
           minClaimGram: result.minClaimGram,
           gramBalance: result.gramBalance,
           error:
-            result.reason === 'below_minimum'
+            result.reason === 'channel_not_joined'
               ? isId
-                ? `Minimal klaim adalah ${result.minClaimGram} Gram.`
-                : `Minimum claim is ${result.minClaimGram} Gram.`
+                ? 'Gabung & verifikasi Channel Telegram resmi terlebih dahulu sebelum menarik Token GRAM.'
+                : 'Please join and verify our official Telegram Channel before withdrawing GRAM tokens.'
+              : result.reason === 'below_minimum'
+              ? isId
+                ? `Minimal penarikan adalah ${result.minClaimGram} GRAM.`
+                : `Minimum withdrawal is ${result.minClaimGram} GRAM.`
               : result.reason === 'insufficient_gram'
               ? isId
-                ? 'Saldo Gram tidak mencukupi untuk klaim ini.'
-                : 'Insufficient Gram balance for this claim.'
+                ? 'Saldo Token GRAM tidak mencukupi untuk penarikan ini.'
+                : 'Insufficient GRAM token balance for this withdrawal.'
               : isId
-              ? 'Pastikan metode, nomor tujuan, dan nama penerima terisi dengan benar.'
-              : 'Please fill in a valid payout method, account destination, and recipient name.',
+              ? 'Pastikan metode (Telegram Wallet / TON Wallet), alamat/username tujuan, dan nama penerima terisi benar.'
+              : 'Please fill in a valid GRAM wallet method, destination address/username, and recipient name.',
         });
         return;
       }
@@ -10519,6 +10389,25 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               provider: dbById.provider,
               slug: cleanSlug,
             },
+          });
+          return;
+        }
+        const homeHitById =
+          (await findDramaBySlugInHomeCache(bookIdParam, providerHint)) ||
+          (await findDramaBySlugInApiCache(bookIdParam, providerHint));
+        if (homeHitById) {
+          const cleanSlug = resolveCanonicalDramaSlug({
+            title: homeHitById.title,
+            slug: homeHitById.slug,
+            bookId: homeHitById.bookId,
+            provider: homeHitById.provider,
+          });
+          res.json({
+            ok: true,
+            dramaId: homeHitById.bookId,
+            provider: homeHitById.provider,
+            slug: cleanSlug,
+            drama: { ...homeHitById, slug: cleanSlug },
           });
           return;
         }
@@ -12962,12 +12851,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         isPrivateResponse = true;
         const tgMetaTitle =
           ssrLang === 'id'
-            ? 'LayarDrama Mini App Telegram — Tukar Poin, Lucky Spin & Hadiah Gram'
-            : 'LayarDrama Telegram Mini App — Exchange Points, Lucky Spin & Gram Rewards';
+            ? 'LayarDrama Mini App Telegram — Putar Spin, Tukar Poin & Token GRAM'
+            : 'LayarDrama Telegram Mini App — Spin Wheel, Swap Points & GRAM Tokens';
         const tgMetaDesc =
           ssrLang === 'id'
-            ? 'Putar Lucky Spin di Telegram Mini App LayarDrama, tukarkan 1.000 poin menjadi tiket spin, menangkan hadiah Gram, dan ajukan klaim saldo langsung.'
-            : 'Play Lucky Spin in LayarDrama Telegram Mini App, exchange 1,000 points per spin ticket, win Gram rewards, and claim your Gram balance.';
+            ? 'Putar spin mode Grid & Roda di Telegram Mini App LayarDrama, tukarkan 1.000 poin per tiket spin, undang teman nonton 15 menit (+1 Spin), verifikasi Channel Telegram, dan tarik Token GRAM (Min. 5 GRAM).'
+            : 'Play Putar Grid & Wheel spin in LayarDrama Telegram Mini App, swap 1,000 points per spin ticket, invite friends to watch 15 min (+1 Spin), verify Telegram Channel, and withdraw GRAM tokens (Min. 5 GRAM).';
         html = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
           '</head>',
           `

@@ -14,12 +14,14 @@ import {
   Lock,
   Play,
   Plus,
+  Send,
   Share2,
   Star,
   Tag,
   Tv,
   Users,
 } from 'lucide-react';
+import { buildTelegramDramaDeepLink } from '../config/auth';
 import { useDramaContext } from '../context/DramaContext';
 import { getProviderAdapter } from '../services/dramaProviders';
 import {
@@ -106,6 +108,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
     getDramaRating,
     setDramaRating,
     isEpisodeUnlocked,
+    userReferralCode,
   } = useDramaContext();
 
   const [drama, setDrama] = useState<DramaItem | null>(initialDrama);
@@ -549,7 +552,9 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
             className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-full bg-[#141418] hover:bg-[#1D1D24] border border-white/10 text-xs sm:text-sm font-semibold text-white transition-colors"
           >
             <Share2 className="w-4 h-4 cd-accent-text" />
-            <span className="hidden sm:inline">{t.engagement.shareDrama}</span>
+            <span className="hidden sm:inline">
+              {language === 'id' ? 'Bagikan Link Film' : t.engagement.shareDrama}
+            </span>
           </button>
         </div>
       </div>
@@ -757,9 +762,29 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
                 className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-semibold text-white transition-colors"
               >
                 <Share2 className="w-4 h-4 text-[#D4AF37]" />
-                <span>{t.engagement.shareDrama}</span>
+                <span>
+                  {language === 'id' ? 'Bagikan Link Film' : t.engagement.shareDrama}
+                </span>
               </button>
             </div>
+
+            <a
+              href={buildTelegramDramaDeepLink({
+                bookId: drama.bookId || bookId,
+                episodeNumber: primaryEpisode,
+                referralCode: userReferralCode,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-xs sm:text-sm font-semibold text-sky-200 transition-colors"
+            >
+              <Send className="w-4 h-4 text-sky-300" />
+              <span>
+                {language === 'id'
+                  ? 'Buka di Telegram Mini App'
+                  : 'Open in Telegram Mini App'}
+              </span>
+            </a>
           </div>
 
           {/* Star Rating Row */}

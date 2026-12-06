@@ -13,9 +13,10 @@ import {
 import { useDramaContext } from '../context/DramaContext';
 import { ProviderBadge } from './ProviderBadge';
 import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
+import { buildTelegramDramaDeepLink } from '../config/auth';
 import {
   buildDescriptivePosterAlt,
-  getDramaPath,
+  resolveCanonicalDramaSlug,
   slugifyDramaTitle,
 } from '../utils/seo';
 import type { DramaItem } from '../types/drama';
@@ -31,15 +32,22 @@ interface ShareDramaModalProps {
 
 export function buildDramaDeepLink(
   drama: DramaItem,
-  _episodeNumber = 1
+  episodeNumber = 1,
+  referralCode?: string | null
 ): string {
-  const detailPath = getDramaPath(
-    drama.bookId,
-    drama.title,
-    drama.provider,
-    drama.slug
-  );
-  return `${DEFAULT_SITE_ORIGIN}${detailPath}`;
+  const cleanSlug = resolveCanonicalDramaSlug({
+    title: drama.title,
+    slug: drama.slug,
+    bookId: drama.bookId,
+    provider: drama.provider,
+  });
+  const safeEp = Math.max(1, Math.floor(Number(episodeNumber) || 1));
+  const cleanRef = (referralCode || '').trim().toUpperCase();
+  const hasRef = /^(?:LD|KD)[A-F0-9]{6,12}$/.test(cleanRef);
+  const query = hasRef
+    ? `?ep=${safeEp}&ref=${encodeURIComponent(cleanRef)}`
+    : `?ep=${safeEp}`;
+  return `${DEFAULT_SITE_ORIGIN}/drama/${encodeURIComponent(cleanSlug)}${query}`;
 }
 
 function loadCorsImage(url: string): Promise<HTMLImageElement | null> {
@@ -297,6 +305,7 @@ export const ShareDramaModal: React.FC<ShareDramaModalProps> = ({
   const {
     t,
     user,
+    userReferralCode,
     language,
     getAuthHeaders,
     refreshPointsBalance,
@@ -341,14 +350,19 @@ export const ShareDramaModal: React.FC<ShareDramaModalProps> = ({
 
   if (!open || !drama) return null;
 
-  const deepLink = buildDramaDeepLink(drama, episodeNumber);
+  const deepLink = buildDramaDeepLink(drama, episodeNumber, userReferralCode);
+  const tgMiniAppLink = buildTelegramDramaDeepLink({
+    bookId: drama.bookId,
+    episodeNumber,
+    referralCode: userReferralCode,
+  });
   const isSingleMovieShare =
     (drama.mediaType === 'movie' ||
       drama.provider === 'LK21' ||
       drama.provider === 'LookSeries') &&
     (drama.chapterCount || 1) <= 1;
   const shareBadgeLabel = isSingleMovieShare ? 'Full HD' : `EP ${episodeNumber}`;
-  const viralCaption = `🔥 Nonton gratis "${drama.title}" (${shareBadgeLabel}) di LayarDrama [${drama.provider}]!\n\nStreaming HD Sub Indo & multi-bahasa: ${deepLink}`;
+  const viralCaption = `🔥 Nonton gratis "${drama.title}" (${shareBadgeLabel}) di LayarDrama [${drama.provider}]!\n\nStreaming HD Sub Indo & klaim poin: ${deepLink}\nMini App Telegram: ${tgMiniAppLink}`;
   const downloadFilename = `${slugifyDramaTitle(drama.title)}-ep${episodeNumber}-spoiler-card.png`;
 
   const copyWithFallback = async (text: string): Promise<boolean> => {
@@ -610,27 +624,54 @@ export const ShareDramaModal: React.FC<ShareDramaModalProps> = ({
             )}
           </div>
 
-          {/* Clean Canonical Deep Link Copy Strip */}
-          <div className="flex items-center gap-2 p-2 rounded-xl bg-[#0D0C10] border border-white/10">
-            <input
-              type="text"
-              readOnly
-              value={deepLink}
-              aria-label="Shareable drama URL"
-              className="flex-1 min-w-0 bg-transparent text-[11px] text-[#D4D4D8] px-2 focus:outline-none truncate"
-            />
-            <button
-              type="button"
-              onClick={handleCopyDirectLink}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              {linkCopied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
+          {/* Bagikan Link Film (Episode + Referral Deep Link) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-semibold">
+              <span className="text-[#D4D4D8]">
+                {language === 'id' ? 'Bagikan Link Film' : 'Share Film Link'}
+              </span>
+              {userReferralCode && (
+                <span className="text-amber-300 font-mono">
+                  REF: {userReferralCode}
+                </span>
               )}
-              <span>{linkCopied ? t.engagement.linkCopied : t.engagement.copyLink}</span>
-            </button>
+            </div>
+            <div className="flex items-center gap-2 p-2 rounded-xl bg-[#0D0C10] border border-white/10">
+              <input
+                type="text"
+                readOnly
+                value={deepLink}
+                aria-label="Shareable drama URL"
+                className="flex-1 min-w-0 bg-transparent text-[11px] text-[#D4D4D8] px-2 focus:outline-none truncate font-mono"
+              />
+              <button
+                type="button"
+                onClick={handleCopyDirectLink}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                {linkCopied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{linkCopied ? t.engagement.linkCopied : t.engagement.copyLink}</span>
+              </button>
+            </div>
+
+            <a
+              href={tgMiniAppLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => completeShareAction('telegram')}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Send className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>
+                {language === 'id'
+                  ? 'Buka di Telegram Mini App'
+                  : 'Open in Telegram Mini App'}
+              </span>
+            </a>
           </div>
 
           {/* Primary Actions: Download Canvas PNG + Copy Viral Caption */}

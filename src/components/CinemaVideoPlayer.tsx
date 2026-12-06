@@ -62,6 +62,7 @@ import {
   triggerVideoEpisodeRedirectAd,
 } from '../utils/adMonetization';
 import { useDramaContext } from '../context/DramaContext';
+import { buildTelegramDramaDeepLink } from '../config/auth';
 import { formatCanonicalTime, formatEpisodeNumberLabel } from '../i18n/helpers';
 import {
   buildDescriptivePosterAlt,
@@ -265,6 +266,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     getEpisodeComments,
     addEpisodeComment,
     claimEpisodeBonus,
+    userReferralCode,
   } = useDramaContext();
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -4829,8 +4831,27 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#18181F] border border-white/10 hover:border-[var(--cd-accent)] text-xs font-semibold text-white"
                 >
                   <Share2 className="w-3.5 h-3.5 cd-accent-text" />
-                  <span>{t.player.shareDrama}</span>
+                  <span>
+                    {language === 'id' ? 'Bagikan Link Film' : t.player.shareDrama}
+                  </span>
                 </button>
+                <a
+                  href={buildTelegramDramaDeepLink({
+                    bookId: drama.bookId,
+                    episodeNumber,
+                    referralCode: userReferralCode,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-xs font-semibold text-sky-200 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5 text-sky-300" />
+                  <span>
+                    {language === 'id'
+                      ? 'Buka di Telegram Mini App'
+                      : 'Open in Telegram Mini App'}
+                  </span>
+                </a>
                 {hasNext && (
                   <button
                     type="button"
