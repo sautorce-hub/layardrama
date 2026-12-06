@@ -532,7 +532,7 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
           {logoStage < 2 && officialLogoUrl ? (
-            <div className="w-8 h-8 rounded-lg bg-[#0D0D11] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-8 h-8 rounded-lg bg-[#120B24] border border-violet-500/25 p-1 flex items-center justify-center shrink-0 overflow-hidden">
               <img
                 src={logoStage === 0 ? officialLogoUrl : proxiedLogoUrl}
                 alt={`${adapter?.label ?? provider} official logo`}
@@ -573,7 +573,7 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
                   })
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full bg-[var(--cd-surface)] border border-[var(--cd-border)] hover:border-[var(--cd-accent)] text-xs font-medium text-[#D4AF37] hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full bg-[var(--cd-surface)] border border-[var(--cd-border)] hover:border-[var(--cd-accent)] text-xs font-medium text-violet-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <span>{t.nav.explore}</span>
             </a>
@@ -594,7 +594,7 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
       </div>
 
       {isDedicatedPage && (
-        <div className="mb-5 rounded-2xl bg-[#111014] border border-white/10 p-4 sm:p-5 space-y-2.5">
+        <div className="mb-5 rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 sm:p-5 space-y-2.5">
           <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
             {providerSeo.intro}
           </p>
@@ -759,10 +759,10 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
       {isDedicatedPage && (
         <section
           aria-label="Frequently Asked Questions"
-          className="mt-8 rounded-2xl bg-[#111014] border border-white/10 p-5 sm:p-6 space-y-3"
+          className="mt-8 rounded-2xl bg-[#120B24] border border-violet-500/20 p-5 sm:p-6 space-y-3"
         >
           <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <HelpCircle className="w-4 h-4 text-[#D4AF37]" />
+            <HelpCircle className="w-4 h-4 text-violet-300" />
             <h2>
               {language === 'id'
                 ? `Pertanyaan Umum Katalog ${providerSeo.displayName}`

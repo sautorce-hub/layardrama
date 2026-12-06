@@ -5,11 +5,11 @@ import {
   CheckCircle2,
   Clapperboard,
   Clock,
-  Coins,
   Compass,
   Crown,
   Flame,
   FolderOpen,
+  Gift,
   Heart,
   History,
   Lock,
@@ -20,12 +20,10 @@ import {
   User,
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
-import { RewardsPayoutSection } from './RewardsPayoutSection';
 import {
   DEFAULT_SITE_ORIGIN,
   SUPPORTED_LANGUAGES,
   formatCanonicalDate,
-  getLanguageIntlLocale,
 } from '../i18n/helpers';
 import {
   buildDescriptivePosterAlt,
@@ -49,15 +47,14 @@ interface UserDashboardProps {
   onBackToHome: () => void;
   initialSubTab?: DashboardSubTab;
   initialWatchlistCategory?: 'movie' | 'drama';
-  standaloneRewards?: boolean;
 }
 
-type DashboardSubTab = 'profile' | 'rewards' | 'watchlist' | 'history' | 'comments';
+type DashboardSubTab = 'profile' | 'watchlist' | 'history' | 'comments';
 
 const ACCENT_OPTIONS: { id: AccentThemeId; label: string; hex: string }[] = [
-  { id: 'crimson', label: 'Crimson Noir', hex: '#EF4444' },
-  { id: 'gold', label: 'Espresso Gold', hex: '#D4AF37' },
-  { id: 'rose', label: 'Royal Rose', hex: '#E11D48' },
+  { id: 'violet', label: 'Neon Violet', hex: '#8B5CF6' },
+  { id: 'fuchsia', label: 'Royal Fuchsia', hex: '#D946EF' },
+  { id: 'indigo', label: 'Deep Indigo', hex: '#6366F1' },
   { id: 'emerald', label: 'Emerald Jade', hex: '#10B981' },
 ];
 
@@ -67,7 +64,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   onBackToHome,
   initialSubTab = 'profile',
   initialWatchlistCategory = 'movie',
-  standaloneRewards = false,
 }) => {
   const {
     t,
@@ -75,9 +71,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     user,
     authLoading,
     streak,
-    pointsBalance,
-    accountLevelInfo,
-    refreshPointsBalance,
     openAuthModal,
     updateUserProfile,
     loadUserCommentHistory,
@@ -108,12 +101,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   useEffect(() => {
     setWatchlistCategory(initialWatchlistCategory);
   }, [initialWatchlistCategory]);
-
-  useEffect(() => {
-    if (user) {
-      void refreshPointsBalance();
-    }
-  }, [refreshPointsBalance, user]);
 
   useEffect(() => {
     const onNav = (evt: Event) => {
@@ -225,14 +212,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       icon: <Settings className="w-4 h-4" />,
     },
     {
-      id: 'rewards',
-      label:
-        user && typeof pointsBalance === 'number'
-          ? `${t.rewards.navLabel} (${pointsBalance.toLocaleString()})`
-          : t.rewards.navLabel,
-      icon: <Coins className="w-4 h-4 text-[#D4AF37]" />,
-    },
-    {
       id: 'watchlist',
       label: `${t.nav.watchlist} (${myListItems.length})`,
       icon: <Bookmark className="w-4 h-4" />,
@@ -249,65 +228,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     },
   ];
 
-  if (standaloneRewards) {
-    const rewardsSubtitleMap: Record<string, string> = {
-      id: 'Check-in WIB, bonus nonton, referral, dan tarik saldo',
-      en: 'UTC check-in, watch bonus, referrals, and withdrawals',
-      cn: 'UTC 签到、观影奖励、好友邀请与提现',
-      vi: 'Điểm danh UTC, thưởng xem phim, giới thiệu & rút tiền',
-      es: 'Registro UTC, bono por ver, referidos y retiros',
-      ko: 'UTC 출석체크, 시청 보너스, 친구 초대 및 출금',
-      ja: 'UTC チェックイン、視聴ボーナス、紹介・出金',
-      th: 'เช็กอิน UTC โบนัสรับชม ชวนเพื่อน และถอนเงิน',
-      ms: 'Daftar masuk UTC, bonus tontonan, rujukan & pengeluaran',
-      tl: 'UTC check-in, watch bonus, referrals, at withdrawals',
-    };
-    return (
-      <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-20 space-y-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-extrabold text-white tracking-tight truncate">
-              {t.rewards.tabLabel}
-            </h1>
-            <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
-              {rewardsSubtitleMap[language] || rewardsSubtitleMap.en}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {user && (
-              <button
-                type="button"
-                onClick={() => {
-                  window.dispatchEvent(
-                    new CustomEvent('kd:navigate', {
-                      detail: { tab: 'dashboard', subTab: 'profile' },
-                    })
-                  );
-                }}
-                className="px-3.5 py-2 min-h-[36px] rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white transition-colors whitespace-nowrap"
-              >
-                {t.dashboard.title}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onBackToHome}
-              className="px-3.5 py-2 min-h-[36px] rounded-full bg-[#18181D] border border-white/10 hover:border-white/30 text-xs font-semibold text-white transition-colors whitespace-nowrap"
-            >
-              {t.sections.backToHome}
-            </button>
-          </div>
-        </div>
-
-        <RewardsPayoutSection />
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 pb-16 space-y-6">
       {/* Top Account Banner & Stats */}
-      <section className="rounded-3xl bg-[var(--cd-surface)] border border-white/10 p-5 sm:p-6 space-y-5">
+      <section className="rounded-3xl bg-[var(--cd-surface)] border border-violet-500/20 p-5 sm:p-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             {user?.photoURL && !avatarBroken ? (
@@ -316,12 +240,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 alt={user.displayName}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarBroken(true)}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-white/20 shrink-0"
+                className="w-16 h-16 rounded-2xl object-cover border-2 border-violet-400/35 shrink-0"
               />
             ) : (
               <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center text-lg font-extrabold text-white border-2 border-white/15 shrink-0"
-                style={{ backgroundColor: user?.avatarColor || '#EF4444' }}
+                className="w-16 h-16 rounded-2xl flex items-center justify-center text-lg font-extrabold text-white border-2 border-violet-400/30 shrink-0"
+                style={{ backgroundColor: user?.avatarColor || '#8B5CF6' }}
               >
                 {user ? user.avatarInitials : <User className="w-7 h-7" />}
               </div>
@@ -334,7 +258,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </h1>
                 {user && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
                 {streak.isVipLayarLover && (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#D4AF37]">
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-fuchsia-300">
                     <Crown className="w-3.5 h-3.5" />
                     <span>{t.dashboard.vipActive}</span>
                   </span>
@@ -368,7 +292,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             <button
               type="button"
               onClick={onBackToHome}
-              className="px-4 py-2.5 min-h-[44px] rounded-full bg-[#18181D] border border-white/10 hover:border-white/30 text-xs font-medium text-white transition-colors"
+              className="px-4 py-2.5 min-h-[44px] rounded-full bg-[#1A1033] border border-violet-500/20 hover:border-violet-400/50 text-xs font-medium text-white transition-colors"
             >
               {t.sections.backToHome}
             </button>
@@ -376,10 +300,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </div>
 
         {/* KPI Metric Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-2 border-t border-white/10">
-          <div className="p-3.5 rounded-2xl bg-[#111015] border border-white/5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-2 border-t border-violet-500/15">
+          <div className="p-3.5 rounded-2xl bg-[#1A1033]/80 border border-violet-500/20">
             <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
-              <Bookmark className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Bookmark className="w-3.5 h-3.5 text-violet-400" />
               <span>{t.nav.watchlist}</span>
             </div>
             <p className="text-2xl font-extrabold text-white mt-1 tabular-nums">
@@ -387,7 +311,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </p>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#111015] border border-white/5">
+          <div className="p-3.5 rounded-2xl bg-[#1A1033]/80 border border-violet-500/20">
             <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
               <History className="w-3.5 h-3.5 cd-accent-text" />
               <span>{t.dashboard.statsHistory}</span>
@@ -397,9 +321,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </p>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#111015] border border-white/5">
+          <div className="p-3.5 rounded-2xl bg-[#1A1033]/80 border border-violet-500/20">
             <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
-              <Heart className="w-3.5 h-3.5 text-rose-400" />
+              <Heart className="w-3.5 h-3.5 text-fuchsia-400" />
               <span>{t.dashboard.statsLiked}</span>
             </div>
             <p className="text-2xl font-extrabold text-white mt-1 tabular-nums">
@@ -407,9 +331,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </p>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#111015] border border-white/5">
+          <div className="p-3.5 rounded-2xl bg-[#1A1033]/80 border border-violet-500/20">
             <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
-              <Flame className="w-3.5 h-3.5 text-orange-400" />
+              <Flame className="w-3.5 h-3.5 text-fuchsia-400" />
               <span>{t.dashboard.streakLabel}</span>
             </div>
             <p className="text-2xl font-extrabold text-white mt-1 tabular-nums">
@@ -423,51 +347,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
           <button
             type="button"
-            onClick={() => setSubTab('rewards')}
-            className="p-3.5 rounded-2xl bg-[#161411] border border-[#D4AF37]/30 hover:border-[#D4AF37]/60 text-left transition-colors"
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent('kd:navigate', {
+                  detail: { tab: 'tg' },
+                })
+              );
+            }}
+            className="p-3.5 rounded-2xl bg-gradient-to-br from-violet-900/50 to-[#160C2B] border border-violet-400/35 hover:border-fuchsia-400/60 text-left transition-colors"
           >
-            <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#FDE68A]">
-              <span className="inline-flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>{t.rewards.pointsAndRewards}</span>
-              </span>
-              {user && accountLevelInfo && (
-                <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[10px] font-bold text-[#FDE68A] border border-[#D4AF37]/30">
-                  {accountLevelInfo.tierName} {accountLevelInfo.multiplier}x
-                </span>
-              )}
+            <div className="flex items-center gap-1.5 text-[11px] text-violet-200">
+              <Gift className="w-3.5 h-3.5 text-fuchsia-400" />
+              <span>{t.nav.tgMiniApp}</span>
             </div>
-            <p className="text-2xl font-extrabold text-white mt-1 tabular-nums">
-              {authLoading && !user ? (
-                <span className="inline-block w-24 h-7 rounded-lg skeleton-espresso align-middle" />
-              ) : user && typeof pointsBalance === 'number' ? (
-                pointsBalance.toLocaleString(getLanguageIntlLocale(language))
-              ) : (
-                0
-              )}
+            <p className="text-sm font-extrabold text-white mt-2">
+              {language === 'id' ? 'Putar & Klaim GRAM →' : 'Spin & Claim GRAM →'}
             </p>
-            {user && accountLevelInfo && (
-              <div className="mt-2 space-y-1">
-                <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#D4AF37] to-[#FBBF24] transition-[width] duration-700 ease-out"
-                    style={{
-                      width: `${Math.max(
-                        accountLevelInfo.progressPercent > 0 ? 6 : 0,
-                        accountLevelInfo.progressPercent
-                      )}%`,
-                    }}
-                  />
-                </div>
-                <p className="text-[10px] text-[#FDE68A]/85 tabular-nums truncate">
-                  {accountLevelInfo.level < 4
-                    ? `${accountLevelInfo.progressPercent}% → ${
-                        ['Silver', 'Gold', 'Platinum'][accountLevelInfo.level - 1]
-                      }`
-                    : `Lv.${accountLevelInfo.level} Max`}
-                </p>
-              </div>
-            )}
           </button>
         </div>
       </section>
@@ -508,7 +403,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         >
           {!user && (
             authLoading ? (
-              <div className="p-4 rounded-2xl bg-[#111015] border border-white/10 flex items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-[#120B24] border border-violet-500/20 flex items-center justify-between gap-3">
                 <div className="space-y-2 flex-1">
                   <div className="h-3.5 w-44 rounded skeleton-espresso" />
                   <div className="h-3 w-72 max-w-full rounded skeleton-espresso" />
@@ -528,7 +423,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => openAuthModal()}
-                  className="px-4 py-2 min-h-[40px] rounded-full bg-white text-[#09090B] text-xs font-bold shrink-0"
+                  className="px-4 py-2 min-h-[40px] rounded-full cd-accent-bg text-white text-xs font-bold shrink-0"
                 >
                   {t.ui.signInRegisterBtn}
                 </button>
@@ -547,7 +442,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 onChange={(e) => setDisplayNameInput(e.target.value)}
                 disabled={!user}
                 placeholder="Layar Viewer"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0D0C10] border border-white/10 focus:border-[var(--cd-accent)] focus:outline-none text-sm text-white disabled:opacity-50"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0E071D] border border-violet-500/20 focus:border-[var(--cd-accent)] focus:outline-none text-sm text-white disabled:opacity-50"
               />
             </div>
 
@@ -558,7 +453,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               <select
                 value={prefLang}
                 onChange={(e) => setPrefLang(e.target.value as LanguageCode)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0D0C10] border border-white/10 focus:border-[var(--cd-accent)] focus:outline-none text-sm text-white"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0E071D] border border-violet-500/20 focus:border-[var(--cd-accent)] focus:outline-none text-sm text-white"
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -578,7 +473,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 onChange={(e) => setBioInput(e.target.value)}
                 disabled={!user}
                 placeholder={t.dashboard.bioPlaceholder}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0D0C10] border border-white/10 focus:border-[var(--cd-accent)] focus:outline-none text-sm text-white placeholder:text-[#71717A] disabled:opacity-50"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0E071D] border border-violet-500/20 focus:border-[var(--cd-accent)] focus:outline-none text-sm text-white placeholder:text-[#71717A] disabled:opacity-50"
               />
             </div>
           </div>
@@ -604,8 +499,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         onClick={() => setPrefAccent(opt.id)}
                         className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-colors ${
                           active
-                            ? 'border-white bg-white/10 text-white'
-                            : 'border-white/10 bg-[#0D0C10] text-[#D4D4D8] hover:border-white/25'
+                            ? 'border-violet-400 bg-violet-500/20 text-white'
+                            : 'border-violet-500/20 bg-[#0E071D] text-[#D4D4D8] hover:border-violet-400/40'
                         }`}
                       >
                         <span
@@ -679,14 +574,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </form>
       )}
 
-      {/* Sub-Tab 2: Points, Payout Requests & Live Payout History */}
-      {subTab === 'rewards' && <RewardsPayoutSection />}
-
-      {/* Sub-Tab 3: Separated Movie Watchlist (Login Required) & Drama Watchlist */}
+      {/* Sub-Tab 2: Separated Movie Watchlist (Login Required) & Drama Watchlist */}
       {subTab === 'watchlist' && (
         <section className="space-y-4">
           <div
-            className="inline-flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-[#111015] border border-white/10"
+            className="inline-flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-[#120B24] border border-violet-500/20"
             role="tablist"
             aria-label="Watchlist categories"
           >
@@ -847,7 +739,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         e.preventDefault();
                         onSelectDrama(drama);
                       }}
-                      className="w-20 aspect-[3/4] rounded-xl overflow-hidden bg-[#18181D] shrink-0 block"
+                      className="w-20 aspect-[3/4] rounded-xl overflow-hidden bg-[#1A1033] shrink-0 block"
                     >
                       {(() => {
                         const coverKey = `wl:${drama.provider}:${drama.bookId}`;
@@ -934,7 +826,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             )
                           }
                           aria-label="Assign folder"
-                          className="min-h-[34px] px-2 py-1 rounded-lg bg-[#0D0C10] border border-white/10 text-[11px] text-[#E4E4E7]"
+                          className="min-h-[34px] px-2 py-1 rounded-lg bg-[#0E071D] border border-violet-500/20 text-[11px] text-[#E4E4E7]"
                         >
                           {watchlistFolders.map((f) => (
                             <option key={f.id} value={f.id}>
@@ -1017,7 +909,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       e.preventDefault();
                       onPlayDrama(entry.drama, entry.episode, entry.currentTime);
                     }}
-                    className="w-20 aspect-[3/4] rounded-xl overflow-hidden bg-[#18181D] shrink-0 relative group block"
+                    className="w-20 aspect-[3/4] rounded-xl overflow-hidden bg-[#1A1033] shrink-0 relative group block"
                   >
                     {(() => {
                       const coverKey = `hist:${entry.provider}:${entry.bookId}`;
@@ -1080,7 +972,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       >
                         {entry.title}
                       </a>
-                      <p className="text-[11px] text-[#D4AF37] font-semibold mt-1 tabular-nums">
+                      <p className="text-[11px] text-violet-300 font-semibold mt-1 tabular-nums">
                         {t.dashboard.jumpToEp} {entry.episode}
                         {entry.currentTime > 0
                           ? ` · ${formatPlaybackClock(entry.currentTime)}${
@@ -1142,7 +1034,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               {Array.from({ length: 3 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="p-4 rounded-2xl bg-[#0D0C10] border border-white/10 space-y-2"
+                  className="p-4 rounded-2xl bg-[#0E071D] border border-violet-500/20 space-y-2"
                 >
                   <div className="h-3.5 w-44 rounded skeleton-espresso" />
                   <div className="h-4 w-full max-w-lg rounded skeleton-espresso" />
@@ -1168,7 +1060,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               {Array.from({ length: 3 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="p-4 rounded-2xl bg-[#0D0C10] border border-white/10 space-y-2"
+                  className="p-4 rounded-2xl bg-[#0E071D] border border-violet-500/20 space-y-2"
                 >
                   <div className="h-3.5 w-44 rounded skeleton-espresso" />
                   <div className="h-4 w-full max-w-lg rounded skeleton-espresso" />
@@ -1201,10 +1093,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               {commentHistory.map((cmt) => (
                 <div
                   key={cmt.id}
-                  className="p-4 rounded-2xl bg-[#0D0C10] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="p-4 rounded-2xl bg-[#0E071D] border border-violet-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-[#D4AF37] tabular-nums">
+                    <p className="text-xs font-semibold text-violet-300 tabular-nums">
                       {cmt.provider} · Drama #{cmt.dramaId} · EP {cmt.episodeNumber}
                     </p>
                     <p className="text-sm text-white">{cmt.text}</p>

@@ -377,7 +377,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       <section className="max-w-[1440px] mx-auto px-4 md:px-8 pt-6 pb-4 space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-white/10">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-300 mb-1">
               <Compass className="w-3.5 h-3.5" />
               <span>{t.nav.explore}</span>
             </span>
@@ -467,7 +467,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                     className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
                       active
                         ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                        : 'bg-[#141418] border-white/10 text-[#D4D4D8] hover:border-white/30 hover:text-white'
+                        : 'bg-[#120B24] border-violet-500/20 text-[#D4D4D8] hover:border-violet-400/45 hover:text-white'
                     }`}
                   >
                     {g === 'All' ? t.exploreFilters.allGenres : g}
@@ -485,11 +485,11 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                   value={filterQuery}
                   onChange={(e) => setFilterQuery(e.target.value)}
                   placeholder={t.exploreFilters.searchPlaceholder}
-                  className="w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-lg bg-[#0E0D11] border border-white/10 focus:border-[var(--cd-accent)] focus:outline-none text-xs text-white placeholder:text-[#71717A]"
+                  className="w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-lg bg-[#0C061A] border border-violet-500/20 focus:border-[var(--cd-accent)] focus:outline-none text-xs text-white placeholder:text-[#71717A]"
                 />
               </div>
 
-              <div className="inline-flex items-center rounded-lg bg-[#0E0D11] border border-white/10 p-0.5">
+              <div className="inline-flex items-center rounded-lg bg-[#0C061A] border border-violet-500/20 p-0.5">
                 {(['all', 'Ongoing', 'Completed'] as const).map((st) => {
                   const active = filterStatus === st;
                   const label =
@@ -516,14 +516,14 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               </div>
 
               <div className="relative inline-flex items-center">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37] absolute left-2.5 pointer-events-none" />
+                <SlidersHorizontal className="w-3.5 h-3.5 text-violet-300 absolute left-2.5 pointer-events-none" />
                 <select
                   value={filterSort}
                   onChange={(e) =>
                     setFilterSort(e.target.value as 'popular' | 'rating' | 'newest')
                   }
                   aria-label="Sort catalog"
-                  className="min-h-[38px] pl-8 pr-6 py-1.5 rounded-lg bg-[#0E0D11] border border-white/10 focus:border-[var(--cd-accent)] focus:outline-none text-xs font-medium text-white cursor-pointer"
+                  className="min-h-[38px] pl-8 pr-6 py-1.5 rounded-lg bg-[#0C061A] border border-violet-500/20 focus:border-[var(--cd-accent)] focus:outline-none text-xs font-medium text-white cursor-pointer"
                 >
                   <option value="popular">{t.exploreFilters.sortPopular}</option>
                   <option value="rating">{t.exploreFilters.sortRating}</option>
@@ -582,7 +582,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base sm:text-xl font-bold text-white flex items-center gap-2">
               <span>{t.exploreFilters.browseFilteredTitle}</span>
-              <span className="text-xs font-semibold text-[#D4AF37] tabular-nums">
+              <span className="text-xs font-semibold text-violet-300 tabular-nums">
                 ({filteredTotal} {t.exploreFilters.matchingResults})
               </span>
             </h2>
@@ -790,7 +790,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           <LazySection fallback={<CarouselSkeleton />} className="cv-auto">
             <CarouselRow
               title={t.sections.vipExclusives}
-              icon={<Crown className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+              icon={<Crown className="w-4 h-4 text-fuchsia-400 shrink-0" />}
               items={dbVipFeed.items}
               loading={dbVipFeed.loading}
               error={dbVipFeed.error}

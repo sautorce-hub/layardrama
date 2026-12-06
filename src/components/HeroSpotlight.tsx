@@ -140,9 +140,9 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
         className="max-w-[1440px] mx-auto px-3 sm:px-8 pt-2 pb-3"
         aria-label={t.hero.featured}
       >
-        <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#191216] via-[#111015] to-[#0B0A0E] border border-white/10 min-h-[220px] sm:min-h-[280px] flex items-center px-6 sm:px-10 py-8">
+        <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#1E113A] via-[#120B24] to-[#080412] border border-violet-500/20 min-h-[220px] sm:min-h-[280px] flex items-center px-6 sm:px-10 py-8">
           <div className="max-w-2xl space-y-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-bold text-[#FDE68A]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-400/25 text-[11px] font-bold text-violet-200">
               LayarDrama HD
             </span>
             <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -197,7 +197,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
       onMouseLeave={() => setIsPaused(false)}
       aria-label={t.hero.featured}
     >
-      <div className="relative group/hero rounded-2xl sm:rounded-3xl overflow-hidden bg-[#111115] border border-white/10 shadow-2xl">
+      <div className="relative group/hero rounded-2xl sm:rounded-3xl overflow-hidden bg-[#120B24] border border-violet-500/20 shadow-2xl">
         {/* Smooth Horizontal Swipe / Scroll-Snap Hero Track */}
         <div
           ref={trackRef}
@@ -221,7 +221,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
             return (
               <article
                 key={coverKey}
-                className="relative w-full shrink-0 snap-start snap-always aspect-[3/4] max-h-[540px] sm:aspect-auto sm:h-[460px] md:h-[500px] lg:h-[540px] overflow-hidden bg-[#09090B]"
+                className="relative w-full shrink-0 snap-start snap-always aspect-[3/4] max-h-[540px] sm:aspect-auto sm:h-[460px] md:h-[500px] lg:h-[540px] overflow-hidden bg-[#080412]"
               >
                 {/* Crisp Full-Height Cinema Artwork Layer */}
                 {showCover ? (
@@ -284,31 +284,31 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                       />
                       {/* Left-Edge Feather Gradient to Eliminate Any Seam */}
                       <div
-                        className="absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-[#09090B] via-[#09090B]/70 to-transparent"
+                        className="absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-[#080412] via-[#080412]/70 to-transparent"
                         aria-hidden="true"
                       />
                       {/* Subtle Right & Top Vignette */}
                       <div
-                        className="absolute inset-0 bg-gradient-to-l from-[#09090B]/40 via-transparent to-transparent"
+                        className="absolute inset-0 bg-gradient-to-l from-[#080412]/40 via-transparent to-transparent"
                         aria-hidden="true"
                       />
                     </div>
                   </>
                 ) : (
-                  <div className="absolute inset-0 bg-gradient-to-br from-[#2B1416] via-[#120D0C] to-[#090706]" />
+                  <div className="absolute inset-0 bg-gradient-to-br from-[#2B154C] via-[#140B29] to-[#080412]" />
                 )}
 
                 {/* High-Contrast Dark Gradient Overlays */}
                 <div
-                  className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/75 via-38% to-transparent"
+                  className="absolute inset-0 bg-gradient-to-t from-[#080412] via-[#080412]/75 via-38% to-transparent"
                   aria-hidden="true"
                 />
                 <div
-                  className="hidden sm:block absolute inset-0 bg-gradient-to-r from-[#09090B] via-[#09090B]/92 via-[42%] to-transparent"
+                  className="hidden sm:block absolute inset-0 bg-gradient-to-r from-[#080412] via-[#080412]/92 via-[42%] to-transparent"
                   aria-hidden="true"
                 />
                 <div
-                  className="hidden sm:block absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/40 to-transparent"
+                  className="hidden sm:block absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#080412]/45 to-transparent"
                   aria-hidden="true"
                 />
 
@@ -317,7 +317,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                   {/* Provider + Episode Count + Clean Unboxed Genres */}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2.5">
                     <ProviderBadge provider={item.provider} size="xs" />
-                    <span className="text-xs font-semibold text-[#D4AF37] tabular-nums">
+                    <span className="text-xs font-semibold text-violet-300 tabular-nums">
                       {t.detail.episodeShort}: {episodeCount}
                     </span>
                     {displayTags.length > 0 && (

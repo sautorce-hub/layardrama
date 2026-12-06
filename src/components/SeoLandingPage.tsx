@@ -269,7 +269,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 })
               );
             }}
-            className="text-[#D4AF37] font-medium hover:underline"
+            className="text-violet-300 font-medium hover:underline"
           >
             {landing.routeKindLabel}
           </a>
@@ -278,10 +278,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         </nav>
 
         {/* Programmatic Editorial Header */}
-        <header className="rounded-2xl bg-gradient-to-br from-[#161210] via-[#111014] to-[#0B0A0C] border border-white/10 p-5 sm:p-7 space-y-4">
+        <header className="rounded-2xl bg-gradient-to-br from-[#1E113A] via-[#120B24] to-[#080412] border border-violet-500/20 p-5 sm:p-7 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-2 max-w-3xl">
-              <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
+              <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-300">
                 <Tag className="w-3.5 h-3.5" />
                 <span>{landing.routeKindLabel}</span>
                 <span aria-hidden="true">·</span>
@@ -301,7 +301,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white tracking-tight leading-tight">
                 {landing.h1}
               </h1>
-              <h2 className="text-sm sm:text-base font-semibold text-[#FDE68A] tracking-tight">
+              <h2 className="text-sm sm:text-base font-semibold text-violet-200 tracking-tight">
                 {landing.label} — {landing.routeKindLabel}
               </h2>
               <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
@@ -344,7 +344,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                   className={`px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                     statusFilter === st.id
                       ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                      : 'bg-[#18181D] border-white/10 text-[#D4D4D8] hover:border-white/25'
+                      : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8] hover:border-violet-400/45'
                   }`}
                 >
                   {st.label}
@@ -381,8 +381,8 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                     onClick={() => setSortBy(s.id)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                       active
-                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
-                        : 'bg-[#18181D] border-white/10 text-[#A1A1AA] hover:text-white'
+                        ? 'bg-violet-500/20 border-violet-400 text-violet-100'
+                        : 'bg-[#1A1033] border-violet-500/20 text-[#A1A1AA] hover:text-white'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -519,7 +519,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                       e.preventDefault();
                       goToPage(page - 1);
                     }}
-                    className="px-3.5 py-2 rounded-full bg-[#18181D] border border-white/15 hover:border-[var(--cd-accent)] text-xs font-semibold text-white transition-colors"
+                    className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] text-xs font-semibold text-white transition-colors"
                   >
                     Prev
                   </a>
@@ -536,7 +536,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                       e.preventDefault();
                       goToPage(page + 1);
                     }}
-                    className="px-3.5 py-2 rounded-full bg-[#18181D] border border-white/15 hover:border-[var(--cd-accent)] text-xs font-semibold text-white transition-colors"
+                    className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] text-xs font-semibold text-white transition-colors"
                   >
                     Next
                   </a>
@@ -549,7 +549,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         {/* Related Discovery & Provider Internal Navigation */}
         <nav
           aria-label={t.detail.catalogNavAria}
-          className="rounded-2xl bg-[#111014] border border-white/10 p-4 flex flex-wrap items-center gap-2 text-xs"
+          className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 flex flex-wrap items-center gap-2 text-xs"
         >
           <span className="text-[#A1A1AA] font-semibold mr-1">
             {t.detail.popularHubsPrefix}
@@ -590,10 +590,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         {/* SEO FAQ Section (Aligned 1:1 with JSON-LD FAQPage Schema) */}
         <section
           aria-label="Frequently Asked Questions"
-          className="rounded-2xl bg-[#111014] border border-white/10 p-5 sm:p-6 space-y-3"
+          className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-5 sm:p-6 space-y-3"
         >
           <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <HelpCircle className="w-4 h-4 text-[#D4AF37]" />
+            <HelpCircle className="w-4 h-4 text-violet-300" />
             <h2>Frequently Asked Questions</h2>
           </div>
           <dl className="divide-y divide-white/10">
@@ -615,13 +615,13 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                           return next;
                         })
                       }
-                      className="w-full flex items-center justify-between gap-3 text-left text-xs sm:text-sm font-semibold text-white hover:text-[#D4AF37] transition-colors"
+                      className="w-full flex items-center justify-between gap-3 text-left text-xs sm:text-sm font-semibold text-white hover:text-violet-300 transition-colors"
                       aria-expanded={isOpen}
                     >
                       <span>{faq.q}</span>
                       <ChevronRight
                         className={`w-4 h-4 shrink-0 transition-transform ${
-                          isOpen ? 'rotate-90 text-[#D4AF37]' : 'text-[#71717A]'
+                          isOpen ? 'rotate-90 text-violet-300' : 'text-[#71717A]'
                         }`}
                       />
                     </button>

@@ -20,11 +20,12 @@ import {
   EyeOff,
   UserPlus,
   LogIn,
-  Coins,
+  Gift,
+  History,
+  MessageSquare,
 } from 'lucide-react';
 import { renderGoogleCredentialButton } from '../config/auth';
 import { useDramaContext } from '../context/DramaContext';
-import { getLanguageIntlLocale } from '../i18n/helpers';
 
 const EMAIL_INPUT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -70,7 +71,6 @@ export const AuthProfileModal: React.FC = () => {
     likedDramaIds,
     dramaWatchlistItems,
     movieWatchlistItems,
-    pointsBalance,
     setHelpModalOpen,
   } = useDramaContext();
 
@@ -211,22 +211,22 @@ export const AuthProfileModal: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="spotlight-card-enter relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0E0D12]/98 backdrop-blur-2xl border-t sm:border border-white/15 shadow-[0_28px_90px_rgba(0,0,0,0.92)]"
+        className="spotlight-card-enter relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#100822]/98 backdrop-blur-2xl border-t sm:border border-violet-500/30 shadow-[0_28px_90px_rgba(8,4,18,0.92)]"
       >
         <div
           aria-hidden="true"
           className="absolute inset-x-0 top-0 h-32 pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse at 50% 0%, rgba(239,68,68,0.14) 0%, rgba(212,175,55,0.05) 55%, transparent 82%)',
+              'radial-gradient(ellipse at 50% 0%, rgba(139,92,246,0.22) 0%, rgba(217,70,239,0.08) 55%, transparent 82%)',
           }}
         />
         {/* Top Bar */}
-        <div className="sticky top-0 z-10 bg-[#0E0D12]/95 backdrop-blur-xl px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <div className="sticky top-0 z-10 bg-[#100822]/95 backdrop-blur-xl px-5 py-4 border-b border-violet-500/20 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-sm">
               {user && !user.uid.startsWith('google_') ? (
-                <Mail className="w-4 h-4 text-[#09090B]" />
+                <Mail className="w-4 h-4 text-[#080412]" />
               ) : (
                 <GoogleGIcon className="w-4 h-4" />
               )}
@@ -241,14 +241,14 @@ export const AuthProfileModal: React.FC = () => {
                     : t.auth.profileTitle
                   : t.auth.signInTitle}
               </h2>
-              <p className="text-[11px] text-[#A1A1AA]">
+              <p className="text-[11px] text-violet-200/75">
                 {user
                   ? confirmSignOut
                     ? user.email
                     : t.auth.signedInAs
                   : isId
-                  ? 'Akses Akun & Dompet Poin LayarDrama'
-                  : 'LayarDrama Account & Rewards'}
+                  ? 'Sinkronisasi Riwayat Tontonan, Watchlist & Komentar'
+                  : 'Sync Watch History, Watchlist & Comments'}
               </p>
             </div>
           </div>
@@ -265,22 +265,19 @@ export const AuthProfileModal: React.FC = () => {
 
         {!user ? (
           <div className="relative p-5 space-y-4 pb-[max(24px,env(safe-area-inset-bottom))]">
-            {/* Contextual Reason & First-Login Bonus Callout */}
-            <div className="p-4 rounded-2xl bg-[#15131A] border border-amber-400/25 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-amber-300" />
+            {/* Google / Email Account Scope Callout */}
+            <div className="p-4 rounded-2xl bg-[#1A1033] border border-violet-500/30 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4 text-violet-300" />
               </div>
               <div className="space-y-1">
                 <p className="text-xs font-bold text-white">
-                  {isId ? 'Masuk dengan Email atau Google' : 'Sign in with Email or Google'}
+                  {isId ? 'Masuk dengan Google atau Email' : 'Sign in with Google or Email'}
                 </p>
                 <p className="text-[11px] text-[#D4D4D8] leading-relaxed">
-                  {authPromptReason || t.auth.gateReasonDefault}
-                </p>
-                <p className="text-xs font-bold text-amber-300 tabular-nums pt-0.5">
                   {isId
-                    ? '+10.000 poin otomatis saat login pertama akun baru'
-                    : '+10,000 pts automatically on first new-account login'}
+                    ? 'Simpan riwayat tontonan lintas perangkat, kelola daftar favorit/watchlist, serta kirim komentar & reaksi di tiap episode.'
+                    : 'Save watch history across devices, organize your favorites/watchlist, and post comments & reactions on every episode.'}
                 </p>
               </div>
             </div>
@@ -331,7 +328,7 @@ export const AuthProfileModal: React.FC = () => {
             <div
               role="tablist"
               aria-label="Email authentication mode"
-              className="grid grid-cols-2 p-1 rounded-2xl bg-[#19161A] border border-white/10"
+              className="grid grid-cols-2 p-1 rounded-2xl bg-[#1A1033] border border-violet-500/25"
             >
               <button
                 type="button"
@@ -481,29 +478,29 @@ export const AuthProfileModal: React.FC = () => {
                 onClick={() => {
                   closeAuthModal();
                   window.dispatchEvent(
-                    new CustomEvent('kd:navigate', {
-                      detail: { tab: 'rewards', subTab: 'rewards' },
+                    new CustomEvent('kd:navigate-path', {
+                      detail: { path: '/tg' },
                     })
                   );
                 }}
-                className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#FDE68A] flex items-center justify-between transition-colors"
+                className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-xs font-bold text-violet-200 flex items-center justify-between transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Coins className="w-4 h-4 text-[#D4AF37]" />
+                  <Sparkles className="w-4 h-4 text-violet-400" />
                   <span>
-                    {t.rewards.navTitle}
+                    {isId ? 'Putar Spin GRAM Telegram' : 'Telegram GRAM Spin'}
                   </span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#D4AF37]" />
+                <ChevronRight className="w-4 h-4 text-violet-400" />
               </button>
 
               <button
                 type="button"
                 onClick={() => openDashboardWatchlist('drama')}
-                className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-[#19161A] hover:bg-[#221D24] border border-white/10 text-xs font-semibold text-white flex items-center justify-between transition-colors"
+                className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-[#1A1033] hover:bg-[#241646] border border-violet-500/20 text-xs font-semibold text-white flex items-center justify-between transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Bookmark className="w-4 h-4 text-[#D4AF37]" />
+                  <Bookmark className="w-4 h-4 text-violet-400" />
                   <span>
                     {t.auth.dramaWatchlistCount} ({dramaWatchlistItems.length})
                   </span>
@@ -524,8 +521,8 @@ export const AuthProfileModal: React.FC = () => {
                 </h3>
                 <p className="text-xs text-[#A1A1AA] leading-relaxed">
                   {isId
-                    ? 'Saldo poin, riwayat tontonan, dan progres misi harian tetap tersimpan aman di akunmu.'
-                    : 'Your points balance, watch history, and mission progress remain safely saved.'}
+                    ? 'Riwayat tontonan, daftar favorit/watchlist, dan komentar kamu tetap tersimpan aman di akun ini.'
+                    : 'Your watch history, favorites/watchlist, and episode comments remain safely saved.'}
                 </p>
               </div>
             </div>
@@ -537,17 +534,6 @@ export const AuthProfileModal: React.FC = () => {
                   {user.email}
                 </span>
               </div>
-              {typeof pointsBalance === 'number' && (
-                <div className="border-t border-white/6 pt-2.5 flex items-center justify-between gap-3">
-                  <span className="text-[#A1A1AA]">
-                    {isId ? 'Saldo Tersimpan' : 'Saved Balance'}
-                  </span>
-                  <span className="font-bold text-amber-300 tabular-nums">
-                    {pointsBalance.toLocaleString(isId ? 'id-ID' : 'en-US')}{' '}
-                    {t.rewards.pointsUnit}
-                  </span>
-                </div>
-              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -582,21 +568,21 @@ export const AuthProfileModal: React.FC = () => {
             </div>
           </div>
         ) : (
-          /* Signed-in Real Google / Email Profile, Separated Watchlists, Streak & Logout Drawer */
+          /* Signed-in Google / Email Profile: Watch History, Watchlist, Comments & Reactions */
           <div className="relative p-5 space-y-4 pb-[max(24px,env(safe-area-inset-bottom))]">
-            <div className="p-4 rounded-2xl bg-[#16151C] border border-white/10 flex items-center gap-3.5">
+            <div className="p-4 rounded-2xl bg-[#1A1033] border border-violet-500/25 flex items-center gap-3.5">
               {user.photoURL && !avatarBroken ? (
                 <img
                   src={user.photoURL}
                   alt={user.displayName}
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarBroken(true)}
-                  className="w-12 h-12 rounded-full object-cover shrink-0 border-2 border-white/25 shadow-lg"
+                  className="w-12 h-12 rounded-full object-cover shrink-0 border-2 border-violet-300/40 shadow-lg"
                 />
               ) : (
                 <div
-                  className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-extrabold text-white shrink-0 border-2 border-white/25 shadow-lg"
-                  style={{ backgroundColor: user.avatarColor }}
+                  className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-extrabold text-white shrink-0 border-2 border-violet-300/40 shadow-lg"
+                  style={{ backgroundColor: user.avatarColor || '#8B5CF6' }}
                 >
                   {user.avatarInitials}
                 </div>
@@ -611,8 +597,8 @@ export const AuthProfileModal: React.FC = () => {
                 </div>
                 <p className="text-xs text-[#A1A1AA] truncate">{user.email}</p>
                 {streak.isVipLayarLover && (
-                  <p className="mt-1 inline-flex items-center gap-1 text-[#FDE68A] text-[11px] font-semibold">
-                    <Crown className="w-3 h-3 text-[#D4AF37]" />
+                  <p className="mt-1 inline-flex items-center gap-1 text-fuchsia-300 text-[11px] font-semibold">
+                    <Crown className="w-3 h-3 text-fuchsia-400" />
                     <span>{t.retention.vipLayarLover}</span>
                   </p>
                 )}
@@ -620,42 +606,42 @@ export const AuthProfileModal: React.FC = () => {
             </div>
 
             {/* Daily Watch Streak Card */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1D1612] to-[#16151C] border border-[#D4AF37]/30 space-y-2">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1D0F3A] to-[#140A29] border border-violet-500/30 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
-                  <Flame className="w-4 h-4 text-orange-400 fill-orange-400" />
+                  <Flame className="w-4 h-4 text-fuchsia-400 fill-fuchsia-400" />
                   <span>
                     {t.retention.streakBadge} {Math.max(1, streak.count)}{' '}
                     {streak.count === 1 ? t.ui.daySingular : t.ui.dayPlural}
                   </span>
                 </span>
                 {streak.isVipLayarLover ? (
-                  <span className="text-[11px] font-bold text-[#D4AF37]">
+                  <span className="text-[11px] font-bold text-fuchsia-300">
                     {t.ui.activeVipBadge}
                   </span>
                 ) : (
-                  <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                  <span className="text-[11px] text-violet-200/75 tabular-nums">
                     {daysRemaining} {t.retention.streakProgress}
                   </span>
                 )}
               </div>
               <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-orange-500 to-[#D4AF37] rounded-full transition-all"
+                  className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-full transition-all"
                   style={{
                     width: `${Math.min(100, Math.round((Math.max(1, streak.count) / 3) * 100))}%`,
                   }}
                 />
               </div>
-              <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
+              <p className="text-[11px] text-violet-200/75 leading-relaxed">
                 {t.retention.streakRule}
               </p>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="p-3 rounded-2xl bg-[#16151C] border border-white/10">
-                <div className="flex items-center gap-1 text-[10px] text-[#A1A1AA]">
-                  <Heart className="w-3 h-3 text-[#EF4444] shrink-0" />
+              <div className="p-3 rounded-2xl bg-[#1A1033] border border-violet-500/20">
+                <div className="flex items-center gap-1 text-[10px] text-violet-200/75">
+                  <Heart className="w-3 h-3 text-fuchsia-400 shrink-0" />
                   <span className="truncate">{t.auth.likedCount}</span>
                 </div>
                 <p className="text-lg font-extrabold text-white mt-1 tabular-nums">
@@ -666,10 +652,10 @@ export const AuthProfileModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openDashboardWatchlist('movie')}
-                className="p-3 rounded-2xl bg-[#16151C] hover:bg-[#1F1D26] border border-white/10 hover:border-[#E50914]/60 text-left transition-colors"
+                className="p-3 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-violet-500/20 hover:border-violet-400/60 text-left transition-colors"
               >
-                <div className="flex items-center gap-1 text-[10px] text-[#A1A1AA]">
-                  <Clapperboard className="w-3 h-3 text-[#E50914] shrink-0" />
+                <div className="flex items-center gap-1 text-[10px] text-violet-200/75">
+                  <Clapperboard className="w-3 h-3 text-violet-400 shrink-0" />
                   <span className="truncate">{t.auth.savedCount}</span>
                 </div>
                 <p className="text-lg font-extrabold text-white mt-1 tabular-nums">
@@ -680,10 +666,10 @@ export const AuthProfileModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openDashboardWatchlist('drama')}
-                className="p-3 rounded-2xl bg-[#16151C] hover:bg-[#1F1D26] border border-white/10 hover:border-[#D4AF37]/60 text-left transition-colors"
+                className="p-3 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-violet-500/20 hover:border-fuchsia-400/60 text-left transition-colors"
               >
-                <div className="flex items-center gap-1 text-[10px] text-[#A1A1AA]">
-                  <Bookmark className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                <div className="flex items-center gap-1 text-[10px] text-violet-200/75">
+                  <Bookmark className="w-3 h-3 text-fuchsia-400 shrink-0" />
                   <span className="truncate">{t.auth.dramaWatchlistCount}</span>
                 </div>
                 <p className="text-lg font-extrabold text-white mt-1 tabular-nums">
@@ -695,30 +681,49 @@ export const AuthProfileModal: React.FC = () => {
             <div className="space-y-2 pt-1">
               <button
                 type="button"
-                onClick={() => openDashboardWatchlist('movie')}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#16151C] hover:bg-[#1F1D26] border border-[#E50914]/35 text-xs font-bold text-white flex items-center justify-between transition-all"
+                onClick={() => {
+                  closeAuthModal();
+                  window.dispatchEvent(
+                    new CustomEvent('kd:navigate', {
+                      detail: { tab: 'dashboard', subTab: 'history' },
+                    })
+                  );
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-violet-500/30 text-xs font-bold text-white flex items-center justify-between transition-all"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Clapperboard className="w-4 h-4 text-[#E50914]" />
+                  <History className="w-4 h-4 text-violet-400" />
+                  <span>{t.dashboard.tabHistory}</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-violet-300" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openDashboardWatchlist('movie')}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-violet-500/30 text-xs font-bold text-white flex items-center justify-between transition-all"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Clapperboard className="w-4 h-4 text-violet-400" />
                   <span>
                     {t.moviesPage.watchlistTitle} ({movieWatchlistItems.length})
                   </span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#E50914]" />
+                <ChevronRight className="w-4 h-4 text-violet-300" />
               </button>
 
               <button
                 type="button"
                 onClick={() => openDashboardWatchlist('drama')}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#16151C] hover:bg-[#1F1D26] border border-[#D4AF37]/30 text-xs font-bold text-white flex items-center justify-between transition-all"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-fuchsia-500/30 text-xs font-bold text-white flex items-center justify-between transition-all"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Bookmark className="w-4 h-4 text-[#D4AF37]" />
+                  <Bookmark className="w-4 h-4 text-fuchsia-400" />
                   <span>
                     {t.sections.dramaWatchlistTitle} ({dramaWatchlistItems.length})
                   </span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#D4AF37]" />
+                <ChevronRight className="w-4 h-4 text-fuchsia-300" />
               </button>
 
               <button
@@ -727,22 +732,36 @@ export const AuthProfileModal: React.FC = () => {
                   closeAuthModal();
                   window.dispatchEvent(
                     new CustomEvent('kd:navigate', {
-                      detail: { tab: 'rewards', subTab: 'rewards' },
+                      detail: { tab: 'dashboard', subTab: 'comments' },
                     })
                   );
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#231B0E] to-[#16151C] hover:brightness-110 border border-[#D4AF37]/45 text-xs font-bold text-[#FDE68A] flex items-center justify-between transition-all"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-violet-500/25 text-xs font-bold text-white flex items-center justify-between transition-all"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Coins className="w-4 h-4 text-[#D4AF37]" />
-                  <span>
-                    {t.rewards.navLabel}
-                    {typeof pointsBalance === 'number'
-                      ? ` (${pointsBalance.toLocaleString(getLanguageIntlLocale(language))} ${t.rewards.pointsUnit})`
-                      : ''}
-                  </span>
+                  <MessageSquare className="w-4 h-4 text-violet-300" />
+                  <span>{t.dashboard.tabComments}</span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#D4AF37]" />
+                <ChevronRight className="w-4 h-4 text-violet-300" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  closeAuthModal();
+                  window.dispatchEvent(
+                    new CustomEvent('kd:navigate', {
+                      detail: { tab: 'tg' },
+                    })
+                  );
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-violet-900/60 to-fuchsia-900/40 hover:brightness-110 border border-violet-400/40 text-xs font-bold text-violet-100 flex items-center justify-between transition-all"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Gift className="w-4 h-4 text-fuchsia-400" />
+                  <span>{t.nav.tgMiniApp}</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-fuchsia-300" />
               </button>
 
               <button
@@ -770,10 +789,10 @@ export const AuthProfileModal: React.FC = () => {
                   closeAuthModal();
                   setHelpModalOpen(true);
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#16151C] hover:bg-[#1F1D26] border border-white/10 text-xs font-semibold text-white flex items-center justify-between transition-colors"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#1A1033] hover:bg-[#241645] border border-violet-500/20 text-xs font-semibold text-white flex items-center justify-between transition-colors"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <HelpCircle className="w-4 h-4 text-[#D4AF37]" />
+                  <HelpCircle className="w-4 h-4 text-violet-300" />
                   <span>{t.auth.openHelpCenter}</span>
                 </span>
                 <ChevronRight className="w-4 h-4 text-[#A1A1AA]" />

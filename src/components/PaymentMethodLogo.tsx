@@ -97,7 +97,7 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
         <span className="leading-none truncate px-0.5">{visual.label}</span>
       )}
       {visual.subLabel && (
-        <span className="absolute -bottom-1 -right-1 px-1 py-[1px] rounded bg-[#09090B] border border-white/25 text-[7px] font-extrabold text-white leading-none">
+        <span className="absolute -bottom-1 -right-1 px-1 py-[1px] rounded bg-[#080412] border border-violet-400/35 text-[7px] font-extrabold text-white leading-none">
           {visual.subLabel}
         </span>
       )}

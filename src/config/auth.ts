@@ -27,12 +27,10 @@ export interface GoogleAuthResult {
   sessionToken: string | null;
   user: ServerAuthenticatedUser;
   gmailLoginCount: number;
-  firstLoginBonusAwarded?: number;
   antiCheatBlocked?: boolean;
   antiCheatReason?: string;
   referralBindResult?: {
     bound: boolean;
-    bindBonusAwarded?: number;
     reason?: string;
   };
 }
@@ -437,12 +435,10 @@ export async function exchangeGoogleCredentialWithBackend(payload: {
     sessionToken?: string;
     user?: ServerAuthenticatedUser;
     gmailLoginCount?: number;
-    firstLoginBonusAwarded?: number;
     antiCheatBlocked?: boolean;
     antiCheatReason?: string;
     referralBindResult?: {
       bound: boolean;
-      bindBonusAwarded?: number;
       reason?: string;
     };
   };
@@ -456,8 +452,6 @@ export async function exchangeGoogleCredentialWithBackend(payload: {
     user: data.user,
     gmailLoginCount:
       typeof data.gmailLoginCount === 'number' ? data.gmailLoginCount : 0,
-    firstLoginBonusAwarded:
-      typeof data.firstLoginBonusAwarded === 'number' ? data.firstLoginBonusAwarded : 0,
     antiCheatBlocked: Boolean(data.antiCheatBlocked),
     antiCheatReason: data.antiCheatReason,
     referralBindResult: data.referralBindResult,
@@ -529,12 +523,10 @@ export async function loginWithEmail(payload: {
     sessionToken?: string;
     user?: ServerAuthenticatedUser;
     gmailLoginCount?: number;
-    firstLoginBonusAwarded?: number;
     antiCheatBlocked?: boolean;
     antiCheatReason?: string;
     referralBindResult?: {
       bound: boolean;
-      bindBonusAwarded?: number;
       reason?: string;
     };
   };
@@ -548,8 +540,6 @@ export async function loginWithEmail(payload: {
     user: data.user,
     gmailLoginCount:
       typeof data.gmailLoginCount === 'number' ? data.gmailLoginCount : 0,
-    firstLoginBonusAwarded:
-      typeof data.firstLoginBonusAwarded === 'number' ? data.firstLoginBonusAwarded : 0,
     antiCheatBlocked: Boolean(data.antiCheatBlocked),
     antiCheatReason: data.antiCheatReason,
     referralBindResult: data.referralBindResult,
@@ -591,12 +581,10 @@ export async function registerWithEmail(payload: {
     sessionToken?: string;
     user?: ServerAuthenticatedUser;
     gmailLoginCount?: number;
-    firstLoginBonusAwarded?: number;
     antiCheatBlocked?: boolean;
     antiCheatReason?: string;
     referralBindResult?: {
       bound: boolean;
-      bindBonusAwarded?: number;
       reason?: string;
     };
   };
@@ -610,8 +598,6 @@ export async function registerWithEmail(payload: {
     user: data.user,
     gmailLoginCount:
       typeof data.gmailLoginCount === 'number' ? data.gmailLoginCount : 0,
-    firstLoginBonusAwarded:
-      typeof data.firstLoginBonusAwarded === 'number' ? data.firstLoginBonusAwarded : 0,
     antiCheatBlocked: Boolean(data.antiCheatBlocked),
     antiCheatReason: data.antiCheatReason,
     referralBindResult: data.referralBindResult,
@@ -805,7 +791,6 @@ export async function fetchTelegramConfig() {
     telegramChannelUsername?: string;
     telegramChannelUrl?: string;
     webAppUrl?: string;
-    spinCostPoints?: number;
     minClaimGramMicros?: number;
     minClaimGram?: number;
     minGramWithdraw?: number;
@@ -841,10 +826,8 @@ export async function authenticateTelegramMiniApp(
     error?: string;
     reason?: string;
     sessionToken?: string;
-    firstLoginBonusAwarded?: number;
     referralBindResult?: {
       bound: boolean;
-      bindBonusAwarded?: number;
       reason?: string;
     } | null;
     user?: ServerAuthenticatedUser & {
@@ -901,31 +884,6 @@ export async function verifyTelegramChannelApi(bearerToken?: string | null) {
   return data;
 }
 
-export async function exchangePointsForSpinsApi(
-  spinCount: number,
-  bearerToken?: string | null
-) {
-  const res = await fetch('/api/tg/exchange', {
-    method: 'POST',
-    credentials: 'include',
-    cache: 'no-store',
-    headers: buildTgHeaders(bearerToken, true),
-    body: JSON.stringify({ spinCount }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    error?: string;
-    exchange?: import('../types/drama').TgSpinExchangeRecord;
-    pointsBalance?: number;
-    spinTickets?: number;
-    wallet?: import('../types/drama').TgWalletSummary;
-  };
-  if (!res.ok || !data.ok || !data.wallet) {
-    throw new Error(data.error || 'Failed to exchange points for spin.');
-  }
-  return data;
-}
-
 export async function spinLuckyWheelApi(bearerToken?: string | null) {
   const res = await fetch('/api/tg/spin', {
     method: 'POST',
@@ -940,7 +898,6 @@ export async function spinLuckyWheelApi(bearerToken?: string | null) {
     spin?: import('../types/drama').TgSpinHistoryRecord;
     segmentIndex?: number;
     spinTickets?: number;
-    pointsBalance?: number;
     gramBalanceMicros?: number;
     gramBalance?: number;
     wallet?: import('../types/drama').TgWalletSummary;
@@ -978,31 +935,6 @@ export async function claimGramBalanceApi(
   };
   if (!res.ok || !data.ok || !data.claim || !data.wallet) {
     throw new Error(data.error || 'Failed to submit Gram claim.');
-  }
-  return data;
-}
-
-export async function claimMiniAppTaskApi(
-  action: 'daily_checkin' | 'daily_social_share',
-  bearerToken?: string | null
-) {
-  const res = await fetch('/api/tg/task', {
-    method: 'POST',
-    credentials: 'include',
-    cache: 'no-store',
-    headers: buildTgHeaders(bearerToken, true),
-    body: JSON.stringify({ action, channel: 'telegram' }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    error?: string;
-    reason?: string;
-    pointsAwarded?: number;
-    streakDay?: number;
-    wallet?: import('../types/drama').TgWalletSummary;
-  };
-  if (!res.ok || !data.ok || !data.wallet) {
-    throw new Error(data.error || data.reason || 'Failed to claim task.');
   }
   return data;
 }

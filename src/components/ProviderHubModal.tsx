@@ -675,11 +675,11 @@ export const ProviderBrandLogo: React.FC<{
       {!imgReady && (
         <div
           aria-hidden="true"
-          className="w-11 h-11 rounded-xl bg-[#18181D] border border-white/10 animate-pulse"
+          className="w-11 h-11 rounded-xl bg-[#1A1033] border border-violet-500/20 animate-pulse"
         />
       )}
       <div
-        className={`w-11 h-11 rounded-xl bg-[#0D0D11] border border-white/15 p-1 flex items-center justify-center shadow-md overflow-hidden transition-opacity duration-150 ${
+        className={`w-11 h-11 rounded-xl bg-[#0E071D] border border-violet-500/25 p-1 flex items-center justify-center shadow-md overflow-hidden transition-opacity duration-150 ${
           imgReady
             ? 'opacity-100 relative'
             : 'opacity-0 absolute inset-0 pointer-events-none'
@@ -803,7 +803,7 @@ export const ProviderHubModal: React.FC<ProviderHubModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl max-h-[85dvh] rounded-t-3xl sm:rounded-3xl bg-[#111115]/95 backdrop-blur-xl border-t sm:border border-white/15 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-xl max-h-[85dvh] rounded-t-3xl sm:rounded-3xl bg-[#120B24]/95 backdrop-blur-xl border-t sm:border border-violet-500/25 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Mobile grab handle */}
         <div className="sm:hidden w-10 h-1 rounded-full bg-white/20 mx-auto mt-3" />
@@ -852,7 +852,7 @@ export const ProviderHubModal: React.FC<ProviderHubModalProps> = ({
 
         {/* Provider Search Bar */}
         <div className="px-5 py-3 border-b border-white/10">
-          <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#18181D] border border-white/10 focus-within:border-[var(--cd-accent)]">
+          <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#1A1033] border border-violet-500/20 focus-within:border-[var(--cd-accent)]">
             <Search className="w-4 h-4 cd-accent-text shrink-0" />
             <input
               ref={inputRef}
@@ -898,8 +898,8 @@ export const ProviderHubModal: React.FC<ProviderHubModalProps> = ({
                     isSelected
                       ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] shadow-lg'
                       : prov.available
-                      ? 'bg-[#18181D] border-white/10 hover:border-white/30'
-                      : 'bg-[#141418]/60 border-white/5 opacity-60 cursor-not-allowed'
+                      ? 'bg-[#1A1033] border-violet-500/20 hover:border-violet-400/50'
+                      : 'bg-[#120B24]/60 border-white/5 opacity-60 cursor-not-allowed'
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">

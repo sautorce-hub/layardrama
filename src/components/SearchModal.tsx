@@ -425,7 +425,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#09090B]/95 backdrop-blur-xl flex flex-col"
+      className="fixed inset-0 z-50 bg-[#080412]/95 backdrop-blur-xl flex flex-col"
       role="dialog"
       aria-modal="true"
       aria-label={t.search.title}
@@ -439,7 +439,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 e.preventDefault();
                 flushSearchNow();
               }}
-              className="flex-1 flex flex-col md:flex-row md:items-center gap-2 rounded-2xl md:rounded-full bg-[#141418] border border-[var(--cd-accent)]/60 p-1.5 md:pl-4 md:pr-2 shadow-lg transition-colors focus-within:border-[var(--cd-accent)]"
+              className="flex-1 flex flex-col md:flex-row md:items-center gap-2 rounded-2xl md:rounded-full bg-[#120B24] border border-[var(--cd-accent)]/60 p-1.5 md:pl-4 md:pr-2 shadow-lg transition-colors focus-within:border-[var(--cd-accent)]"
             >
               {/* Kolom Input Pencarian */}
               <div className="flex-1 flex items-center gap-2.5 px-2.5 py-1.5 md:px-0 md:py-1 min-w-0">
@@ -478,20 +478,20 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               <div className="flex items-center gap-1.5 border-t md:border-t-0 md:border-l border-white/10 pt-1.5 md:pt-0 md:pl-2 shrink-0">
                 {/* Dropdown Kategori Mola TV */}
                 <label className="relative flex items-center flex-1 md:flex-initial">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37] absolute left-2.5 pointer-events-none" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-violet-300 absolute left-2.5 pointer-events-none" />
                   <select
                     aria-label="Filter Kategori"
                     value={categoryFilter}
                     onChange={(e) =>
                       setCategoryFilter(e.target.value as SearchCategoryFilter)
                     }
-                    className="w-full md:w-auto pl-8 pr-7 py-1.5 rounded-xl md:rounded-full bg-[#1C1C22] hover:bg-[#23232B] border border-white/10 text-xs font-medium text-white focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer appearance-none"
+                    className="w-full md:w-auto pl-8 pr-7 py-1.5 rounded-xl md:rounded-full bg-[#1A1033] hover:bg-[#241646] border border-violet-500/20 text-xs font-medium text-white focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer appearance-none"
                   >
                     {CATEGORY_OPTIONS.map((cat) => (
                       <option
                         key={cat.id}
                         value={cat.id}
-                        className="bg-[#141418] text-white"
+                        className="bg-[#120B24] text-white"
                       >
                         {cat.label}
                       </option>
@@ -509,40 +509,40 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     onChange={(e) =>
                       setProviderFilter(e.target.value as SearchProviderOption)
                     }
-                    className="w-full md:w-auto pl-8 pr-7 py-1.5 rounded-xl md:rounded-full bg-[#1C1C22] hover:bg-[#23232B] border border-white/10 text-xs font-medium text-white focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer appearance-none max-w-[175px]"
+                    className="w-full md:w-auto pl-8 pr-7 py-1.5 rounded-xl md:rounded-full bg-[#1A1033] hover:bg-[#241646] border border-violet-500/20 text-xs font-medium text-white focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer appearance-none max-w-[175px]"
                   >
-                    <option value="All" className="bg-[#141418] text-white">
+                    <option value="All" className="bg-[#120B24] text-white">
                       Semua Provider
                     </option>
                     <optgroup
                       label="Provider Utama (Cepat)"
-                      className="bg-[#141418] text-[#D4AF37]"
+                      className="bg-[#120B24] text-violet-300"
                     >
                       {PRIORITY_SEARCH_PROVIDERS.map((prov) => (
                         <option
                           key={prov}
                           value={prov}
-                          className="bg-[#141418] text-white"
+                          className="bg-[#120B24] text-white"
                         >
                           {prov}
                         </option>
                       ))}
-                      <option value="LK21" className="bg-[#141418] text-white">
+                      <option value="LK21" className="bg-[#120B24] text-white">
                         LK21 (Movies)
                       </option>
-                      <option value="LookSeries" className="bg-[#141418] text-white">
+                      <option value="LookSeries" className="bg-[#120B24] text-white">
                         LookSeries (Movies)
                       </option>
                     </optgroup>
                     <optgroup
                       label="Provider Lainnya"
-                      className="bg-[#141418] text-[#A1A1AA]"
+                      className="bg-[#120B24] text-[#A1A1AA]"
                     >
                       {OTHER_PROVIDERS.map((prov) => (
                         <option
                           key={prov}
                           value={prov}
-                          className="bg-[#141418] text-white"
+                          className="bg-[#120B24] text-white"
                         >
                           {prov}
                         </option>
@@ -558,7 +558,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close search modal"
-              className="p-2.5 rounded-full bg-[#141418] border border-white/10 text-white hover:border-white/30 shrink-0 mt-0.5 sm:mt-0"
+              className="p-2.5 rounded-full bg-[#120B24] border border-violet-500/20 text-white hover:border-violet-400/50 shrink-0 mt-0.5 sm:mt-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -577,7 +577,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors ${
                       active
                         ? 'cd-accent-bg border-[var(--cd-accent)] text-white shadow-sm'
-                        : 'bg-[#141418] border-white/10 text-[#A1A1AA] hover:text-white hover:border-white/25'
+                        : 'bg-[#120B24] border-violet-500/20 text-[#A1A1AA] hover:text-white hover:border-violet-400/40'
                     }`}
                   >
                     {cat.shortLabel}
@@ -626,7 +626,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     {recentSearches.map((kw) => (
                       <div
                         key={kw}
-                        className="inline-flex items-center rounded-full bg-[#141418] border border-white/10 hover:border-[var(--cd-accent)]/60 transition-colors overflow-hidden"
+                        className="inline-flex items-center rounded-full bg-[#120B24] border border-violet-500/20 hover:border-[var(--cd-accent)]/60 transition-colors overflow-hidden"
                       >
                         <button
                           type="button"
@@ -653,7 +653,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               {(filteredTrending.length > 0 || genreSuggestions.length > 0) && (
                 <div className="space-y-3">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-1.5">
-                    <Flame className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <Flame className="w-3.5 h-3.5 text-fuchsia-400" />
                     {t.search.trendingSearches}
                   </h2>
 
@@ -681,12 +681,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         return (
                           <div
                             key={`trending-${item.provider}:${item.bookId}`}
-                            className="group flex items-center gap-3 p-2.5 rounded-xl bg-[#141418] border border-white/10 hover:border-[var(--cd-accent)]/60 transition-colors"
+                            className="group flex items-center gap-3 p-2.5 rounded-xl bg-[#120B24] border border-violet-500/20 hover:border-[var(--cd-accent)]/60 transition-colors"
                           >
                             <span
                               className={`w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-extrabold tabular-nums shrink-0 ${
                                 idx < 3
-                                  ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40'
+                                  ? 'bg-violet-500/20 text-violet-200 border border-violet-400/40'
                                   : 'bg-white/5 text-[#A1A1AA]'
                               }`}
                             >
@@ -739,9 +739,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                           key={genre}
                           type="button"
                           onClick={() => handleApplyKeyword(genre)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#181518] border border-white/10 hover:border-[#D4AF37]/60 text-[11px] font-medium text-[#E4E4E7] hover:text-white transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#1A1033] border border-violet-500/20 hover:border-violet-400/60 text-[11px] font-medium text-[#E4E4E7] hover:text-white transition-colors"
                         >
-                          <Hash className="w-3 h-3 text-[#D4AF37]" />
+                          <Hash className="w-3 h-3 text-violet-300" />
                           <span>{genre}</span>
                         </button>
                       ))}
@@ -751,7 +751,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               )}
 
               {recentSearches.length === 0 && filteredTrending.length === 0 && (
-                <div className="p-6 rounded-2xl bg-[#141418] border border-white/10 text-center">
+                <div className="p-6 rounded-2xl bg-[#120B24] border border-violet-500/20 text-center">
                   <Search className="w-8 h-8 cd-accent-text mx-auto mb-2.5 opacity-80" />
                   <p className="text-sm font-semibold text-white">
                     {t.search.title}
@@ -795,7 +795,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             !isRefreshing &&
             searchedOnce &&
             results.length === 0 && (
-              <div className="p-10 rounded-2xl bg-[#141418] border border-white/10 text-center space-y-3">
+              <div className="p-10 rounded-2xl bg-[#120B24] border border-violet-500/20 text-center space-y-3">
                 <Film className="w-8 h-8 cd-accent-text mx-auto opacity-70" />
                 <div>
                   <p className="text-base font-bold text-white">
@@ -844,7 +844,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                       : `hasil dari ${providerFilter}`}
                   </span>
                   {categoryFilter !== 'all' && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/35 text-violet-200 text-[10px] font-semibold">
                       {activeCategoryLabel}
                     </span>
                   )}
@@ -866,9 +866,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setDeepSearch(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#141418] border border-white/15 hover:border-[var(--cd-accent)] text-[11px] font-medium text-[#E4E4E7] hover:text-white transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#120B24] border border-violet-500/25 hover:border-[var(--cd-accent)] text-[11px] font-medium text-[#E4E4E7] hover:text-white transition-colors"
                   >
-                    <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+                    <Sparkles className="w-3 h-3 text-violet-300" />
                     <span>Perluas ke 82 provider</span>
                   </button>
                 )}
@@ -917,7 +917,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         aria-label={`Open ${item.title}`}
                         className="absolute inset-0 z-10 rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cd-accent)]"
                       />
-                      <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-[#141418] border border-white/10 group-hover:border-[var(--cd-accent)]/75 transition-all pointer-events-none">
+                      <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-[#120B24] border border-violet-500/20 group-hover:border-[var(--cd-accent)]/75 transition-all pointer-events-none">
                         {showCover ? (
                           <img
                             src={posterSrc}
@@ -953,7 +953,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                             className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center p-3 text-center bg-gradient-to-br from-[#231915] to-[#0D0A09]">
+                          <div className="w-full h-full flex items-center justify-center p-3 text-center bg-gradient-to-br from-[#241342] to-[#080412]">
                             <span className="text-xs text-white font-semibold line-clamp-3">
                               {item.title}
                             </span>

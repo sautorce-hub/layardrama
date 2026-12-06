@@ -108,7 +108,7 @@ export const ProviderDirectoryView: React.FC<ProviderDirectoryViewProps> = ({
       </div>
 
       {/* Search Bar */}
-      <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#141418] border border-white/10 focus-within:border-[var(--cd-accent)] max-w-xl">
+      <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#120B24] border border-violet-500/20 focus-within:border-[var(--cd-accent)] max-w-xl">
         <Search className="w-4 h-4 cd-accent-text shrink-0" />
         <input
           type="text"
@@ -159,7 +159,7 @@ export const ProviderDirectoryView: React.FC<ProviderDirectoryViewProps> = ({
                   e.preventDefault();
                   onSelectProvider(prov.id);
                 }}
-                className="group p-4 rounded-2xl bg-[#141418] border border-white/10 hover:border-[var(--cd-accent)] hover:bg-[#191920] transition-all flex items-center justify-between gap-3"
+                className="group p-4 rounded-2xl bg-[#120B24] border border-violet-500/20 hover:border-[var(--cd-accent)] hover:bg-[#1A1033] transition-all flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3.5 min-w-0 flex-1">
                   <ProviderBrandLogo

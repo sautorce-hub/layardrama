@@ -24,10 +24,6 @@ import {
   bindReferralForUserInDb,
   buildGmailAccountKey,
   buildReferralCodeForUser,
-  claimDailyCheckinInDb,
-  claimDailySocialShareInDb,
-  claimEpisodeBonusInDb,
-  claimWatchMilestoneInDb,
   createCommentInDb,
   deleteWatchHistoryInDb,
   ensureDatabaseReady,
@@ -42,13 +38,11 @@ import {
   getTrendingStatsMapFromDb,
   getUniqueGmailLoginCountFromDb,
   getUserFromDb,
-  getUserPointsSummaryFromDb,
   getUserReferralSummaryFromDb,
-  grantFirstLoginBonusIfEligibleInDb,
   hasBlockingAntiCheatRiskFlag,
   isDatabaseEnabled,
   isMovieMarkedUnavailable,
-  listAdminPayoutRequestsFromDb,
+  listAdminGramClaimsFromDb,
   listCatalogForSitemapFromDb,
   listCommentsFromDb,
   listFavoritesFromDb,
@@ -57,8 +51,7 @@ import {
   listMoviesForSitemapFromDb,
   listMoviesPaginatedFromDb,
   listUserCommentsFromDb,
-  listUserLedgerFromDb,
-  listUserPayoutsFromDb,
+  listUserGramClaimsFromDb,
   listWatchHistoryFromDb,
   pingDb,
   recordGmailLoginInDb,
@@ -74,7 +67,7 @@ import {
   syncUserWithStatusInDb,
   toggleFavoriteInDb,
   toggleLikeInDb,
-  updateAdminPayoutStatusInDb,
+  updateAdminGramClaimStatusInDb,
   updateCatalogEpisodeCountIfHigherInDb,
   updateFavoriteFolderInDb,
   updateUserProfileInDb,
@@ -197,7 +190,6 @@ import {
   getMinGramWithdraw,
   getMolaApiToken,
   getPrimaryGoogleClientId,
-  getSpinCostPoints,
   getStreamSigningSecret,
   getTelegramBotToken,
   getTelegramBotUsername,
@@ -208,9 +200,7 @@ import {
 } from './server/config.ts';
 import {
   ALLOWED_GRAM_CLAIM_METHODS,
-  claimPreviewMiniAppTask,
   createGramClaim,
-  exchangePointsForSpins,
   executeLuckySpin,
   getTelegramWalletSummary,
   parseTelegramStartParam,
@@ -222,7 +212,6 @@ import {
   notifyAdminTelegramCriticalError,
   notifyAdminTelegramGramClaim,
   notifyAdminTelegramNewUser,
-  notifyAdminTelegramPointsEarned,
   notifyAdminTelegramReferralQualified,
 } from './server/telegramNotify.ts';
 import type {
@@ -931,7 +920,7 @@ function buildAvatarInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-const SESSION_AVATAR_COLORS = ['#EF4444', '#D4AF37', '#10B981', '#E11D48', '#3B82F6'];
+const SESSION_AVATAR_COLORS = ['#8B5CF6', '#A855F7', '#D946EF', '#10B981', '#6366F1'];
 function pickAvatarColor(seed: string): string {
   const hash = seed.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   return SESSION_AVATAR_COLORS[Math.abs(hash) % SESSION_AVATAR_COLORS.length];
@@ -1610,7 +1599,7 @@ async function convertImageBufferToOgJpeg(input: Buffer): Promise<Buffer> {
       'center',
       '-composite',
       '-background',
-      '#090706',
+      '#080412',
       '-flatten',
       '-strip',
       '-quality',
@@ -1630,7 +1619,7 @@ async function convertImageBufferToOgJpeg(input: Buffer): Promise<Buffer> {
         '-extent',
         '1200x630',
         '-background',
-        '#090706',
+        '#080412',
         '-flatten',
         '-strip',
         '-quality',
@@ -2605,7 +2594,6 @@ type BrowserBootVariant =
   | 'home'
   | 'grid'
   | 'detail'
-  | 'rewards'
   | 'account'
   | 'notfound';
 
@@ -2652,7 +2640,7 @@ function buildBrowserBootShellHtml(variant: BrowserBootVariant): string {
       <div class="kd-sk kd-boot-row-head"></div>
       ${cardsHtml(5)}
     `;
-  } else if (variant === 'rewards' || variant === 'account') {
+  } else if (variant === 'account') {
     bodyInner = `
       <div class="kd-sk kd-boot-panel" style="height:180px;"></div>
       <div class="kd-sk kd-boot-panel" style="height:150px;"></div>
@@ -4583,8 +4571,7 @@ function injectPageMetadataIntoHtml(
     | 'latest'
     | 'vip'
     | 'watchlist'
-    | 'dashboard'
-    | 'rewards',
+    | 'dashboard',
   pathname: string,
   ssrLang: LanguageCode,
   homeFeatured?: HomeSsrFeaturedData,
@@ -4641,7 +4628,6 @@ function injectPageMetadataIntoHtml(
       trending: 'Trending',
       latest: 'Terbaru',
       vip: 'Koleksi VIP',
-      rewards: 'Poin & Referral',
       watchlist: 'Akun Saya',
       dashboard: 'Akun Saya',
     },
@@ -4653,7 +4639,6 @@ function injectPageMetadataIntoHtml(
       trending: 'Trending',
       latest: 'Latest Releases',
       vip: 'VIP Originals',
-      rewards: 'Rewards & Referral',
       watchlist: 'My Account',
       dashboard: 'My Account',
     },
@@ -4665,7 +4650,6 @@ function injectPageMetadataIntoHtml(
       trending: '热门榜',
       latest: '最新上线',
       vip: 'VIP 专区',
-      rewards: '积分与邀请',
       watchlist: '我的账户',
       dashboard: '我的账户',
     },
@@ -4677,7 +4661,6 @@ function injectPageMetadataIntoHtml(
       trending: 'Thịnh hành',
       latest: 'Mới nhất',
       vip: 'VIP',
-      rewards: 'Điểm & Giới thiệu',
       watchlist: 'Tài khoản',
       dashboard: 'Tài khoản',
     },
@@ -4689,7 +4672,6 @@ function injectPageMetadataIntoHtml(
       trending: 'Tendencias',
       latest: 'Estrenos',
       vip: 'VIP',
-      rewards: 'Puntos y Referidos',
       watchlist: 'Mi Cuenta',
       dashboard: 'Mi Cuenta',
     },
@@ -4701,7 +4683,6 @@ function injectPageMetadataIntoHtml(
       trending: '인기',
       latest: '최신',
       vip: 'VIP',
-      rewards: '포인트 & 초대',
       watchlist: '내 계정',
       dashboard: '내 계정',
     },
@@ -4713,7 +4694,6 @@ function injectPageMetadataIntoHtml(
       trending: '人気',
       latest: '新着',
       vip: 'VIP',
-      rewards: 'ポイント＆紹介',
       watchlist: 'アカウント',
       dashboard: 'アカウント',
     },
@@ -4725,7 +4705,6 @@ function injectPageMetadataIntoHtml(
       trending: 'ยอดนิยม',
       latest: 'มาใหม่',
       vip: 'VIP',
-      rewards: 'คะแนน & แนะนำเพื่อน',
       watchlist: 'บัญชีของฉัน',
       dashboard: 'บัญชีของฉัน',
     },
@@ -4737,7 +4716,6 @@ function injectPageMetadataIntoHtml(
       trending: 'Trending',
       latest: 'Terkini',
       vip: 'VIP',
-      rewards: 'Mata & Rujukan',
       watchlist: 'Akaun Saya',
       dashboard: 'Akaun Saya',
     },
@@ -4749,7 +4727,6 @@ function injectPageMetadataIntoHtml(
       trending: 'Trending',
       latest: 'Pinakabago',
       vip: 'VIP',
-      rewards: 'Puntos at Referral',
       watchlist: 'Account Ko',
       dashboard: 'Account Ko',
     },
@@ -4763,69 +4740,6 @@ function injectPageMetadataIntoHtml(
     page === 'trending' ||
     page === 'latest' ||
     page === 'vip';
-
-  const isIdSsr = ssrLang === 'id';
-  const rewardsFaqGraph =
-    page === 'rewards'
-      ? [
-          {
-            '@type': 'FAQPage',
-            mainEntity: isIdSsr
-              ? [
-                  {
-                    '@type': 'Question',
-                    name: 'Bagaimana cara nonton drama dapat poin & tukar Spin GRAM di LayarDrama?',
-                    acceptedAnswer: {
-                      '@type': 'Answer',
-                      text: 'Daftar atau masuk dengan akun Anda untuk memperoleh bonus login pertama +10.000 poin (1x per akun), lalu tonton drama pendek atau film secara aktif pada kecepatan 1x. Anda mendapat +40 poin/menit otomatis (maks. 60 menit/hari × multiplier level), check-in harian +500 poin (H-1 s.d. H-6) dan Hari ke-7 +2.000 poin, +500 poin bonus selesai episode (maks. 3/hari), share media sosial harian +500 poin, serta milestone 15/30/60 menit (+300 / +600 / +1.200 poin) hingga batas 5.500 poin nonton harian (reset 00.00 WIB). Saldo Poin dapat ditukar langsung menjadi Tiket Spin (1.000 poin = 1x Putar) untuk memenangkan hadiah token GRAM Telegram.',
-                    },
-                  },
-                  {
-                    '@type': 'Question',
-                    name: 'Berapa minimal penarikan Token GRAM dan apa syarat klaimnya?',
-                    acceptedAnswer: {
-                      '@type': 'Answer',
-                      text: 'Semua hadiah spin dan penarikan di LayarDrama berfokus 100% pada Token GRAM Telegram dengan minimal penarikan 5 GRAM melalui Telegram Wallet atau TON Wallet. Sebelum mengajukan klaim token GRAM, pengguna Telegram Mini App wajib bergabung ke channel resmi Telegram dan lolos verifikasi keanggotaan otomatis di aplikasi.',
-                    },
-                  },
-                  {
-                    '@type': 'Question',
-                    name: 'Bagaimana cara kerja Bind Referral (+200 poin) dan Referral Valid 15 Menit (+1 Spin)?',
-                    acceptedAnswer: {
-                      '@type': 'Answer',
-                      text: 'Pengguna yang mendaftar lewat tautan ?ref= atau menautkan kode referral sekali memperoleh Bonus Bind +200 poin. Saat teman yang diundang menonton aktif minimal 15 menit (900 detik) terverifikasi di server, referral otomatis berstatus Valid dan pengundang langsung menerima +1 Tiket Spin secara idempoten (tidak digandakan).',
-                    },
-                  },
-                ]
-              : [
-                  {
-                    '@type': 'Question',
-                    name: 'How do I earn points watching dramas and swap them for GRAM Spin tickets on LayarDrama?',
-                    acceptedAnswer: {
-                      '@type': 'Answer',
-                      text: 'Sign in to claim a +10,000 points first-login welcome bonus (once per account), then actively watch short dramas or movies at normal 1x speed. You earn +40 points/min automatically up to 60 minutes daily (scaled by your account level multiplier), +500 points daily check-in (Days 1–6) and +2,000 points on Day 7, +500 points per completed episode (up to 3/day), +500 points daily social share, plus +300 / +600 / +1,200 milestone bonuses up to 5,500 daily watch points (resets at 17:00 UTC). Exchange points into Spin tickets (1,000 points = 1x Spin) to win Telegram GRAM tokens.',
-                    },
-                  },
-                  {
-                    '@type': 'Question',
-                    name: 'What is the minimum GRAM token withdrawal and claim requirement?',
-                    acceptedAnswer: {
-                      '@type': 'Answer',
-                      text: 'Withdrawals on LayarDrama are exclusively processed in Telegram GRAM tokens with a minimum withdrawal of 5 GRAM to Telegram Wallet or TON Wallet. Joining and verifying membership in our official Telegram Channel is required to unlock GRAM token claims.',
-                    },
-                  },
-                  {
-                    '@type': 'Question',
-                    name: 'How do the +200 bind bonus and 15-minute valid referral (+1 Spin) work?',
-                    acceptedAnswer: {
-                      '@type': 'Answer',
-                      text: 'New users joining via a ?ref= link or binding a referral code once receive a +200 points bind bonus. Once your invited friend reaches at least 15 minutes (900 seconds) of server-verified active watch time, the referral becomes Valid and +1 Spin ticket is automatically granted to the inviter idempotently.',
-                    },
-                  },
-                ],
-          },
-        ]
-      : [];
 
   const collectionItemListGraph =
     isCollectionPage && Array.isArray(sectionItems) && sectionItems.length > 0
@@ -4910,7 +4824,6 @@ function injectPageMetadataIntoHtml(
               ],
             },
             ...collectionItemListGraph,
-            ...rewardsFaqGraph,
           ],
         };
 
@@ -4963,56 +4876,6 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
       withHead,
       buildSsrHomeRootHtml(ssrLang, meta.description, homeFeatured)
     );
-  }
-  if (page === 'rewards') {
-    const ssrRewardsHtml = isIdSsr
-      ? `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
-      <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> / <span>${escapeHtmlAttr(sectionLabelMap.rewards)}</span></nav>
-      <h1>Nonton Drama Dapat Poin, Tukar Spin &amp; Hadiah Token GRAM — LayarDrama</h1>
-      <p>${escapeHtmlAttr(meta.description)}</p>
-      <section>
-        <h2>Cara Mengumpulkan Poin &amp; Tiket Spin GRAM</h2>
-        <ul>
-          <li>Bonus login pertama akun baru: +10.000 poin otomatis saat pertama kali masuk (1x per akun).</li>
-          <li>Tonton drama pendek &amp; film aktif (kecepatan normal): +40 poin per menit otomatis (maksimal 60 menit/hari) × multiplier level akun (Bronze 1.0x hingga Platinum 1.6x).</li>
-          <li>Check-in harian &amp; streak 7 hari: +500 poin/hari (H-1 s.d. H-6) dan +2.000 poin di H-7 (reset pukul 00.00 WIB).</li>
-          <li>Bonus milestone harian: +300 poin (15 menit), +600 poin (30 menit), dan +1.200 poin (60 menit), dengan batas poin nonton harian 5.500 poin.</li>
-          <li>Bonus selesai episode: +500 poin per episode terverifikasi (maksimal 3 episode/hari).</li>
-          <li>Tugas Share Link Film Harian: +500 poin sekali per hari (reset pukul 00.00 WIB).</li>
-          <li>Referral Valid 15 Menit = +1 Spin: +200 poin Bonus Bind Referral, dan otomatis +1 Tiket Spin untuk pengundang begitu teman yang diundang menonton aktif minimal 15 menit (900 detik).</li>
-          <li>Swap Poin ke Spin &amp; Layar Putar GRAM: Tukarkan 1.000 poin menjadi 1x Tiket Spin, lalu putar mode Putar (Grid 3x3) atau Roda untuk memenangkan token GRAM Telegram, putaran gratis, atau bonus poin.</li>
-        </ul>
-      </section>
-      <section>
-        <h2>Verifikasi Channel Telegram &amp; Penarikan Token GRAM (Min. 5 GRAM)</h2>
-        <p>Gabung dan verifikasi keanggotaan Channel Telegram resmi LayarDrama untuk membuka akses klaim. Penarikan hadiah hanya mendukung Token GRAM Telegram melalui Telegram Wallet atau TON Wallet dengan minimal penarikan 5 GRAM.</p>
-      </section>
-      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/tg">Telegram Mini App Putar GRAM</a></nav>
-    </main>`
-      : `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
-      <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> / <span>${escapeHtmlAttr(sectionLabelMap.rewards)}</span></nav>
-      <h1>${escapeHtmlAttr(meta.title)}</h1>
-      <p>${escapeHtmlAttr(meta.description)}</p>
-      <section>
-        <h2>How to Earn Points &amp; GRAM Spin Tickets (17:00 UTC Reset)</h2>
-        <ul>
-          <li>First-login welcome bonus: +10,000 points credited automatically on your first sign-in (once per account).</li>
-          <li>Watch short dramas &amp; movies actively (normal 1x speed): +40 points per minute automatically (up to 60 minutes/day) × account level multiplier (Bronze 1.0x up to Platinum 1.6x).</li>
-          <li>Daily check-in &amp; 7-day streak bonus: +500 points/day (Days 1–6) and +2,000 points on Day 7 (resets at 17:00 UTC).</li>
-          <li>Daily milestone bonuses: +300 points (15 min), +600 points (30 min), and +1,200 points (60 min), within a 5,500 daily watch points cap.</li>
-          <li>Episode completion light mission: +500 points per verified completed episode (up to 3 episodes/day).</li>
-          <li>Daily movie link share task: +500 points once per daily cycle (resets at 17:00 UTC).</li>
-          <li>15-Minute Valid Referral = +1 Spin: +200 points Bind Referral Bonus, plus +1 Spin ticket granted automatically and idempotently once your invited friend reaches 15 minutes (900 seconds) of active watch time.</li>
-          <li>Swap Points to Spin &amp; GRAM Wheel: Exchange 1,000 points per 1x Spin ticket and play the Putar (3x3 Grid) or Wheel mode to win Telegram GRAM tokens, free spins, or bonus points.</li>
-        </ul>
-      </section>
-      <section>
-        <h2>Telegram Channel Verification &amp; GRAM Token Withdrawal (Min. 5 GRAM)</h2>
-        <p>Join and verify membership in the official LayarDrama Telegram Channel to unlock claims. Withdrawals are processed exclusively in Telegram GRAM tokens via Telegram Wallet or TON Wallet starting from 5 GRAM.</p>
-      </section>
-      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/tg">Telegram Mini App Spin GRAM</a></nav>
-    </main>`;
-    return injectRootSsrMarkup(withHead, ssrRewardsHtml);
   }
   if (!isPrivatePage) {
     const renderedSectionList =
@@ -5074,7 +4937,7 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
       <p>${escapeHtmlAttr(sectionEditorialLead)}</p>
       ${renderedSectionList}
       ${sectionPaginationHtml}
-      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/latest">${escapeHtmlAttr(sectionLabelMap.latest)}</a> · <a href="${brandOrigin}/vip">${escapeHtmlAttr(sectionLabelMap.vip)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/genre/ceo-romance">CEO Romance</a> · <a href="${brandOrigin}/provider/dramaboxv2">DramaBox V2</a> · <a href="${brandOrigin}/provider/melolov2">MeloLo V2</a> · <a href="${brandOrigin}/provider/netshort">NetShort</a> · <a href="${brandOrigin}/provider/animex">AnimeX</a> · <a href="${brandOrigin}/rewards">${escapeHtmlAttr(sectionLabelMap.rewards)}</a></nav>
+      <nav aria-label="Navigation"><a href="${brandOrigin}/">${escapeHtmlAttr(sectionLabelMap.home)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(sectionLabelMap.explore)}</a> · <a href="${brandOrigin}/trending">${escapeHtmlAttr(sectionLabelMap.trending)}</a> · <a href="${brandOrigin}/latest">${escapeHtmlAttr(sectionLabelMap.latest)}</a> · <a href="${brandOrigin}/vip">${escapeHtmlAttr(sectionLabelMap.vip)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(sectionLabelMap.movies)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(sectionLabelMap.providers)}</a> · <a href="${brandOrigin}/genre/ceo-romance">CEO Romance</a> · <a href="${brandOrigin}/provider/dramaboxv2">DramaBox V2</a> · <a href="${brandOrigin}/provider/melolov2">MeloLo V2</a> · <a href="${brandOrigin}/provider/netshort">NetShort</a> · <a href="${brandOrigin}/provider/animex">AnimeX</a></nav>
     </main>`;
     return injectRootSsrMarkup(withHead, ssrSectionRootHtml);
   }
@@ -5574,8 +5437,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       `- [Latest Releases](${siteOrigin}/latest): Watch free newly added episodes and recent drama premieres.`,
       `- [VIP Selection](${siteOrigin}/vip): Watch free premium vertical drama series and complete boxsets.`,
       `- [Movies](${siteOrigin}/movies): Watch free full-length Asian & international movies online in HD with Indonesian and English subtitles.`,
-      `- [Rewards & Referral](${siteOrigin}/rewards): Watch short dramas to earn points, claim daily milestones, and redeem IDR/USD payouts.`,
-      `- [My Account](${siteOrigin}/account): User profile, Gmail login counter, saved watchlist, and watch history.`,
+      `- [My Account](${siteOrigin}/account): User profile, saved watchlist, watch history, comments, and referral progress.`,
       '',
       '## Canonical Route Patterns',
       `- Detail Page: ${siteOrigin}/<provider>/detail/<slug>`,
@@ -5775,7 +5637,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Allow: /sub-menu/',
           'Allow: /tag/',
           'Allow: /vip',
-          'Allow: /rewards',
           'Allow: /llms.txt',
           'Allow: /ai-catalog.json',
           'Allow: /og-image.jpg',
@@ -7579,11 +7440,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           }).catch(() => null)
         : null;
 
-      const firstLoginBonus = await grantFirstLoginBonusIfEligibleInDb({
-        userId: uid,
-        displayName: synced?.displayName || displayName,
-      }).catch(() => ({ granted: false, points: 0, dbConnected: false }));
-
       if (isNewUser) {
         void notifyAdminTelegramNewUser({
           userId: uid,
@@ -7593,30 +7449,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           referralCodeApplied: pendingRefCode || undefined,
           referralBound: Boolean(referralBindResult?.bound),
           referralBindReason: referralBindResult?.reason,
-          bindBonusAwarded: referralBindResult?.bindBonusAwarded ?? 0,
-          firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         }).catch(() => {});
-      } else {
-        if (firstLoginBonus.granted && firstLoginBonus.points > 0) {
-          void notifyAdminTelegramPointsEarned({
-            userId: uid,
-            userEmail: email,
-            userDisplayName: synced?.displayName || displayName,
-            eventType: 'welcome_login',
-            points: firstLoginBonus.points,
-            balanceAfter: 'entry' in firstLoginBonus ? firstLoginBonus.entry?.balanceAfter : undefined,
-          }).catch(() => {});
-        }
-        if (referralBindResult?.bound && (referralBindResult.bindBonusAwarded ?? 0) > 0) {
-          void notifyAdminTelegramPointsEarned({
-            userId: uid,
-            userEmail: email,
-            userDisplayName: synced?.displayName || displayName,
-            eventType: 'referral_bind',
-            points: referralBindResult.bindBonusAwarded ?? 0,
-            referralCode: pendingRefCode,
-          }).catch(() => {});
-        }
       }
 
       const sessionToken = signAuthSessionToken({
@@ -7631,7 +7464,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ok: true,
         sessionToken,
         gmailLoginCount,
-        firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         antiCheatBlocked,
         ...(antiCheatBlocked && secSignal?.suspiciousReason
           ? { antiCheatReason: secSignal.suspiciousReason }
@@ -7640,7 +7472,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
-                bindBonusAwarded: referralBindResult.bindBonusAwarded ?? 0,
                 reason: referralBindResult.reason,
               },
             }
@@ -7747,11 +7578,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const gmailLoginCount =
         dbCount !== null ? Math.max(dbCount, memoryGmailTotalLogins) : memoryGmailTotalLogins;
 
-      const firstLoginBonus = await grantFirstLoginBonusIfEligibleInDb({
-        userId: dbUser.uid,
-        displayName: dbUser.displayName,
-      }).catch(() => ({ granted: false, points: 0, dbConnected: false }));
-
       void notifyAdminTelegramNewUser({
         userId: dbUser.uid,
         email: dbUser.email,
@@ -7760,8 +7586,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         referralCodeApplied: pendingRefCode || undefined,
         referralBound: Boolean(referralBindResult?.bound),
         referralBindReason: referralBindResult?.reason,
-        bindBonusAwarded: referralBindResult?.bindBonusAwarded ?? 0,
-        firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
       }).catch(() => {});
 
       const sessionToken = signAuthSessionToken({
@@ -7776,7 +7600,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ok: true,
         sessionToken,
         gmailLoginCount,
-        firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         antiCheatBlocked,
         ...(antiCheatBlocked && secSignal?.suspiciousReason
           ? { antiCheatReason: secSignal.suspiciousReason }
@@ -7785,7 +7608,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
-                bindBonusAwarded: referralBindResult.bindBonusAwarded ?? 0,
                 reason: referralBindResult.reason,
               },
             }
@@ -7876,32 +7698,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const gmailLoginCount =
         dbCount !== null ? Math.max(dbCount, memoryGmailTotalLogins) : memoryGmailTotalLogins;
 
-      const firstLoginBonus = await grantFirstLoginBonusIfEligibleInDb({
-        userId: dbUser.uid,
-        displayName: dbUser.displayName,
-      }).catch(() => ({ granted: false, points: 0, dbConnected: false }));
-
-      if (firstLoginBonus.granted && firstLoginBonus.points > 0) {
-        void notifyAdminTelegramPointsEarned({
-          userId: dbUser.uid,
-          userEmail: dbUser.email,
-          userDisplayName: dbUser.displayName,
-          eventType: 'welcome_login',
-          points: firstLoginBonus.points,
-          balanceAfter: 'entry' in firstLoginBonus ? firstLoginBonus.entry?.balanceAfter : undefined,
-        }).catch(() => {});
-      }
-      if (referralBindResult?.bound && (referralBindResult.bindBonusAwarded ?? 0) > 0) {
-        void notifyAdminTelegramPointsEarned({
-          userId: dbUser.uid,
-          userEmail: dbUser.email,
-          userDisplayName: dbUser.displayName,
-          eventType: 'referral_bind',
-          points: referralBindResult.bindBonusAwarded ?? 0,
-          referralCode: pendingRefCode,
-        }).catch(() => {});
-      }
-
       const sessionToken = signAuthSessionToken({
         uid: dbUser.uid,
         email: dbUser.email,
@@ -7914,7 +7710,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ok: true,
         sessionToken,
         gmailLoginCount,
-        firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         antiCheatBlocked,
         ...(antiCheatBlocked && secSignal?.suspiciousReason
           ? { antiCheatReason: secSignal.suspiciousReason }
@@ -7923,7 +7718,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
-                bindBonusAwarded: referralBindResult.bindBonusAwarded ?? 0,
                 reason: referralBindResult.reason,
               },
             }
@@ -8068,27 +7862,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           secSignal && hasBlockingAntiCheatRiskFlag(secSignal.riskFlag)
         );
 
-        const firstLoginBonus = await grantFirstLoginBonusIfEligibleInDb({
-          userId: uid,
-          displayName: synced?.displayName || displayName,
-        }).catch(() => ({ granted: false, points: 0, dbConnected: false }));
-
         if (isNewUser) {
           void notifyAdminTelegramNewUser({
             userId: uid,
             email,
             displayName: synced?.displayName || displayName,
             authMethod: 'Google',
-            firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
-          }).catch(() => {});
-        } else if (firstLoginBonus.granted && firstLoginBonus.points > 0) {
-          void notifyAdminTelegramPointsEarned({
-            userId: uid,
-            userEmail: email,
-            userDisplayName: synced?.displayName || displayName,
-            eventType: 'welcome_login',
-            points: firstLoginBonus.points,
-            balanceAfter: 'entry' in firstLoginBonus ? firstLoginBonus.entry?.balanceAfter : undefined,
           }).catch(() => {});
         }
 
@@ -8104,7 +7883,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           type: 'KD_GOOGLE_AUTH_SUCCESS',
           sessionToken,
           gmailLoginCount,
-          firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
           antiCheatBlocked,
           ...(antiCheatBlocked && secSignal?.suspiciousReason
             ? { antiCheatReason: secSignal.suspiciousReason }
@@ -8209,14 +7987,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           }).catch(() => null)
         : null;
 
-      const firstLoginBonus: Awaited<ReturnType<typeof grantFirstLoginBonusIfEligibleInDb>> =
-        isLoginEvent
-          ? await grantFirstLoginBonusIfEligibleInDb({
-              userId: uid,
-              displayName: synced?.displayName || displayName,
-            }).catch(() => ({ granted: false, points: 0, dbConnected: false }))
-          : { granted: false, points: 0, dbConnected: false };
-
       if (isNewUser) {
         void notifyAdminTelegramNewUser({
           userId: uid,
@@ -8226,30 +7996,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           referralCodeApplied: pendingRefCode || undefined,
           referralBound: Boolean(referralBindResult?.bound),
           referralBindReason: referralBindResult?.reason,
-          bindBonusAwarded: referralBindResult?.bindBonusAwarded ?? 0,
-          firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         }).catch(() => {});
-      } else {
-        if (firstLoginBonus.granted && firstLoginBonus.points > 0) {
-          void notifyAdminTelegramPointsEarned({
-            userId: uid,
-            userEmail: email,
-            userDisplayName: synced?.displayName || displayName,
-            eventType: 'welcome_login',
-            points: firstLoginBonus.points,
-            balanceAfter: firstLoginBonus.entry?.balanceAfter,
-          }).catch(() => {});
-        }
-        if (referralBindResult?.bound && (referralBindResult.bindBonusAwarded ?? 0) > 0) {
-          void notifyAdminTelegramPointsEarned({
-            userId: uid,
-            userEmail: email,
-            userDisplayName: synced?.displayName || displayName,
-            eventType: 'referral_bind',
-            points: referralBindResult.bindBonusAwarded ?? 0,
-            referralCode: pendingRefCode,
-          }).catch(() => {});
-        }
       }
 
       res.setHeader('Cache-Control', 'no-store');
@@ -8257,7 +8004,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ok: true,
         user: synced,
         gmailLoginCount,
-        firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         antiCheatBlocked,
         ...(antiCheatBlocked && secSignal?.suspiciousReason
           ? { antiCheatReason: secSignal.suspiciousReason }
@@ -8266,7 +8012,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
-                bindBonusAwarded: referralBindResult.bindBonusAwarded ?? 0,
                 reason: referralBindResult.reason,
               },
             }
@@ -8350,7 +8095,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
-  // --- Points, Rewards & Payout Requests (USD & IDR) ---
+  // --- Points, Rewards & Telegram GRAM Claims ---
 
   function handlePointsDbError(res: Response, err: unknown, fallbackMessage: string) {
     if (err instanceof DatabaseUnavailableError) {
@@ -8434,24 +8179,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     return true;
   }
 
-  app.get('/api/points/config', (_req: Request, res: Response) => {
-    try {
-      const config = getPayoutRuntimeConfig();
-      res.setHeader('Cache-Control', 'no-store');
-      res.json({
-        ok: true,
-        dbConnected: isDatabaseEnabled(),
-        config,
-        gramClaimMethods: Array.from(ALLOWED_GRAM_CLAIM_METHODS),
-      });
-    } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Failed to load points config',
-      });
-    }
-  });
-
   app.get('/api/payouts/live', async (req: Request, res: Response) => {
     try {
       const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
@@ -8463,444 +8190,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
-  app.get('/api/points/me', async (req: Request, res: Response) => {
-    try {
-      const { session } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      const config = getPayoutRuntimeConfig();
-      const summary = await getUserPointsSummaryFromDb(
-        session.uid,
-        extractUserTimeZone(req)
-      );
-      res.setHeader('Cache-Control', 'no-store');
-      res.json({ ok: true, dbConnected: true, summary, config });
-    } catch (err) {
-      handlePointsDbError(res, err, 'Failed to load points summary');
-    }
-  });
-
-  app.get('/api/points/ledger', async (req: Request, res: Response) => {
-    try {
-      const { session } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      const requestedUid = cleanText(req.query.userId);
-      if (requestedUid && requestedUid !== session.uid) {
-        res.status(403).json({ ok: false, error: 'Forbidden' });
-        return;
-      }
-      const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
-      const offset = Math.max(0, Number(req.query.offset) || 0);
-      const data = await listUserLedgerFromDb(session.uid, limit, offset);
-      res.setHeader('Cache-Control', 'no-store');
-      res.json({ ok: true, ...data });
-    } catch (err) {
-      handlePointsDbError(res, err, 'Failed to load points ledger');
-    }
-  });
-
-  app.get('/api/points/payouts', async (req: Request, res: Response) => {
-    try {
-      const { session } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      const requestedUid = cleanText(req.query.userId);
-      if (requestedUid && requestedUid !== session.uid) {
-        res.status(403).json({ ok: false, error: 'Forbidden' });
-        return;
-      }
-      const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 15));
-      const offset = Math.max(0, Number(req.query.offset) || 0);
-      const data = await listUserPayoutsFromDb(session.uid, limit, offset);
-      res.setHeader('Cache-Control', 'no-store');
-      res.json({ ok: true, ...data });
-    } catch (err) {
-      handlePointsDbError(res, err, 'Failed to load payout history');
-    }
-  });
-
-  app.post('/api/points/claim', async (req: Request, res: Response) => {
-    try {
-      const { session, viaCookie } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      if (viaCookie && !isTrustedSameOriginMutation(req)) {
-        res.status(403).json({ ok: false, error: 'Untrusted origin' });
-        return;
-      }
-      if (isEndpointRateLimited(`claim:${session.uid}`, 20, 60_000)) {
-        res.status(429).json({
-          ok: false,
-          reason: 'cooldown_active',
-          error: 'Too many claim requests. Please slow down.',
-        });
-        return;
-      }
-
-      const cfg = getPayoutRuntimeConfig();
-      const isId = isIndonesianRequest(req);
-      const action = cleanText(
-        req.body?.action ?? req.body?.type,
-        'daily_checkin'
-      ).toLowerCase();
-
-      res.setHeader('Cache-Control', 'no-store');
-
-      if (action === 'daily_checkin' || action === 'checkin') {
-        const result = await claimDailyCheckinInDb({
-          userId: session.uid,
-          displayName: session.displayName,
-          timeZone: extractUserTimeZone(req),
-        });
-        if (!result.ok) {
-          const statusCode =
-            result.reason === 'daily_cap_reached'
-              ? 429
-              : result.reason === 'duplicate_claim'
-              ? 409
-              : result.reason === 'anti_cheat_blocked'
-              ? 403
-              : 400;
-          const message =
-            result.reason === 'duplicate_claim'
-              ? isId
-                ? 'Check-in harian untuk periode berjalan sudah diklaim (reset serentak pukul 00:00 WIB).'
-                : 'Daily check-in for the current cycle has already been claimed (resets at 17:00 UTC).'
-              : result.reason === 'daily_cap_reached'
-              ? isId
-                ? `Batas poin harian (${cfg.maxDailyEarnPoints.toLocaleString('id-ID')} poin) hari ini sudah tercapai.`
-                : `Daily earn limit (${cfg.maxDailyEarnPoints.toLocaleString('en-US')} pts) reached for today.`
-              : result.reason === 'anti_cheat_blocked'
-              ? isId
-                ? 'Akun ini dibatasi karena 1 perangkat hanya dapat dipakai untuk 1 akun utama.'
-                : 'This account is restricted because only 1 primary account is allowed per device.'
-              : isId
-              ? 'Gagal menyelesaikan check-in harian.'
-              : 'Unable to complete daily check-in';
-          res.status(statusCode).json({
-            ok: false,
-            reason: result.reason,
-            error: message,
-            summary: result.summary,
-            config: cfg,
-          });
-          return;
-        }
-
-        const awardedPoints = result.entry?.points ?? cfg.dailyCheckinPoints;
-        void notifyAdminTelegramPointsEarned({
-          userId: session.uid,
-          userEmail: session.email,
-          userDisplayName: session.displayName,
-          eventType: 'daily_checkin',
-          points: awardedPoints,
-          balanceAfter: result.entry?.balanceAfter ?? result.summary?.balance,
-          streakDay: result.streakDay,
-          levelInfo: result.summary?.levelInfo,
-        }).catch(() => {});
-
-        res.json({
-          ok: true,
-          awardedPoints,
-          streakDay: result.streakDay,
-          streak: result.streakDay,
-          entry: result.entry,
-          summary: result.summary,
-          config: cfg,
-        });
-        return;
-      }
-
-      if (action === 'daily_social_share' || action === 'social_share') {
-        if (isEndpointRateLimited(`share:${session.uid}`, 8, 60_000)) {
-          res.status(429).json({
-            ok: false,
-            reason: 'rate_limited',
-            error: isId
-              ? 'Terlalu banyak permintaan share. Coba lagi sebentar lagi.'
-              : 'Too many social share attempts. Please wait a moment.',
-          });
-          return;
-        }
-        const channel = cleanText(
-          req.body?.channel ?? req.body?.platform,
-          ''
-        ).toLowerCase();
-        const result = await claimDailySocialShareInDb({
-          userId: session.uid,
-          channel,
-          displayName: session.displayName,
-          timeZone: extractUserTimeZone(req),
-        });
-        if (!result.ok) {
-          const statusCode =
-            result.reason === 'daily_cap_reached'
-              ? 429
-              : result.reason === 'duplicate_claim'
-              ? 409
-              : result.reason === 'anti_cheat_blocked'
-              ? 403
-              : 400;
-          const message =
-            result.reason === 'duplicate_claim'
-              ? isId
-                ? 'Tugas share media sosial harian untuk periode berjalan sudah diklaim (reset serentak pukul 00:00 WIB).'
-                : 'Daily social share reward for the current cycle has already been claimed (resets at 17:00 UTC).'
-              : result.reason === 'daily_cap_reached'
-              ? isId
-                ? `Batas poin harian (${cfg.maxDailyEarnPoints.toLocaleString('id-ID')} poin) hari ini sudah tercapai.`
-                : `Daily earn limit (${cfg.maxDailyEarnPoints.toLocaleString('en-US')} pts) reached for today.`
-              : result.reason === 'anti_cheat_blocked'
-              ? isId
-                ? 'Klaim share ditolak oleh proteksi anti-curang server.'
-                : 'Share claim blocked by server anti-cheat protection.'
-              : isId
-              ? 'Pilih kanal share media sosial yang valid (WhatsApp, Telegram, X, Facebook, atau Salin Link).'
-              : 'Please select a valid social share channel (WhatsApp, Telegram, X, Facebook, or Copy Link).';
-          res.status(statusCode).json({
-            ok: false,
-            reason: result.reason,
-            error: message,
-            summary: result.summary,
-            config: cfg,
-          });
-          return;
-        }
-
-        const awardedPoints = result.entry?.points ?? cfg.dailySocialSharePoints;
-        void notifyAdminTelegramPointsEarned({
-          userId: session.uid,
-          userEmail: session.email,
-          userDisplayName: session.displayName,
-          eventType: 'daily_social_share',
-          points: awardedPoints,
-          balanceAfter: result.entry?.balanceAfter ?? result.summary?.balance,
-          channel: result.channel,
-          levelInfo: result.summary?.levelInfo,
-        }).catch(() => {});
-
-        res.json({
-          ok: true,
-          awardedPoints,
-          channel: result.channel,
-          entry: result.entry,
-          summary: result.summary,
-          config: cfg,
-        });
-        return;
-      }
-
-      if (action === 'watch_episode') {
-        const provider = cleanText(req.body?.provider, 'DramaBoxV2').slice(0, 48);
-        const dramaId = cleanText(req.body?.dramaId).slice(0, 120);
-        const episodeNumber = Math.floor(Number(req.body?.episodeNumber) || 0);
-        const title = cleanText(req.body?.title).slice(0, 120);
-        const sessionToken = cleanText(
-          req.body?.sessionToken ?? req.body?.streamSessionId
-        ).slice(0, 128);
-
-        const result = await claimEpisodeBonusInDb({
-          userId: session.uid,
-          provider,
-          dramaId,
-          episodeNumber,
-          title: title || undefined,
-          sessionToken: sessionToken || undefined,
-          displayName: session.displayName,
-          timeZone: extractUserTimeZone(req),
-        });
-
-        if (!result.ok) {
-          const statusCode =
-            result.reason === 'daily_episode_cap_reached' ||
-            result.reason === 'daily_cap_reached'
-              ? 429
-              : result.reason === 'duplicate_claim'
-              ? 409
-              : result.reason === 'anti_cheat_blocked'
-              ? 403
-              : 400;
-          const message =
-            result.reason === 'duplicate_claim'
-              ? isId
-                ? 'Bonus untuk episode ini sudah pernah diklaim.'
-                : 'Bonus for this episode has already been claimed.'
-              : result.reason === 'daily_episode_cap_reached'
-              ? isId
-                ? `Batas misi selesai episode (${cfg.maxDailyEpisodeBonusCount} episode/hari) hari ini sudah tercapai.`
-                : `Daily episode completion bonus limit (${cfg.maxDailyEpisodeBonusCount}/day) reached for today.`
-              : result.reason === 'daily_cap_reached'
-              ? isId
-                ? `Batas poin harian (${cfg.maxDailyEarnPoints.toLocaleString('id-ID')} poin) hari ini sudah tercapai.`
-                : `Daily earn limit (${cfg.maxDailyEarnPoints.toLocaleString('en-US')} pts) reached for today.`
-              : result.reason === 'watch_duration_insufficient'
-              ? isId
-                ? `Durasi menonton aktif belum mencukupi minimal ${cfg.episodeBonusMinWatchSeconds} detik untuk klaim bonus episode.`
-                : `Verified active watch time must reach at least ${cfg.episodeBonusMinWatchSeconds}s to claim episode bonus.`
-              : result.reason === 'anti_cheat_blocked'
-              ? isId
-                ? 'Klaim bonus episode ditolak oleh proteksi anti-curang server.'
-                : 'Episode bonus claim blocked by server anti-cheat protection.'
-              : isId
-              ? 'Parameter episode tidak valid.'
-              : 'Invalid episode parameters.';
-          res.status(statusCode).json({
-            ok: false,
-            reason: result.reason,
-            error: message,
-            summary: result.summary,
-            config: cfg,
-          });
-          return;
-        }
-
-        const awardedPoints =
-          result.awardedPoints ?? result.entry?.points ?? cfg.episodeBonusPoints;
-        void notifyAdminTelegramPointsEarned({
-          userId: session.uid,
-          userEmail: session.email,
-          userDisplayName: session.displayName,
-          eventType: 'watch_episode',
-          points: awardedPoints,
-          balanceAfter: result.entry?.balanceAfter ?? result.summary?.balance,
-          provider,
-          dramaId,
-          episodeNumber: result.episodeNumber ?? episodeNumber,
-          dramaTitle: title || undefined,
-          levelInfo: result.summary?.levelInfo,
-        }).catch(() => {});
-
-        res.json({
-          ok: true,
-          episodeNumber: result.episodeNumber,
-          awardedPoints,
-          entry: result.entry,
-          summary: result.summary,
-          config: cfg,
-        });
-        return;
-      }
-
-      if (action === 'watch_milestone') {
-        const milestoneMinutes = Math.floor(
-          Number(req.body?.milestoneMinutes ?? req.body?.minutes) || 0
-        );
-        const result = await claimWatchMilestoneInDb({
-          userId: session.uid,
-          milestoneMinutes,
-          displayName: session.displayName,
-          timeZone: extractUserTimeZone(req),
-        });
-
-        if (!result.ok) {
-          const statusCode =
-            result.reason === 'daily_cap_reached' ||
-            result.reason === 'daily_watch_cap_reached'
-              ? 429
-              : result.reason === 'duplicate_claim'
-              ? 409
-              : result.reason === 'anti_cheat_blocked'
-              ? 403
-              : 400;
-          const message =
-            result.reason === 'duplicate_claim'
-              ? isId
-                ? 'Bonus milestone ini sudah diklaim untuk periode hari ini.'
-                : 'This milestone bonus has already been claimed for the current period.'
-              : result.reason === 'milestone_not_reached'
-              ? isId
-                ? `Target menonton aktif ${milestoneMinutes} menit hari ini belum tercapai.`
-                : `Active watch target of ${milestoneMinutes} minutes has not been reached yet.`
-              : result.reason === 'daily_watch_cap_reached'
-              ? isId
-                ? `Batas poin nonton harian (${cfg.maxDailyWatchPoints.toLocaleString('id-ID')} poin) hari ini sudah tercapai.`
-                : `Daily watch earn limit (${cfg.maxDailyWatchPoints.toLocaleString('en-US')} pts) reached for today.`
-              : result.reason === 'daily_cap_reached'
-              ? isId
-                ? `Batas poin harian (${cfg.maxDailyEarnPoints.toLocaleString('id-ID')} poin) hari ini sudah tercapai.`
-                : `Daily earn limit (${cfg.maxDailyEarnPoints.toLocaleString('en-US')} pts) reached for today.`
-              : result.reason === 'anti_cheat_blocked'
-              ? isId
-                ? 'Akun ini dibatasi karena 1 perangkat hanya dapat dipakai untuk 1 akun utama.'
-                : 'This account is restricted because only 1 primary account is allowed per device.'
-              : isId
-              ? 'Milestone menit menonton tidak valid.'
-              : 'Invalid watch milestone.';
-          res.status(statusCode).json({
-            ok: false,
-            reason: result.reason,
-            error: message,
-            summary: result.summary,
-            config: cfg,
-          });
-          return;
-        }
-
-        const awardedPoints = result.awardedPoints ?? result.entry?.points ?? 0;
-        if (awardedPoints > 0) {
-          void notifyAdminTelegramPointsEarned({
-            userId: session.uid,
-            userEmail: session.email,
-            userDisplayName: session.displayName,
-            eventType: 'watch_milestone',
-            points: awardedPoints,
-            balanceAfter: result.entry?.balanceAfter ?? result.summary?.balance,
-            milestoneMinutes: result.milestoneMinutes ?? milestoneMinutes,
-            levelInfo: result.summary?.levelInfo,
-          }).catch(() => {});
-        }
-
-        res.json({
-          ok: true,
-          milestoneMinutes: result.milestoneMinutes,
-          awardedPoints,
-          entry: result.entry,
-          summary: result.summary,
-          config: cfg,
-        });
-        return;
-      }
-
-      res.status(400).json({ ok: false, error: 'Unsupported claim action' });
-    } catch (err) {
-      handlePointsDbError(res, err, 'Failed to claim points');
-    }
-  });
-
-  app.post('/api/points/redeem', (req: Request, res: Response) => {
-    const { session, viaCookie } = extractAuthSessionFromRequest(req);
-    if (!session) {
-      res.status(401).json({ ok: false, error: 'Authentication required' });
-      return;
-    }
-    if (viaCookie && !isTrustedSameOriginMutation(req)) {
-      res.status(403).json({ ok: false, error: 'Untrusted origin' });
-      return;
-    }
-    const isId = isIndonesianRequest(req);
-    const cfg = getPayoutRuntimeConfig();
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(410).json({
-      ok: false,
-      reason: 'legacy_payout_removed',
-      minGramWithdraw: cfg.minGramWithdraw,
-      config: cfg,
-      error: isId
-        ? `Penarikan e-wallet, bank, dan USDT telah dihapus. Tukarkan poin ke tiket Spin dan tarik token GRAM (minimal ${cfg.minGramWithdraw} GRAM) via Telegram Mini App.`
-        : `E-wallet, bank, and USDT payouts have been retired. Swap points for Spin tickets and withdraw Telegram GRAM tokens (minimum ${cfg.minGramWithdraw} GRAM) via Telegram Mini App.`,
-    });
-  });
-
-  // --- Referral Program (1-Hour Verified Active Watch) & Watch Heartbeat ---
+  // --- Referral Program (15-Min Verified Active Watch = +1 Spin) & Watch Heartbeat ---
 
   app.get('/api/referrals/me', async (req: Request, res: Response) => {
     try {
@@ -8961,23 +8251,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         displayName: session.displayName,
       });
 
-      if (result.bound && (result.bindBonusAwarded ?? 0) > 0) {
-        void notifyAdminTelegramPointsEarned({
-          userId: session.uid,
-          userEmail: session.email,
-          userDisplayName: session.displayName,
-          eventType: 'referral_bind',
-          points: result.bindBonusAwarded ?? 0,
-          referralCode,
-        }).catch(() => {});
-      }
-
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         ok: result.bound,
         bound: result.bound,
         status: result.status,
-        bindBonusAwarded: result.bindBonusAwarded ?? 0,
         reason: result.reason,
       });
     } catch (err) {
@@ -9149,44 +8427,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         return;
       }
 
-      if (hbRes.ok && hbRes.awardedWatchPoints > 0) {
-        void notifyAdminTelegramPointsEarned({
-          userId: session.uid,
-          userEmail: session.email,
-          userDisplayName: session.displayName,
-          eventType: 'watch_minute',
-          points: hbRes.awardedWatchPoints,
-          balanceAfter: hbRes.pointsBalance ?? undefined,
-          provider,
-          dramaId,
-          episodeNumber,
-          todayWatchSeconds: hbRes.todayWatchSeconds,
-          verifiedWatchSeconds: hbRes.verifiedWatchSeconds,
-          levelInfo: hbRes.levelInfo,
-        }).catch(() => {});
-      }
-
-      if (hbRes.ok && hbRes.referralQualified) {
-        const cfg = getPayoutRuntimeConfig();
+      if (hbRes.ok && hbRes.referralSpinAwarded) {
         void notifyAdminTelegramReferralQualified({
           refereeUid: session.uid,
           refereeDisplayName: session.displayName,
           referrerUid: hbRes.referralReferrerUid,
           verifiedWatchSeconds: hbRes.verifiedWatchSeconds,
-          bonusPoints: cfg.referralBonusPoints,
-        }).catch(() => {});
-      }
-
-      if (hbRes.ok && (hbRes.referralOngoingBonusAwarded ?? 0) > 0) {
-        void notifyAdminTelegramPointsEarned({
-          userId: hbRes.referralReferrerUid || session.uid,
-          userDisplayName: hbRes.referralReferrerUid ? undefined : session.displayName,
-          eventType: 'referral_ongoing',
-          points: hbRes.referralOngoingBonusAwarded ?? 0,
-          refereeUid: session.uid,
-          refereeDisplayName: session.displayName,
-          verifiedWatchSeconds: hbRes.verifiedWatchSeconds,
-          ongoingStep: hbRes.referralOngoingStep,
+          spinsAwarded: 1,
         }).catch(() => {});
       }
 
@@ -9251,8 +8498,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? req.body.reason
           : '';
 
-      const result = await updateAdminPayoutStatusInDb({
-        payoutId,
+      const result = await updateAdminGramClaimStatusInDb({
+        claimId: payoutId,
         status: requestedStatus,
         adminNote,
       });
@@ -9272,12 +8519,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           payout: result.payout,
           error:
             result.reason === 'not_found'
-              ? 'Payout request not found'
+              ? 'GRAM claim request not found'
               : result.reason === 'already_finalized'
-              ? 'Payout request is already finalized (completed, paid, rejected, or failed)'
+              ? 'GRAM claim request is already finalized (completed, paid, rejected, or failed)'
               : result.reason === 'invalid_transition'
-              ? 'Invalid payout status transition'
-              : 'Unable to update payout request',
+              ? 'Invalid GRAM claim status transition'
+              : 'Unable to update GRAM claim request',
         });
         return;
       }
@@ -9289,7 +8536,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         idempotent: Boolean(result.idempotent),
       });
     } catch (err) {
-      handlePointsDbError(res, err, 'Failed to update payout status');
+      handlePointsDbError(res, err, 'Failed to update GRAM claim status');
     }
   }
 
@@ -9299,16 +8546,35 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const status = cleanText(req.query.status, 'all').toLowerCase();
       const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
       const offset = Math.max(0, Number(req.query.offset) || 0);
-      const data = await listAdminPayoutRequestsFromDb({ status, limit, offset });
+      const data = await listAdminGramClaimsFromDb({ status, limit, offset });
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       res.json({ ok: true, items: data.items, total: data.total });
     } catch (err) {
-      handlePointsDbError(res, err, 'Failed to list payout requests');
+      handlePointsDbError(res, err, 'Failed to list GRAM claim requests');
+    }
+  });
+
+  app.get('/api/admin/gram-claims', async (req: Request, res: Response) => {
+    if (!verifyAdminPayoutAuth(req, res)) return;
+    try {
+      const status = cleanText(req.query.status, 'all').toLowerCase();
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+      const data = await listAdminGramClaimsFromDb({ status, limit, offset });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.json({ ok: true, items: data.items, total: data.total });
+    } catch (err) {
+      handlePointsDbError(res, err, 'Failed to list GRAM claim requests');
     }
   });
 
   app.patch('/api/admin/payouts/:id', async (req: Request, res: Response) => {
+    await handleAdminPayoutStatusUpdate(req, res);
+  });
+
+  app.patch('/api/admin/gram-claims/:id', async (req: Request, res: Response) => {
     await handleAdminPayoutStatusUpdate(req, res);
   });
 
@@ -9340,7 +8606,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       webAppUrl: `https://t.me/${botUsername}/app`,
       telegramChannelUsername,
       telegramChannelUrl,
-      spinCostPoints: getSpinCostPoints(),
       minClaimGramMicros: getMinClaimGramMicros(),
       minClaimGram: Number((getMinClaimGramMicros() / 1_000_000).toFixed(4)),
       minGramWithdraw: getMinGramWithdraw(),
@@ -9406,11 +8671,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           }).catch(() => null)
         : null;
 
-      const firstLoginBonus = await grantFirstLoginBonusIfEligibleInDb({
-        userId: tgAccount.uid,
-        displayName: tgAccount.displayName,
-      }).catch(() => ({ granted: false, points: 0, dbConnected: false }));
-
       if (tgAccount.isNewUser) {
         void notifyAdminTelegramNewUser({
           userId: tgAccount.uid,
@@ -9419,8 +8679,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           referralCodeApplied: candidateRefCode || undefined,
           referralBound: Boolean(referralBindResult?.bound),
           referralBindReason: referralBindResult?.reason,
-          bindBonusAwarded: referralBindResult?.bindBonusAwarded ?? 0,
-          firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         }).catch(() => {});
       }
 
@@ -9441,12 +8699,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.json({
         ok: true,
         sessionToken,
-        firstLoginBonusAwarded: firstLoginBonus.granted ? firstLoginBonus.points : 0,
         startContext: parsedStart,
         referralBindResult: referralBindResult
           ? {
               bound: referralBindResult.bound,
-              bindBonusAwarded: referralBindResult.bindBonusAwarded ?? 0,
               reason: referralBindResult.reason,
             }
           : null,
@@ -9551,71 +8807,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
-  app.post('/api/tg/exchange', async (req: Request, res: Response) => {
-    try {
-      const { session, viaCookie } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      if (viaCookie && !isTrustedSameOriginMutation(req)) {
-        res.status(403).json({ ok: false, error: 'Untrusted origin' });
-        return;
-      }
-      if (isEndpointRateLimited(`tg-ex:${session.uid}`, 20, 60_000)) {
-        res.status(429).json({ ok: false, error: 'Terlalu banyak permintaan penukaran spin.' });
-        return;
-      }
-
-      const spinCount = Math.floor(Number(req.body?.spinCount) || 1);
-      const result = await exchangePointsForSpins({
-        userId: session.uid,
-        spinCount,
-        displayName: session.displayName,
-      });
-
-      res.setHeader('Cache-Control', 'no-store');
-      if (!result.ok) {
-        const isId = isIndonesianRequest(req);
-        res.status(400).json({
-          ok: false,
-          reason: result.reason,
-          pointsBalance: result.pointsBalance,
-          spinTickets: result.spinTickets,
-          requiredPoints: result.requiredPoints,
-          error:
-            result.reason === 'insufficient_points'
-              ? isId
-                ? `Poin tidak mencukupi. Dibutuhkan ${result.requiredPoints.toLocaleString('id-ID')} poin.`
-                : `Insufficient points. Required ${result.requiredPoints.toLocaleString('en-US')} points.`
-              : result.reason === 'anti_cheat_blocked'
-              ? 'Account flagged by anti-cheat protection.'
-              : 'Jumlah penukaran spin harus antara 1 sampai 50.',
-        });
-        return;
-      }
-
-      const wallet = await getTelegramWalletSummary(session.uid, {
-        displayName: session.displayName,
-        photoURL: session.photoURL,
-        timeZone: extractUserTimeZone(req),
-      });
-
-      res.status(201).json({
-        ok: true,
-        exchange: result.exchange,
-        pointsBalance: result.pointsBalance,
-        spinTickets: result.spinTickets,
-        wallet,
-      });
-    } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Failed to exchange points for spin',
-      });
-    }
-  });
-
   app.post('/api/tg/spin', async (req: Request, res: Response) => {
     try {
       const { session, viaCookie } = extractAuthSessionFromRequest(req);
@@ -9644,8 +8835,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           error:
             result.reason === 'no_spin_tickets'
               ? isId
-                ? 'Tiket Spin habis. Tukarkan poin Anda menjadi tiket spin terlebih dahulu.'
-                : 'No spin tickets left. Exchange your points for spin tickets first.'
+                ? 'Tiket Spin habis. Undang teman menonton minimal 15 menit untuk mendapatkan +1 Spin gratis.'
+                : 'No spin tickets left. Invite a friend to watch at least 15 minutes to get +1 free Spin.'
               : 'Spin temporarily unavailable for this account.',
         });
         return;
@@ -9662,7 +8853,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         spin: result.spin,
         segmentIndex: result.segmentIndex,
         spinTickets: result.spinTickets,
-        pointsBalance: result.pointsBalance,
         gramBalanceMicros: result.gramBalanceMicros,
         gramBalance: result.gramBalance,
         wallet,
@@ -9773,95 +8963,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to submit Gram claim',
-      });
-    }
-  });
-
-  app.post('/api/tg/task', async (req: Request, res: Response) => {
-    try {
-      const { session, viaCookie } = extractAuthSessionFromRequest(req);
-      if (!session) {
-        res.status(401).json({ ok: false, error: 'Authentication required' });
-        return;
-      }
-      if (viaCookie && !isTrustedSameOriginMutation(req)) {
-        res.status(403).json({ ok: false, error: 'Untrusted origin' });
-        return;
-      }
-      if (isEndpointRateLimited(`tg-task:${session.uid}`, 20, 60_000)) {
-        res.status(429).json({ ok: false, error: 'Too many task requests.' });
-        return;
-      }
-
-      const action = cleanText(req.body?.action).toLowerCase();
-      if (action !== 'daily_checkin' && action !== 'daily_social_share') {
-        res.status(400).json({ ok: false, error: 'Unsupported Mini App task action' });
-        return;
-      }
-
-      const tz = extractUserTimeZone(req);
-      if (isDatabaseEnabled()) {
-        if (action === 'daily_checkin') {
-          const r = await claimDailyCheckinInDb({
-            userId: session.uid,
-            displayName: session.displayName,
-            timeZone: tz,
-          });
-          const wallet = await getTelegramWalletSummary(session.uid, {
-            displayName: session.displayName,
-            photoURL: session.photoURL,
-            timeZone: tz,
-          });
-          res.status(r.ok ? 200 : 400).json({
-            ok: r.ok,
-            reason: r.reason,
-            pointsAwarded: r.entry?.points || 0,
-            streakDay: r.streakDay,
-            wallet,
-          });
-          return;
-        }
-        const r = await claimDailySocialShareInDb({
-          userId: session.uid,
-          displayName: session.displayName,
-          channel: cleanText(req.body?.channel, 'telegram'),
-          timeZone: tz,
-        });
-        const wallet = await getTelegramWalletSummary(session.uid, {
-          displayName: session.displayName,
-          photoURL: session.photoURL,
-          timeZone: tz,
-        });
-        res.status(r.ok ? 200 : 400).json({
-          ok: r.ok,
-          reason: r.reason,
-          pointsAwarded: r.entry?.points || 0,
-          wallet,
-        });
-        return;
-      }
-
-      const previewRes = await claimPreviewMiniAppTask({
-        userId: session.uid,
-        action,
-        timeZone: tz,
-      });
-      const wallet = await getTelegramWalletSummary(session.uid, {
-        displayName: session.displayName,
-        photoURL: session.photoURL,
-        timeZone: tz,
-      });
-      res.status(previewRes.ok ? 200 : 400).json({
-        ok: previewRes.ok,
-        reason: previewRes.reason,
-        pointsAwarded: previewRes.pointsAwarded,
-        streakDay: previewRes.streakDay,
-        wallet,
-      });
-    } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Failed to claim Mini App task',
       });
     }
   });
@@ -11438,7 +10539,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         lowerCleanPath.startsWith('/referral/')
       ) {
         res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.redirect(301, buildCanonicalRedirectUrl(req, '/rewards'));
+        res.redirect(301, buildCanonicalRedirectUrl(req, '/tg'));
         return;
       }
 
@@ -11523,7 +10624,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
       const sectionPageMap: Record<
         string,
-        'movies' | 'explore' | 'providers' | 'trending' | 'latest' | 'vip' | 'dashboard' | 'rewards'
+        'movies' | 'explore' | 'providers' | 'trending' | 'latest' | 'vip' | 'dashboard'
       > = {
         '/movies': 'movies',
         '/explore': 'explore',
@@ -11532,7 +10633,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         '/latest': 'latest',
         '/vip': 'vip',
         '/account': 'dashboard',
-        '/rewards': 'rewards',
       };
 
       const sectionPage = sectionPageMap[lowerCleanPath];
@@ -12492,7 +11592,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         const offset = (pageParam - 1) * SSR_CATALOG_PAGE_SIZE;
         let sectionTotal = 0;
 
-        if (!isPrivateResponse && sectionPage !== 'rewards') {
+        if (!isPrivateResponse) {
           const toSectionDramaItem = (raw: {
             title?: unknown;
             bookName?: unknown;
@@ -12804,7 +11904,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
         const sectionPagination: SsrPaginationMeta | undefined =
           !isPrivateResponse &&
-          sectionPage !== 'rewards' &&
           sectionPage !== 'providers'
             ? {
                 page: pageParam,
@@ -12851,12 +11950,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         isPrivateResponse = true;
         const tgMetaTitle =
           ssrLang === 'id'
-            ? 'LayarDrama Mini App Telegram — Putar Spin, Tukar Poin & Token GRAM'
-            : 'LayarDrama Telegram Mini App — Spin Wheel, Swap Points & GRAM Tokens';
+            ? 'LayarDrama Mini App Telegram — Putar Spin & Token GRAM'
+            : 'LayarDrama Telegram Mini App — Putar Spin & GRAM Tokens';
         const tgMetaDesc =
           ssrLang === 'id'
-            ? 'Putar spin mode Grid & Roda di Telegram Mini App LayarDrama, tukarkan 1.000 poin per tiket spin, undang teman nonton 15 menit (+1 Spin), verifikasi Channel Telegram, dan tarik Token GRAM (Min. 5 GRAM).'
-            : 'Play Putar Grid & Wheel spin in LayarDrama Telegram Mini App, swap 1,000 points per spin ticket, invite friends to watch 15 min (+1 Spin), verify Telegram Channel, and withdraw GRAM tokens (Min. 5 GRAM).';
+            ? 'Putar spin mode Grid & Roda di Telegram Mini App LayarDrama, undang teman nonton minimal 15 menit (+1 Spin), verifikasi Channel Telegram, dan tarik Token GRAM (Min. 5 GRAM).'
+            : 'Play Putar Grid & Wheel spin in LayarDrama Telegram Mini App, invite friends to watch at least 15 min (+1 Spin), verify Telegram Channel, and withdraw GRAM tokens (Min. 5 GRAM).';
         html = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
           '</head>',
           `
@@ -13015,8 +12114,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       if (!isBotOrAutomatedRequest(req)) {
         const bootVariant: BrowserBootVariant = isNotFoundResponse
           ? 'notfound'
-          : sectionPage === 'rewards'
-          ? 'rewards'
           : sectionPage === 'dashboard'
           ? 'account'
           : scopedMatch ||

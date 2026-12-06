@@ -43,7 +43,6 @@ import type {
   LanguagePreference,
   MediaProviderName,
   ReactionKey,
-  SpotlightPopupState,
   SubtitleStyleConfig,
   ToastItem,
   ToastMeta,
@@ -70,79 +69,6 @@ const REACTIONS_STORAGE_KEY = 'layar_drama_reactions_v1';
 const COMMENTS_STORAGE_KEY = 'layar_drama_comments_v1';
 const UNLOCKED_VIP_STORAGE_KEY = 'layar_drama_unlocked_eps_v1';
 const WATCHED_COUNT_STORAGE_KEY = 'layar_drama_watched_count_v1';
-const GUEST_INVITE_SESSION_KEY = 'ld_guest_invite_session_v1';
-const GUEST_INVITE_COOLDOWN_MS = 480_000;
-const GUEST_INVITE_DISMISS_COOLDOWN_MS = 240_000;
-const GUEST_INVITE_MAX_SHOWS_PER_SESSION = 2;
-const GUEST_INVITE_MAX_DISMISSALS_PER_SESSION = 2;
-const GUEST_INVITE_POST_MOUNT_GUARD_MS = 20_000;
-const GUEST_INVITE_WATCH_THRESHOLD_SEC = 45;
-
-export type GuestInviteTriggerSource =
-  | 'manual'
-  | 'watch_duration'
-  | 'episode_milestone'
-  | 'rewards_action';
-
-interface GuestInviteSessionMeta {
-  shownCount: number;
-  dismissedCount: number;
-  lastShownAt: number;
-  lastDismissedAt: number;
-}
-
-const EMPTY_GUEST_INVITE_META: GuestInviteSessionMeta = {
-  shownCount: 0,
-  dismissedCount: 0,
-  lastShownAt: 0,
-  lastDismissedAt: 0,
-};
-
-function readGuestInviteSessionMeta(
-  fallback: GuestInviteSessionMeta
-): GuestInviteSessionMeta {
-  if (typeof window === 'undefined') return fallback;
-  try {
-    const raw = window.sessionStorage.getItem(GUEST_INVITE_SESSION_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<GuestInviteSessionMeta>;
-    const shownCount =
-      typeof parsed.shownCount === 'number' && Number.isFinite(parsed.shownCount)
-        ? Math.max(0, Math.floor(parsed.shownCount))
-        : fallback.shownCount;
-    const dismissedCount =
-      typeof parsed.dismissedCount === 'number' &&
-      Number.isFinite(parsed.dismissedCount)
-        ? Math.max(0, Math.floor(parsed.dismissedCount))
-        : fallback.dismissedCount;
-    const lastShownAt =
-      typeof parsed.lastShownAt === 'number' && Number.isFinite(parsed.lastShownAt)
-        ? Math.max(0, parsed.lastShownAt)
-        : fallback.lastShownAt;
-    const lastDismissedAt =
-      typeof parsed.lastDismissedAt === 'number' &&
-      Number.isFinite(parsed.lastDismissedAt)
-        ? Math.max(0, parsed.lastDismissedAt)
-        : fallback.lastDismissedAt;
-    return {
-      shownCount: Math.max(shownCount, fallback.shownCount),
-      dismissedCount: Math.max(dismissedCount, fallback.dismissedCount),
-      lastShownAt: Math.max(lastShownAt, fallback.lastShownAt),
-      lastDismissedAt: Math.max(lastDismissedAt, fallback.lastDismissedAt),
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-function writeGuestInviteSessionMeta(meta: GuestInviteSessionMeta): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.setItem(GUEST_INVITE_SESSION_KEY, JSON.stringify(meta));
-  } catch {
-    // Ignore sessionStorage restrictions in Incognito/private mode
-  }
-}
 
 export const DEFAULT_WATCHLIST_FOLDERS: WatchlistFolder[] = [
   { id: 'all', name: 'All Saved', isDefault: true },
@@ -163,11 +89,11 @@ const EMPTY_STREAK: DailyStreakState = {
   isVipLayarLover: false,
 };
 
-const AVATAR_COLORS = ['#EF4444', '#D4AF37', '#10B981', '#E11D48', '#3B82F6'];
+const AVATAR_COLORS = ['#8B5CF6', '#A855F7', '#D946EF', '#10B981', '#6366F1'];
 
 function buildInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'KD';
+  if (parts.length === 0) return 'LD';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
@@ -236,56 +162,13 @@ interface DramaContextValue {
   applyTelegramAuthSession: (payload: {
     user: ServerAuthenticatedUser;
     sessionToken?: string | null;
-    pointsBalance?: number | null;
   }) => void;
   signOut: () => Promise<void>;
   requireAuth: (reason: string, action: (u: GoogleUser) => void) => Promise<void>;
-  spotlightPopup: SpotlightPopupState | null;
-  openBlockedAccountPopup: (info?: {
-    reason?: string;
-    source?: 'login' | 'watch' | 'claim' | 'share' | 'referral';
-  }) => void;
-  closeSpotlightPopup: () => void;
-  guestInviteModalOpen: boolean;
-  guestInviteTriggerSource: GuestInviteTriggerSource;
-  guestInviteContextLabel: string | null;
-  openGuestInviteModal: (options?: {
-    source?: GuestInviteTriggerSource;
-    reason?: string;
-    force?: boolean;
-  }) => void;
-  closeGuestInviteModal: (markDismissed?: boolean) => void;
   gmailLoginCount: number;
   refreshGmailLoginCount: () => Promise<number>;
   userReferralCode: string;
-  pointsBalance: number | null;
-  pointsDbConnected: boolean | null;
-  pointsDbError: string | null;
   todayWatchSeconds: number;
-  todayWatchPointsEarned: number;
-  dailyMissionMaxWatchSeconds: number;
-  watchMinutePoints: number;
-  dailyMissionMilestones: Array<{ minutes: number; bonusPoints: number }>;
-  dailyMissionStatuses: Array<{
-    minutes: number;
-    bonusPoints: number;
-    reached: boolean;
-    claimed: boolean;
-  }>;
-  accountLevelInfo: {
-    level: number;
-    tierId: 'bronze' | 'silver' | 'gold' | 'platinum';
-    tierName: string;
-    multiplier: number;
-    bonusPercent: number;
-    watchMinutePoints: number;
-    dailyCheckinPoints: number;
-    dailyCheckinDay7Points?: number;
-    dailyMissionMilestones: Array<{ minutes: number; bonusPoints: number }>;
-    progressPercent: number;
-  } | null;
-  pointsPerUsd: number;
-  refreshPointsBalance: () => Promise<number | null>;
   getAuthHeaders: (extra?: Record<string, string>) => Record<string, string>;
   visitorId: string;
   updateUserProfile: (patch: {
@@ -353,7 +236,6 @@ interface DramaContextValue {
       playbackRate?: number;
     }
   ) => void;
-  claimEpisodeBonus: (drama: DramaItem, episodeNumber: number) => Promise<void>;
   removeHistoryItem: (bookId: string, provider?: MediaProviderName) => void;
   getResumePoint: (
     bookId: string,
@@ -630,36 +512,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       : null
   );
   const popupLoginInFlightRef = useRef<boolean>(false);
-  const [pointsBalance, setPointsBalance] = useState<number | null>(null);
-  const [pointsDbConnected, setPointsDbConnected] = useState<boolean | null>(null);
-  const [pointsDbError, setPointsDbError] = useState<string | null>(null);
   const [todayWatchSeconds, setTodayWatchSeconds] = useState<number>(0);
-  const [todayWatchPointsEarned, setTodayWatchPointsEarned] = useState<number>(0);
-  const [dailyMissionMaxWatchSeconds, setDailyMissionMaxWatchSeconds] = useState<number>(3600);
-  const [watchMinutePoints, setWatchMinutePoints] = useState<number>(40);
-  const [dailyMissionMilestones, setDailyMissionMilestones] = useState<
-    Array<{ minutes: number; bonusPoints: number }>
-  >([
-    { minutes: 15, bonusPoints: 300 },
-    { minutes: 30, bonusPoints: 600 },
-    { minutes: 60, bonusPoints: 1200 },
-  ]);
-  const [dailyMissionStatuses, setDailyMissionStatuses] = useState<
-    Array<{ minutes: number; bonusPoints: number; reached: boolean; claimed: boolean }>
-  >([]);
-  const [accountLevelInfo, setAccountLevelInfo] = useState<{
-    level: number;
-    tierId: 'bronze' | 'silver' | 'gold' | 'platinum';
-    tierName: string;
-    multiplier: number;
-    bonusPercent: number;
-    watchMinutePoints: number;
-    dailyCheckinPoints: number;
-    dailyCheckinDay7Points?: number;
-    dailyMissionMilestones: Array<{ minutes: number; bonusPoints: number }>;
-    progressPercent: number;
-  } | null>(null);
-  const [pointsPerUsd, setPointsPerUsd] = useState<number>(100000);
   const watchStreamSessionIdRef = useRef<string>(
     `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   );
@@ -675,10 +528,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const lastWatchHeartbeatSentAtRef = useRef<number>(0);
   const lastWatchHeartbeatMediaRef = useRef<string>('');
   const watchHeartbeatInFlightRef = useRef<boolean>(false);
-  const episodeBonusAttemptedRef = useRef<Set<string>>(new Set());
   const [helpModalOpen, setHelpModalOpen] = useState(false);
-  const helpModalOpenRef = useRef<boolean>(helpModalOpen);
-  helpModalOpenRef.current = helpModalOpen;
 
   const getAuthHeaders = useCallback((extra?: Record<string, string>): Record<string, string> => {
     const deviceFp = getClientDeviceFingerprint();
@@ -694,133 +544,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     return headers;
   }, []);
-
-  const refreshPointsBalance = useCallback(async (): Promise<number | null> => {
-    try {
-      const res = await fetch('/api/points/me', {
-        method: 'GET',
-        credentials: 'include',
-        headers: getAuthHeaders(),
-        cache: 'no-store',
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        dbConnected?: boolean;
-        summary?: {
-          balance?: number;
-          todayWatchSeconds?: number;
-          todayWatchPointsEarned?: number;
-          dailyMissionMaxWatchSeconds?: number;
-          checkinStreak?: number;
-          milestones?: Array<{
-            minutes: number;
-            bonusPoints: number;
-            reached: boolean;
-            claimed: boolean;
-          }>;
-          levelInfo?: {
-            level: number;
-            tierId: 'bronze' | 'silver' | 'gold' | 'platinum';
-            tierName: string;
-            multiplier: number;
-            bonusPercent: number;
-            watchMinutePoints: number;
-            dailyCheckinPoints: number;
-            dailyCheckinDay7Points?: number;
-            dailyMissionMilestones: Array<{ minutes: number; bonusPoints: number }>;
-            progressPercent: number;
-          };
-        } | null;
-        config?: {
-          watchMinutePoints?: number;
-          dailyMissionMaxWatchSeconds?: number;
-          dailyMissionMilestones?: Array<{ minutes: number; bonusPoints: number }>;
-          pointsPerUsd?: number;
-        } | null;
-      };
-      if (res.status === 503) {
-        setPointsDbConnected(false);
-        setPointsDbError(
-          data.error || 'Database PostgreSQL belum terhubung (periksa DATABASE_URL).'
-        );
-        return null;
-      }
-      if (!res.ok) return null;
-      setPointsDbConnected(true);
-      setPointsDbError(null);
-      if (data.config) {
-        if (typeof data.config.watchMinutePoints === 'number' && data.config.watchMinutePoints > 0) {
-          setWatchMinutePoints(Math.floor(data.config.watchMinutePoints));
-        }
-        if (
-          typeof data.config.dailyMissionMaxWatchSeconds === 'number' &&
-          data.config.dailyMissionMaxWatchSeconds > 0
-        ) {
-          setDailyMissionMaxWatchSeconds(Math.floor(data.config.dailyMissionMaxWatchSeconds));
-        }
-        if (
-          Array.isArray(data.config.dailyMissionMilestones) &&
-          data.config.dailyMissionMilestones.length > 0
-        ) {
-          setDailyMissionMilestones(data.config.dailyMissionMilestones);
-        }
-        if (typeof data.config.pointsPerUsd === 'number' && data.config.pointsPerUsd > 0) {
-          setPointsPerUsd(Math.floor(data.config.pointsPerUsd));
-        }
-      }
-      if (data.ok && data.summary) {
-        if (typeof data.summary.todayWatchSeconds === 'number') {
-          setTodayWatchSeconds(Math.max(0, Math.floor(data.summary.todayWatchSeconds)));
-        }
-        if (typeof data.summary.todayWatchPointsEarned === 'number') {
-          setTodayWatchPointsEarned(
-            Math.max(0, Math.floor(data.summary.todayWatchPointsEarned))
-          );
-        }
-        if (
-          typeof data.summary.dailyMissionMaxWatchSeconds === 'number' &&
-          data.summary.dailyMissionMaxWatchSeconds > 0
-        ) {
-          setDailyMissionMaxWatchSeconds(
-            Math.floor(data.summary.dailyMissionMaxWatchSeconds)
-          );
-        }
-        if (Array.isArray(data.summary.milestones)) {
-          setDailyMissionStatuses(data.summary.milestones);
-        }
-        if (data.summary.levelInfo) {
-          const lv = data.summary.levelInfo;
-          setAccountLevelInfo(lv);
-          if (typeof lv.watchMinutePoints === 'number' && lv.watchMinutePoints > 0) {
-            setWatchMinutePoints(Math.floor(lv.watchMinutePoints));
-          }
-          if (
-            Array.isArray(lv.dailyMissionMilestones) &&
-            lv.dailyMissionMilestones.length > 0
-          ) {
-            setDailyMissionMilestones(lv.dailyMissionMilestones);
-          }
-        }
-        if (typeof data.summary.checkinStreak === 'number' && data.summary.checkinStreak > 0) {
-          setStreak((prev) => ({
-            ...prev,
-            count: Math.max(prev.count, Math.floor(data.summary!.checkinStreak!)),
-            isVipLayarLover: prev.isVipLayarLover || data.summary!.checkinStreak! >= 3,
-          }));
-        }
-        if (typeof data.summary.balance === 'number') {
-          const nextBal = Math.max(0, Math.floor(data.summary.balance));
-          setPointsBalance(nextBal);
-          return nextBal;
-        }
-      }
-    } catch {
-      // Ignore transient network errors
-    }
-    return null;
-  }, [getAuthHeaders]);
 
   const ensureWatchSessionToken = useCallback(
     async (
@@ -870,10 +593,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
             error?: string;
           };
           if (res.status === 503) {
-            setPointsDbConnected(false);
-            setPointsDbError(
-              data.error || 'Database PostgreSQL belum terhubung (periksa DATABASE_URL).'
-            );
             return null;
           }
           if (res.ok && data.ok && data.sessionToken) {
@@ -908,14 +627,14 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const [accentTheme, setAccentThemeState] = useState<AccentThemeId>(() => {
-    const saved = readJsonStorage<{ accent?: AccentThemeId; contrast?: boolean }>(
+    const saved = readJsonStorage<{ accent?: string; contrast?: boolean }>(
       THEME_STORAGE_KEY,
       {}
     );
     return saved.accent &&
-      ['crimson', 'gold', 'rose', 'emerald'].includes(saved.accent)
-      ? saved.accent
-      : 'crimson';
+      ['violet', 'fuchsia', 'indigo', 'emerald'].includes(saved.accent)
+      ? (saved.accent as AccentThemeId)
+      : 'violet';
   });
 
   const [highContrast, setHighContrastState] = useState<boolean>(() => {
@@ -1076,27 +795,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [spotlightPopup, setSpotlightPopup] =
-    useState<SpotlightPopupState | null>(null);
-  const [guestInviteModalOpen, setGuestInviteModalOpen] = useState<boolean>(false);
-  const [guestInviteTriggerSource, setGuestInviteTriggerSource] =
-    useState<GuestInviteTriggerSource>('manual');
-  const [guestInviteContextLabel, setGuestInviteContextLabel] =
-    useState<string | null>(null);
-  const mountedAtRef = useRef<number>(Date.now());
-  const guestInviteMetaRef = useRef<GuestInviteSessionMeta>({
-    ...EMPTY_GUEST_INVITE_META,
-  });
-  const guestWatchAccumulatedSecRef = useRef<number>(0);
-  const guestLastWatchProgressAtRef = useRef<number>(0);
-  const authLoadingRef = useRef<boolean>(authLoading);
-  authLoadingRef.current = authLoading;
-  const authModalOpenRef = useRef<boolean>(authModalOpen);
-  authModalOpenRef.current = authModalOpen;
-  const spotlightPopupRef = useRef<SpotlightPopupState | null>(spotlightPopup);
-  spotlightPopupRef.current = spotlightPopup;
-  const guestInviteOpenRef = useRef<boolean>(guestInviteModalOpen);
-  guestInviteOpenRef.current = guestInviteModalOpen;
   const blockedPopupShownForUidRef = useRef<string | null>(null);
   const [liveBadgeMap, setLiveBadgeMap] = useState<
     Record<
@@ -1156,7 +854,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [refreshLiveBadges]);
 
   const pushToast = useCallback(
-    (message: string, tone: ToastItem['tone'] = 'gold', meta?: ToastMeta) => {
+    (message: string, tone: ToastItem['tone'] = 'purple', meta?: ToastMeta) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const durationMs = meta?.durationMs ?? (meta?.variant === 'blocked' ? 5200 : 3800);
       setToasts((prev) => [
@@ -1173,119 +871,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
-
-  const openBlockedAccountPopup = useCallback(
-    (info?: {
-      reason?: string;
-      source?: 'login' | 'watch' | 'claim' | 'share' | 'referral';
-    }) => {
-      setSpotlightPopup({
-        kind: 'account_blocked',
-        reason: info?.reason,
-        source: info?.source,
-        userEmail: user?.email,
-        displayName: user?.displayName,
-      });
-    },
-    [user?.displayName, user?.email]
-  );
-
-  const closeSpotlightPopup = useCallback(() => {
-    setSpotlightPopup(null);
-  }, []);
-
-  const openGuestInviteModal = useCallback(
-    (options?: {
-      source?: GuestInviteTriggerSource;
-      reason?: string;
-      force?: boolean;
-    }) => {
-      if (typeof window === 'undefined') return;
-      if (user || authLoadingRef.current) return;
-      if (
-        authModalOpenRef.current ||
-        spotlightPopupRef.current ||
-        guestInviteOpenRef.current
-      ) {
-        return;
-      }
-
-      const source = options?.source ?? 'manual';
-      const force = Boolean(options?.force);
-      const now = Date.now();
-      const currentMeta = readGuestInviteSessionMeta(guestInviteMetaRef.current);
-
-      if (!force) {
-        if (helpModalOpenRef.current) return;
-        if (typeof document !== 'undefined') {
-          if (document.hidden || Boolean(document.fullscreenElement)) {
-            return;
-          }
-        }
-        if (now - mountedAtRef.current < GUEST_INVITE_POST_MOUNT_GUARD_MS) {
-          return;
-        }
-        if (currentMeta.shownCount >= GUEST_INVITE_MAX_SHOWS_PER_SESSION) {
-          return;
-        }
-        if (
-          currentMeta.dismissedCount >= GUEST_INVITE_MAX_DISMISSALS_PER_SESSION
-        ) {
-          return;
-        }
-        if (
-          currentMeta.lastShownAt > 0 &&
-          now - currentMeta.lastShownAt < GUEST_INVITE_COOLDOWN_MS
-        ) {
-          return;
-        }
-        if (
-          currentMeta.lastDismissedAt > 0 &&
-          now - currentMeta.lastDismissedAt < GUEST_INVITE_DISMISS_COOLDOWN_MS
-        ) {
-          return;
-        }
-      }
-
-      const nextMeta: GuestInviteSessionMeta = {
-        ...currentMeta,
-        shownCount: force ? currentMeta.shownCount : currentMeta.shownCount + 1,
-        lastShownAt: now,
-      };
-      guestInviteMetaRef.current = nextMeta;
-      writeGuestInviteSessionMeta(nextMeta);
-
-      setGuestInviteTriggerSource(source);
-      setGuestInviteContextLabel(options?.reason?.trim() || null);
-      setGuestInviteModalOpen(true);
-    },
-    [user]
-  );
-
-  const closeGuestInviteModal = useCallback((markDismissed = true) => {
-    setGuestInviteModalOpen(false);
-    if (markDismissed) {
-      const now = Date.now();
-      const currentMeta = readGuestInviteSessionMeta(guestInviteMetaRef.current);
-      const nextMeta: GuestInviteSessionMeta = {
-        ...currentMeta,
-        dismissedCount: currentMeta.dismissedCount + 1,
-        lastDismissedAt: now,
-      };
-      guestInviteMetaRef.current = nextMeta;
-      writeGuestInviteSessionMeta(nextMeta);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (user || authModalOpen) {
-      setGuestInviteModalOpen(false);
-      if (user) {
-        guestWatchAccumulatedSecRef.current = 0;
-        guestLastWatchProgressAtRef.current = 0;
-      }
-    }
-  }, [user, authModalOpen]);
 
   const refreshGmailLoginCount = useCallback(async (): Promise<number> => {
     try {
@@ -1395,7 +980,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
             if (prefs) {
               if (
                 prefs.accentTheme &&
-                ['crimson', 'gold', 'rose', 'emerald'].includes(prefs.accentTheme)
+                ['violet', 'fuchsia', 'indigo', 'emerald'].includes(prefs.accentTheme)
               ) {
                 setAccentThemeState(prefs.accentTheme);
               }
@@ -1726,29 +1311,15 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!res.ok) return;
       const data = (await res.json().catch(() => null)) as {
         bound?: boolean;
-        bindBonusAwarded?: number;
         reason?: string;
       } | null;
       if (data && (data.bound || data.reason)) {
         clearPendingReferralCode();
-        if (data.bound) {
-          void refreshPointsBalance();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('kd:points-updated', {
-                detail: {
-                  referralBound: true,
-                  bindBonusAwarded: Number(data.bindBonusAwarded) || 0,
-                },
-              })
-            );
-          }
-        }
       }
     } catch {
       // Retry on next session check
     }
-  }, [getAuthHeaders, refreshPointsBalance]);
+  }, [getAuthHeaders]);
 
   // Capture ?ref= query parameter once on mount
   useEffect(() => {
@@ -1785,7 +1356,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           if (prefs) {
             if (
               prefs.accentTheme &&
-              ['crimson', 'gold', 'rose', 'emerald'].includes(prefs.accentTheme)
+              ['violet', 'fuchsia', 'indigo', 'emerald'].includes(prefs.accentTheme)
             ) {
               setAccentThemeState(prefs.accentTheme);
             }
@@ -1808,13 +1379,9 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           }
           void bindPendingReferralIfAny();
           void hydrateUserLibraryFromPostgres(mapped.uid);
-          void refreshPointsBalance();
         } else {
           activeActorUidRef.current = null;
           setUser(null);
-          setPointsBalance(null);
-          setDailyMissionStatuses([]);
-          setAccountLevelInfo(null);
           setStreak(EMPTY_STREAK);
           setMovieListItemsRaw([]);
           void hydrateWatchHistoryFromPostgres(visitorId, null);
@@ -1840,17 +1407,11 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       cancelled = true;
     };
-  }, [visitorId, syncUserStreak, bindPendingReferralIfAny, hydrateUserLibraryFromPostgres, hydrateWatchHistoryFromPostgres, hydrateLikesFromPostgres, refreshPointsBalance]);
-
-  useEffect(() => {
-    if (user?.uid) {
-      void refreshPointsBalance();
-    }
-  }, [language, user?.uid, refreshPointsBalance]);
+  }, [visitorId, syncUserStreak, bindPendingReferralIfAny, hydrateUserLibraryFromPostgres, hydrateWatchHistoryFromPostgres, hydrateLikesFromPostgres]);
 
   useEffect(() => {
     const root = document.documentElement;
-    if (accentTheme === 'crimson') {
+    if (accentTheme === 'violet') {
       root.removeAttribute('data-accent');
     } else {
       root.setAttribute('data-accent', accentTheme);
@@ -2206,7 +1767,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const openAuthModal = useCallback(
     (reason?: string, onSuccess?: (u: GoogleUser) => void) => {
-      setGuestInviteModalOpen(false);
       setAuthError(null);
       setAuthLoading(false);
       setAuthPromptReason(reason ?? null);
@@ -2234,7 +1794,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       const mapped = mapServerUser(result.user);
       activeActorUidRef.current = mapped.uid;
       setUser(mapped);
-      setGuestInviteModalOpen(false);
       setAuthError(null);
       setAuthModalOpen(false);
       setAuthPromptReason(null);
@@ -2249,7 +1808,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       if (prefs) {
         if (
           prefs.accentTheme &&
-          ['crimson', 'gold', 'rose', 'emerald'].includes(prefs.accentTheme)
+          ['violet', 'fuchsia', 'indigo', 'emerald'].includes(prefs.accentTheme)
         ) {
           setAccentThemeState(prefs.accentTheme);
         }
@@ -2272,83 +1831,35 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           : EMPTY_STREAK;
       setStreak(resolvedStreak);
 
-      let autoBindBonus = 0;
       if (result.referralBindResult) {
         clearPendingReferralCode();
-        if (
-          result.referralBindResult.bound &&
-          typeof result.referralBindResult.bindBonusAwarded === 'number' &&
-          result.referralBindResult.bindBonusAwarded > 0
-        ) {
-          autoBindBonus = result.referralBindResult.bindBonusAwarded;
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('kd:points-updated', {
-                detail: {
-                  referralBound: true,
-                  bindBonusAwarded: autoBindBonus,
-                },
-              })
-            );
-          }
-        }
       } else {
         void bindPendingReferralIfAny();
       }
       void hydrateUserLibraryFromPostgres(mapped.uid);
-      void refreshPointsBalance();
       const isId = language === 'id';
-      const locale = isId ? 'id-ID' : 'en-US';
       const authMethod: 'email' | 'google' = mapped.uid.startsWith('google_')
         ? 'google'
         : 'email';
-      const firstLoginBonus =
-        typeof result.firstLoginBonusAwarded === 'number' && result.firstLoginBonusAwarded > 0
-          ? result.firstLoginBonusAwarded
-          : 0;
 
       if (result.antiCheatBlocked) {
         blockedPopupShownForUidRef.current = mapped.uid;
-        setSpotlightPopup({
-          kind: 'account_blocked',
-          reason: result.antiCheatReason,
-          source: 'login',
-          userEmail: mapped.email,
-          displayName: mapped.displayName,
-        });
-      } else if (firstLoginBonus > 0) {
-        setSpotlightPopup({
-          kind: 'welcome_bonus',
-          points: firstLoginBonus,
-          bindBonusPoints: autoBindBonus,
-          totalBalance: firstLoginBonus + autoBindBonus,
-          authMethod,
-          displayName: mapped.displayName,
-          email: mapped.email,
-          photoURL: mapped.photoURL,
-          avatarInitials: mapped.avatarInitials,
-          avatarColor: mapped.avatarColor,
-        });
-      } else if (autoBindBonus > 0) {
-        const formattedBind = autoBindBonus.toLocaleString(locale);
         pushToast(
-          isId
-            ? `Masuk sebagai ${mapped.displayName} · Bonus bind referral +${formattedBind} poin!`
-            : `Signed in as ${mapped.displayName} · Bind referral bonus +${formattedBind} pts!`,
-          'gold',
+          result.antiCheatReason ||
+            (isId
+              ? 'Akun dibatasi karena 1 perangkat hanya untuk 1 akun utama.'
+              : 'Account restricted: only 1 primary account is allowed per device.'),
+          'error',
           {
-            variant: 'points',
-            points: autoBindBonus,
-            title: isId ? 'Masuk & Bonus Bind Referral' : 'Signed In · Referral Bind Bonus',
-            subtitle: `${mapped.displayName} · ${mapped.email}`,
-            category: authMethod === 'email' ? 'Email' : 'Google',
-            durationMs: 4600,
+            variant: 'blocked',
+            title: isId ? 'Akun Dibatasi' : 'Account Restricted',
+            durationMs: 5200,
           }
         );
       } else {
         pushToast(
           isId ? `Masuk sebagai ${mapped.displayName}` : `Signed in as ${mapped.displayName}`,
-          'gold',
+          'purple',
           {
             variant: 'signin',
             title: isId
@@ -2379,7 +1890,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       refreshGmailLoginCount,
       bindPendingReferralIfAny,
       hydrateUserLibraryFromPostgres,
-      refreshPointsBalance,
     ]
   );
 
@@ -2462,30 +1972,22 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       // Ignore
     }
     setUser(null);
-    setPointsBalance(null);
-    setDailyMissionStatuses([]);
-    setAccountLevelInfo(null);
-    setPointsDbError(null);
     setTodayWatchSeconds(0);
-    setTodayWatchPointsEarned(0);
     watchSessionTokenRef.current = null;
     setMovieListItemsRaw([]);
     setStreak(EMPTY_STREAK);
     setAuthModalOpen(false);
-    setSpotlightPopup((prev) =>
-      prev?.kind === 'welcome_bonus' ? null : prev
-    );
     const isId = language === 'id';
     pushToast(isId ? 'Berhasil Keluar Akun' : 'Signed Out Safely', 'neutral', {
       variant: 'signout',
       title: isId ? 'Berhasil Keluar Akun' : 'Signed Out Safely',
       subtitle: prevEmail
         ? isId
-          ? `${prevEmail} · Saldo poin & riwayat tetap aman.`
-          : `${prevEmail} · Points & history remain saved.`
+          ? `${prevEmail} · Watchlist, komentar & riwayat tontonan tetap aman.`
+          : `${prevEmail} · Watchlist, comments & watch history remain saved.`
         : isId
-        ? 'Saldo poin & riwayat tonton tetap tersimpan aman.'
-        : 'Your points balance & watch history remain safely saved.',
+        ? 'Watchlist & riwayat tontonan Anda tetap tersimpan aman.'
+        : 'Your watchlist & watch history remain safely saved.',
       durationMs: 3600,
     });
   }, [language, pushToast, user?.email]);
@@ -2494,7 +1996,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     (payload: {
       user: ServerAuthenticatedUser;
       sessionToken?: string | null;
-      pointsBalance?: number | null;
     }) => {
       if (payload.sessionToken) {
         sessionTokenRef.current = payload.sessionToken;
@@ -2503,13 +2004,9 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       const mapped = mapServerUser(payload.user);
       activeActorUidRef.current = mapped.uid;
       setUser(mapped);
-      setGuestInviteModalOpen(false);
       setAuthError(null);
       setAuthModalOpen(false);
       setAuthPromptReason(null);
-      if (typeof payload.pointsBalance === 'number') {
-        setPointsBalance(Math.max(0, Math.floor(payload.pointsBalance)));
-      }
       void hydrateUserLibraryFromPostgres(mapped.uid);
     },
     [hydrateUserLibraryFromPostgres]
@@ -2553,7 +2050,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       if (patch.preferredLanguage) setLanguageState(patch.preferredLanguage);
 
       if (!user) {
-        pushToast(TRANSLATIONS[language].dashboard.savedSuccess, 'gold');
+        pushToast(TRANSLATIONS[language].dashboard.savedSuccess, 'purple');
         return true;
       }
 
@@ -2611,7 +2108,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
               : prev
           );
         }
-        pushToast(TRANSLATIONS[language].dashboard.savedSuccess, 'gold');
+        pushToast(TRANSLATIONS[language].dashboard.savedSuccess, 'purple');
         return true;
       } catch {
         return false;
@@ -2672,7 +2169,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         if (folderId && folderId !== 'all') {
           setItemFolderMap((m) => ({ ...m, [key]: folderId }));
         }
-        pushToast(`Saved "${normalizedMovie.title}" to Movie Watchlist`, 'gold');
+        pushToast(`Saved "${normalizedMovie.title}" to Movie Watchlist`, 'purple');
         return [normalizedMovie, ...prev];
       });
 
@@ -2721,7 +2218,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         if (folderId && folderId !== 'all') {
           setItemFolderMap((m) => ({ ...m, [key]: folderId }));
         }
-        pushToast(`Saved "${normalizedDrama.title}" to Drama Watchlist`, 'gold');
+        pushToast(`Saved "${normalizedDrama.title}" to Drama Watchlist`, 'purple');
         return [normalizedDrama, ...prev];
       });
 
@@ -2902,7 +2399,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
 
       pushToast(
         optimisticLiked ? `Liked "${drama.title}"` : `Unliked "${drama.title}"`,
-        optimisticLiked ? 'gold' : 'neutral'
+        optimisticLiked ? 'purple' : 'neutral'
       );
 
       if (optimisticLiked && user?.uid && isMovieMedia(drama)) {
@@ -3021,7 +2518,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       const id = `folder-${Date.now().toString(36)}`;
       const folder: WatchlistFolder = { id, name: trimmed, isDefault: false };
       setWatchlistFolders((prev) => [...prev, folder]);
-      pushToast(`Created folder "${trimmed}"`, 'gold');
+      pushToast(`Created folder "${trimmed}"`, 'purple');
       return folder;
     },
     [pushToast]
@@ -3105,9 +2602,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!countedEpisodesSessionRef.current.has(epSessionKey)) {
         countedEpisodesSessionRef.current.add(epSessionKey);
         setEpisodesWatchedCount((c) => c + 1);
-        if (!user && !authLoadingRef.current && countedEpisodesSessionRef.current.size >= 2) {
-          openGuestInviteModal({ source: 'episode_milestone', force: false });
-        }
         const dramaKey = makeItemKey(drama.bookId, drama.provider);
         setLiveBadgeMap((prev) => {
           const cur = prev[dramaKey];
@@ -3288,45 +2782,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         }).catch(() => {});
       }
 
-      // Guest active watch duration tracker (triggers lightweight invite after threshold, respects session caps/cooldowns)
-      if (!user && !authLoadingRef.current && typeof document !== 'undefined') {
-        const tabVisible = !document.hidden;
-        const videos = Array.from(document.querySelectorAll('video'));
-        const activeVideo =
-          videos.find((v) => !v.paused && !v.ended) || videos[0] || null;
-        const isPlaying =
-          typeof playbackState?.isPlaying === 'boolean'
-            ? playbackState.isPlaying
-            : activeVideo
-            ? !activeVideo.paused && !activeVideo.ended
-            : false;
-        const isBuffering = Boolean(playbackState?.isBuffering);
-
-        if (!immediate && isPlaying && !isBuffering && tabVisible) {
-          const prevTickAt = guestLastWatchProgressAtRef.current;
-          if (prevTickAt > 0) {
-            const deltaMs = nowMs - prevTickAt;
-            if (deltaMs > 0 && deltaMs <= 12_000) {
-              guestWatchAccumulatedSecRef.current += Math.min(10, deltaMs / 1000);
-            }
-          }
-          guestLastWatchProgressAtRef.current = nowMs;
-
-          if (guestWatchAccumulatedSecRef.current >= GUEST_INVITE_WATCH_THRESHOLD_SEC) {
-            openGuestInviteModal({
-              source:
-                countedEpisodesSessionRef.current.size >= 2
-                  ? 'episode_milestone'
-                  : 'watch_duration',
-              force: false,
-            });
-          }
-        } else {
-          guestLastWatchProgressAtRef.current = 0;
-        }
-      }
-
-      // Server-issued Watch Session + Heartbeat (15s interval -> exact 60s minute crediting)
+      // Server-issued Watch Session + Heartbeat (tracks verified watch_seconds for watch history & 15-min referral +1 Spin)
       if (user && typeof document !== 'undefined') {
         const tabVisible = !document.hidden;
         const videos = Array.from(document.querySelectorAll('video'));
@@ -3418,31 +2874,10 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
               error?: string;
               verifiedWatchSeconds?: number;
               todayWatchSeconds?: number;
-              awardedWatchPoints?: number;
-              todayWatchPointsEarned?: number;
-              dailyMissionMaxWatchSeconds?: number;
-              pointsBalance?: number | null;
-              referralQualified?: boolean;
-              referralOngoingBonusAwarded?: number;
-              levelInfo?: {
-                level: number;
-                tierId: 'bronze' | 'silver' | 'gold' | 'platinum';
-                tierName: string;
-                multiplier: number;
-                bonusPercent: number;
-                watchMinutePoints: number;
-                dailyCheckinPoints: number;
-                dailyCheckinDay7Points?: number;
-                dailyMissionMilestones: Array<{ minutes: number; bonusPoints: number }>;
-                progressPercent: number;
-              };
+              referralSpinAwarded?: boolean;
             } | null;
 
             if (res.status === 503) {
-              setPointsDbConnected(false);
-              setPointsDbError(
-                hb?.error || 'Database PostgreSQL belum terhubung (periksa DATABASE_URL).'
-              );
               lastWatchHeartbeatSentAtRef.current = Date.now();
               return;
             }
@@ -3465,28 +2900,21 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
                 hb?.error ||
                 (isId
                   ? 'Akun ini dibatasi karena 1 perangkat hanya mendukung 1 akun utama.'
-                  : 'Watch rewards restricted: only 1 primary account is allowed per device.');
+                  : 'Restricted: only 1 primary account is allowed per device.');
               if (user?.uid && blockedPopupShownForUidRef.current !== user.uid) {
                 blockedPopupShownForUidRef.current = user.uid;
-                openBlockedAccountPopup({ reason: blockedReason, source: 'watch' });
-              } else {
                 pushToast(blockedReason, 'error', {
                   variant: 'blocked',
                   title: isId
                     ? 'Akun Dibatasi (1 Device = 1 Akun)'
                     : 'Account Restricted (1 Device Policy)',
                   subtitle: blockedReason,
-                  actionLabel: isId ? 'Detail' : 'Details',
-                  onAction: () =>
-                    openBlockedAccountPopup({ reason: blockedReason, source: 'watch' }),
                   durationMs: 5200,
                 });
               }
               return;
             }
             if (hb) {
-              setPointsDbConnected(true);
-              setPointsDbError(null);
               if (hb.reason === 'concurrent_stream_detected') {
                 watchSessionTokenRef.current = null;
                 lastWatchHeartbeatSentAtRef.current = Date.now() + 5_000;
@@ -3498,89 +2926,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
                   : Date.now();
               if (typeof hb.todayWatchSeconds === 'number') {
                 setTodayWatchSeconds(Math.max(0, Math.floor(hb.todayWatchSeconds)));
-              }
-              if (typeof hb.todayWatchPointsEarned === 'number') {
-                setTodayWatchPointsEarned(
-                  Math.max(0, Math.floor(hb.todayWatchPointsEarned))
-                );
-              }
-              if (
-                typeof hb.dailyMissionMaxWatchSeconds === 'number' &&
-                hb.dailyMissionMaxWatchSeconds > 0
-              ) {
-                setDailyMissionMaxWatchSeconds(
-                  Math.floor(hb.dailyMissionMaxWatchSeconds)
-                );
-              }
-              if (hb.levelInfo) {
-                setAccountLevelInfo(hb.levelInfo);
-                if (
-                  typeof hb.levelInfo.watchMinutePoints === 'number' &&
-                  hb.levelInfo.watchMinutePoints > 0
-                ) {
-                  setWatchMinutePoints(Math.floor(hb.levelInfo.watchMinutePoints));
-                }
-                if (
-                  Array.isArray(hb.levelInfo.dailyMissionMilestones) &&
-                  hb.levelInfo.dailyMissionMilestones.length > 0
-                ) {
-                  setDailyMissionMilestones(hb.levelInfo.dailyMissionMilestones);
-                }
-              }
-              if (typeof hb.pointsBalance === 'number') {
-                setPointsBalance(Math.max(0, Math.floor(hb.pointsBalance)));
-              }
-              const awardedWatch =
-                typeof hb.awardedWatchPoints === 'number' && hb.awardedWatchPoints > 0
-                  ? hb.awardedWatchPoints
-                  : 0;
-              if (awardedWatch > 0) {
-                const watchedMins =
-                  typeof hb.todayWatchSeconds === 'number'
-                    ? Math.floor(hb.todayWatchSeconds / 60)
-                    : 0;
-                const autoLabel =
-                  language === 'id'
-                    ? `+${awardedWatch.toLocaleString()} ${TRANSLATIONS[language].rewards.pointsUnit} nonton (${watchedMins}m)`
-                    : `+${awardedWatch.toLocaleString()} ${TRANSLATIONS[language].rewards.pointsUnit} (${watchedMins}m)`;
-                pushToast(autoLabel, 'gold', {
-                  variant: 'points',
-                  points: awardedWatch,
-                  balance:
-                    typeof hb.pointsBalance === 'number'
-                      ? Math.max(0, Math.floor(hb.pointsBalance))
-                      : null,
-                  title:
-                    language === 'id' ? 'Poin Nonton Masuk' : 'Watch Reward Credited',
-                  category:
-                    language === 'id' ? `${watchedMins}m hari ini` : `${watchedMins}m today`,
-                  subtitle:
-                    language === 'id'
-                      ? `Nonton aktif terverifikasi · ${drama.title}`
-                      : `Verified active watch · ${drama.title}`,
-                  durationMs: 3800,
-                });
-              }
-              if (awardedWatch > 0 || hb.referralQualified || (hb.referralOngoingBonusAwarded ?? 0) > 0) {
-                void refreshPointsBalance();
-              }
-              if (
-                typeof window !== 'undefined' &&
-                typeof hb.verifiedWatchSeconds === 'number'
-              ) {
-                window.dispatchEvent(
-                  new CustomEvent('kd:points-updated', {
-                    detail: {
-                      source: 'watch_heartbeat',
-                      verifiedWatchSeconds: hb.verifiedWatchSeconds,
-                      todayWatchSeconds: hb.todayWatchSeconds,
-                      awardedWatchPoints: awardedWatch,
-                      todayWatchPointsEarned: hb.todayWatchPointsEarned,
-                      pointsBalance: hb.pointsBalance,
-                      referralQualified: Boolean(hb.referralQualified),
-                    },
-                  })
-                );
               }
             } else {
               lastWatchHeartbeatSentAtRef.current = Date.now();
@@ -3606,110 +2951,8 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       refreshLiveBadges,
       ensureWatchSessionToken,
       getAuthHeaders,
-      refreshPointsBalance,
       pushToast,
-      openBlockedAccountPopup,
-      openGuestInviteModal,
       language,
-    ]
-  );
-
-  const claimEpisodeBonus = useCallback(
-    async (drama: DramaItem, episodeNumber: number) => {
-      if (!drama.bookId) return;
-      if (!user) {
-        if (!authLoadingRef.current) {
-          openGuestInviteModal({ source: 'episode_milestone', force: false });
-        }
-        return;
-      }
-      const safeEp = Math.max(1, Math.floor(Number(episodeNumber) || 1));
-      const dedupKey = `${user.uid}:${drama.provider}:${drama.bookId}:ep${safeEp}`;
-      if (episodeBonusAttemptedRef.current.has(dedupKey)) return;
-      episodeBonusAttemptedRef.current.add(dedupKey);
-      try {
-        const sessionToken =
-          watchSessionTokenRef.current?.mediaKey === `${drama.provider}:${drama.bookId}:ep${safeEp}`
-            ? watchSessionTokenRef.current.token
-            : await ensureWatchSessionToken(drama.bookId, drama.provider, safeEp);
-        const res = await fetch('/api/points/claim', {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({
-            action: 'watch_episode',
-            provider: drama.provider,
-            dramaId: drama.bookId,
-            episodeNumber: safeEp,
-            title: drama.title,
-            ...(sessionToken ? { sessionToken } : {}),
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          awardedPoints?: number;
-          reason?: string;
-          error?: string;
-          summary?: { balance?: number } | null;
-        };
-        if (res.status === 403 || data.reason === 'anti_cheat_blocked') {
-          if (user?.uid && blockedPopupShownForUidRef.current !== user.uid) {
-            blockedPopupShownForUidRef.current = user.uid;
-            openBlockedAccountPopup({ reason: data.error, source: 'watch' });
-          }
-          return;
-        }
-        if (res.ok && data.ok && typeof data.awardedPoints === 'number' && data.awardedPoints > 0) {
-          if (typeof data.summary?.balance === 'number') {
-            setPointsBalance(Math.max(0, Math.floor(data.summary.balance)));
-          }
-          const label =
-            language === 'id'
-              ? `+${data.awardedPoints.toLocaleString('id-ID')} poin bonus selesai Episode ${safeEp}!`
-              : `+${data.awardedPoints.toLocaleString('en-US')} pts Episode ${safeEp} completion bonus!`;
-          pushToast(label, 'gold', {
-            variant: 'points',
-            points: data.awardedPoints,
-            balance:
-              typeof data.summary?.balance === 'number'
-                ? Math.max(0, Math.floor(data.summary.balance))
-                : null,
-            title:
-              language === 'id'
-                ? 'Bonus Selesai Episode'
-                : 'Episode Completion Bonus',
-            category: `Ep ${safeEp}`,
-            subtitle: drama.title,
-            durationMs: 4200,
-          });
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('kd:points-updated', {
-                detail: {
-                  source: 'watch_episode',
-                  awardedEpisodePoints: data.awardedPoints,
-                  pointsBalance: data.summary?.balance ?? null,
-                },
-              })
-            );
-          }
-          void refreshPointsBalance();
-        } else if (data.reason === 'watch_duration_insufficient') {
-          episodeBonusAttemptedRef.current.delete(dedupKey);
-        }
-      } catch {
-        episodeBonusAttemptedRef.current.delete(dedupKey);
-      }
-    },
-    [
-      user,
-      ensureWatchSessionToken,
-      getAuthHeaders,
-      language,
-      pushToast,
-      openBlockedAccountPopup,
-      openGuestInviteModal,
-      refreshPointsBalance,
     ]
   );
 
@@ -3782,7 +3025,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         ...prev,
         [makeItemKey(bookId, provider)]: safe,
       }));
-      pushToast(`Rated ${safe}/5 stars`, 'gold');
+      pushToast(`Rated ${safe}/5 stars`, 'purple');
     },
     [pushToast]
   );
@@ -3857,7 +3100,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           ? json.comments.map((c) => ({
               ...c,
               authorInitials: c.authorInitials || buildInitials(c.author || 'Viewer'),
-              authorColor: c.authorColor || '#EF4444',
+              authorColor: c.authorColor || '#8B5CF6',
               videoTimestampSec:
                 typeof c.videoTimestampSec === 'number' ? c.videoTimestampSec : 0,
             }))
@@ -4031,29 +3274,10 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       applyTelegramAuthSession,
       signOut,
       requireAuth,
-      spotlightPopup,
-      openBlockedAccountPopup,
-      closeSpotlightPopup,
-      guestInviteModalOpen,
-      guestInviteTriggerSource,
-      guestInviteContextLabel,
-      openGuestInviteModal,
-      closeGuestInviteModal,
       gmailLoginCount,
       refreshGmailLoginCount,
       userReferralCode: user?.referralCode || '',
-      pointsBalance,
-      pointsDbConnected,
-      pointsDbError,
       todayWatchSeconds,
-      todayWatchPointsEarned,
-      dailyMissionMaxWatchSeconds,
-      watchMinutePoints,
-      dailyMissionMilestones,
-      dailyMissionStatuses,
-      accountLevelInfo,
-      pointsPerUsd,
-      refreshPointsBalance,
       getAuthHeaders,
       visitorId,
       updateUserProfile,
@@ -4089,7 +3313,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       getDramaFolderId,
       watchHistory,
       recordWatchProgress,
-      claimEpisodeBonus,
       removeHistoryItem,
       getResumePoint,
       getWatchedEpisodes,
@@ -4135,29 +3358,10 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       applyTelegramAuthSession,
       signOut,
       requireAuth,
-      spotlightPopup,
-      openBlockedAccountPopup,
-      closeSpotlightPopup,
-      guestInviteModalOpen,
-      guestInviteTriggerSource,
-      guestInviteContextLabel,
-      openGuestInviteModal,
-      closeGuestInviteModal,
       gmailLoginCount,
       refreshGmailLoginCount,
       user?.referralCode,
-      pointsBalance,
-      pointsDbConnected,
-      pointsDbError,
       todayWatchSeconds,
-      todayWatchPointsEarned,
-      dailyMissionMaxWatchSeconds,
-      watchMinutePoints,
-      dailyMissionMilestones,
-      dailyMissionStatuses,
-      accountLevelInfo,
-      pointsPerUsd,
-      refreshPointsBalance,
       getAuthHeaders,
       visitorId,
       updateUserProfile,
@@ -4192,7 +3396,6 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       getDramaFolderId,
       watchHistory,
       recordWatchProgress,
-      claimEpisodeBonus,
       removeHistoryItem,
       getResumePoint,
       getWatchedEpisodes,

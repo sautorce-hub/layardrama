@@ -2988,8 +2988,8 @@ export function syncSectionDocumentSeo(
       ? 'LayarDrama Spin Gram — Telegram Mini App | LayarDrama'
       : 'LayarDrama Spin Gram — Telegram Mini App | LayarDrama';
     const tgDesc = isId
-      ? 'Tukar poin LayarDrama menjadi tiket Lucky Spin dan menangkan hadiah Gram hingga 0.1 Gram lewat Telegram Mini App.'
-      : 'Exchange LayarDrama points for Lucky Spin tickets and win Gram rewards up to 0.1 Gram in the Telegram Mini App.';
+      ? 'Putar Lucky Spin LayarDrama dan menangkan hadiah token GRAM Telegram lewat Telegram Mini App.'
+      : 'Spin the LayarDrama Lucky Wheel and win Telegram GRAM token rewards in the Telegram Mini App.';
     document.documentElement.lang = lang === 'id' ? 'id' : 'en';
     document.title = tgTitle;
     upsertMetaTag('name', 'description', tgDesc);
@@ -3018,18 +3018,6 @@ export function syncSectionDocumentSeo(
     pageKey === 'vip' ||
     pageKey === 'anime' ||
     pageKey === 'dubbing';
-  const rewardsBreadcrumbMap: Record<LanguageCode, string> = {
-    id: 'Poin & Referral',
-    en: 'Rewards & Referral',
-    cn: '积分与邀请',
-    vi: 'Điểm & Giới thiệu',
-    es: 'Puntos y Referidos',
-    ko: '포인트 & 초대',
-    ja: 'ポイント＆紹介',
-    th: 'คะแนน & แนะนำเพื่อน',
-    ms: 'Mata & Rujukan',
-    tl: 'Puntos at Referral',
-  };
   const isId = lang === 'id';
   const sectionLabelMap: Record<string, string> = isId
     ? {
@@ -3041,7 +3029,6 @@ export function syncSectionDocumentSeo(
         vip: 'Koleksi VIP',
         anime: 'Anime & Donghua',
         dubbing: 'Serial Dubbing Indonesia',
-        rewards: rewardsBreadcrumbMap.id,
         watchlist: 'Akun Saya',
         dashboard: 'Akun Saya',
       }
@@ -3054,7 +3041,6 @@ export function syncSectionDocumentSeo(
         vip: 'VIP Originals',
         anime: 'Anime & Donghua',
         dubbing: 'Dubbed Series',
-        rewards: rewardsBreadcrumbMap[lang] || rewardsBreadcrumbMap.en,
         watchlist: 'My Account',
         dashboard: 'My Account',
       };
@@ -3080,55 +3066,6 @@ export function syncSectionDocumentSeo(
       ],
     },
   ];
-  if (pageKey === 'rewards') {
-    graph.push({
-      '@type': 'FAQPage',
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name:
-            lang === 'id'
-              ? 'Bagaimana cara nonton drama dapat poin di LayarDrama?'
-              : 'How do I earn points watching dramas on LayarDrama?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text:
-              lang === 'id'
-                ? 'Masuk ke akun LayarDrama untuk langsung mendapatkan bonus login pertama +10.000 poin (1x per akun), lalu tonton drama pendek atau film secara aktif pada kecepatan normal (1x). Anda mendapatkan +40 poin/menit otomatis hingga 60 menit/hari (dikalikan multiplier level akun hingga 1,6x), check-in harian +500 poin dan Hari ke-7 +2.000 poin (total 5.000 poin/minggu, reset pukul 00.00 WIB), +500 poin bonus selesai episode (maks. 3 episode/hari), serta bonus milestone 15, 30, dan 60 menit (+300 / +600 / +1.200 poin) hingga batas 5.500 poin nonton harian.'
-                : 'Sign in to claim a +10,000 pts first-login bonus (once per account) and actively watch short dramas or movies at normal playback speed. You earn +40 pts/min automatically up to 60 min/day (scaled by account level multiplier up to 1.6x), daily check-in +500 pts and Day 7 +2,000 pts (5,000 pts/week, resets at 17:00 UTC), +500 pts per completed episode (up to 3/day), and claimable 15/30/60 minute milestone bonuses (+300 / +600 / +1,200 pts) within a 5,500 daily watch points cap.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name:
-            lang === 'id'
-              ? 'Berapa minimal penarikan Token GRAM dan bagaimana cara mendapatkannya?'
-              : 'What is the minimum GRAM token withdrawal and how do I earn GRAM?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text:
-              lang === 'id'
-                ? 'Poin tontonan dapat ditukar ke tiket Spin (1.000 poin = 1 Spin) atau diperoleh dari referral valid (nonton minimal 15 menit = +1 Spin) untuk memutar roda hadiah Token GRAM Telegram. Penarikan Token GRAM minimal 5 GRAM melalui Telegram Wallet atau TON Wallet setelah bergabung dengan channel Telegram resmi.'
-                : 'Watch points can be swapped for Spin tickets (1,000 pts = 1 Spin) or earned from valid referrals (15+ min active watch = +1 Spin) to win Telegram GRAM tokens. Minimum GRAM withdrawal is 5 GRAM via Telegram Wallet or TON Wallet after verifying official Telegram channel membership.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name:
-            lang === 'id'
-              ? 'Bagaimana cara kerja sistem referral LayarDrama?'
-              : 'How does the LayarDrama referral bonus work?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text:
-              lang === 'id'
-                ? 'LayarDrama memisahkan Bonus Bind Referral (+200 poin), Validasi Spin 15 Menit (+1 Spin saat teman menonton minimal 15 menit / 900 detik), Bonus Referral Utama (+5.000 poin setelah 1 jam), dan Reward Lanjutan (+500 poin/jam tambahan hingga +5.000 poin). Tersedia juga tugas share media sosial harian (+500 poin/hari, reset 00.00 WIB).'
-                : 'LayarDrama rewards Referral Bind (+200 pts), 15-Minute Spin Validation (+1 Spin once your friend watches at least 15 minutes / 900s), Main Referral Bonus (+5,000 pts at 1 hour), and Ongoing Hourly Bonus (+500 pts per extra hour up to +5,000 extra pts). A daily social share task (+500 pts/day, resets 17:00 UTC) is also available.',
-          },
-        },
-      ],
-    });
-  }
   upsertJsonLdScript({
     '@context': 'https://schema.org',
     '@graph': graph,

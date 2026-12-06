@@ -1,20 +1,4 @@
 import { getTelegramAdminChatId, getTelegramBotToken } from './config.ts';
-import { getMethodMetadata, type PayoutRequestRecord } from './db.ts';
-
-export interface TelegramWithdrawLevelInfo {
-  level?: number;
-  tierName?: string;
-  multiplier?: number;
-}
-
-export interface TelegramWithdrawNotificationInput {
-  payout: PayoutRequestRecord;
-  destinationAccountRaw?: string;
-  userId: string;
-  userEmail?: string;
-  userDisplayName?: string;
-  levelInfo?: TelegramWithdrawLevelInfo | null;
-}
 
 export interface TelegramNewUserNotificationInput {
   userId: string;
@@ -24,8 +8,6 @@ export interface TelegramNewUserNotificationInput {
   referralCodeApplied?: string;
   referralBound?: boolean;
   referralBindReason?: string;
-  bindBonusAwarded?: number;
-  firstLoginBonusAwarded?: number;
   createdAt?: string;
   maskEmail?: boolean;
 }
@@ -35,43 +17,8 @@ export interface TelegramReferralQualifiedInput {
   refereeDisplayName?: string;
   referrerUid?: string;
   verifiedWatchSeconds: number;
-  bonusPoints?: number;
+  spinsAwarded?: number;
   qualifiedAt?: string;
-}
-
-export type TelegramPointsEarnedEventType =
-  | 'welcome_login'
-  | 'daily_checkin'
-  | 'watch_minute'
-  | 'watch_milestone'
-  | 'daily_social_share'
-  | 'watch_episode'
-  | 'referral_bind'
-  | 'referral_ongoing';
-
-export interface TelegramPointsEarnedInput {
-  userId: string;
-  userEmail?: string;
-  userDisplayName?: string;
-  eventType: TelegramPointsEarnedEventType;
-  points: number;
-  balanceAfter?: number | null;
-  levelInfo?: TelegramWithdrawLevelInfo | null;
-  streakDay?: number;
-  milestoneMinutes?: number;
-  channel?: string;
-  provider?: string;
-  dramaId?: string;
-  dramaTitle?: string;
-  episodeNumber?: number;
-  todayWatchSeconds?: number;
-  verifiedWatchSeconds?: number;
-  referralCode?: string;
-  refereeUid?: string;
-  refereeDisplayName?: string;
-  ongoingStep?: number;
-  occurredAt?: string;
-  maskEmail?: boolean;
 }
 
 export interface TelegramCriticalErrorInput {
@@ -512,87 +459,6 @@ async function sendTelegramGroupMessage(
   });
 }
 
-export function formatTelegramWithdrawMessage(
-  input: TelegramWithdrawNotificationInput
-): string {
-  const { payout } = input;
-  const methodMeta = getMethodMetadata(payout.method, payout.bankCode);
-  const methodParts = [methodMeta.label];
-  if (payout.method === 'bank_transfer' && payout.bankCode) {
-    methodParts.push(payout.bankCode);
-  } else if (payout.network) {
-    methodParts.push(payout.network);
-  }
-  const methodDisplay = methodParts.join(' · ');
-
-  const displayName = (input.userDisplayName || payout.accountHolderName || 'Layar Viewer').trim();
-  const userEmail = (input.userEmail || '').trim() || '-';
-  const level = Math.max(1, Number(input.levelInfo?.level) || 1);
-  const tierName = (input.levelInfo?.tierName || 'Bronze').trim();
-  const multiplier = Number(input.levelInfo?.multiplier) || 1;
-  const levelLabel = `Lv.${level} ${tierName} (${multiplier}x)`;
-
-  const pointsText = `${Math.max(0, Number(payout.pointsSpent) || 0).toLocaleString('id-ID')} poin`;
-  const idrText = `Rp ${Math.max(0, Math.round(Number(payout.idrAmount) || 0)).toLocaleString('id-ID')}`;
-  const usdText = `$${Number(payout.usdAmount || 0).toFixed(2)} USD`;
-  const nominalDisplay =
-    payout.currency === 'USD'
-      ? `${usdText} (est. ${idrText})`
-      : `${idrText} (est. ${usdText})`;
-
-  const destinationDisplay = (
-    input.destinationAccountRaw ||
-    payout.destinationAccount ||
-    payout.destinationMasked ||
-    '-'
-  ).trim();
-
-  const lines = [
-    '<b>LayarDrama — Pengajuan Withdraw Baru</b>',
-    '',
-    `• <b>ID Payout:</b> <code>${escapeTelegramHtml(payout.id)}</code>`,
-    `• <b>Status:</b> <code>${escapeTelegramHtml(payout.status || 'pending')}</code>`,
-    `• <b>User ID:</b> <code>${escapeTelegramHtml(input.userId || payout.userId)}</code>`,
-    `• <b>Nama Pengguna:</b> ${escapeTelegramHtml(displayName)}`,
-    `• <b>Email:</b> ${escapeTelegramHtml(userEmail)}`,
-    `• <b>Level Akun:</b> ${escapeTelegramHtml(levelLabel)}`,
-    '',
-    `• <b>Poin Terpotong:</b> ${escapeTelegramHtml(pointsText)}`,
-    `• <b>Nominal Penarikan:</b> <b>${escapeTelegramHtml(nominalDisplay)}</b>`,
-    `• <b>Metode:</b> ${escapeTelegramHtml(methodDisplay)}`,
-    `• <b>Tujuan:</b> <code>${escapeTelegramHtml(destinationDisplay)}</code>`,
-    `• <b>Nama Penerima:</b> ${escapeTelegramHtml(payout.accountHolderName || displayName)}`,
-    `• <b>Waktu Pengajuan:</b> ${escapeTelegramHtml(formatWibDateTime(payout.createdAt))}`,
-  ];
-
-  if (payout.riskFlag) {
-    lines.push(
-      '',
-      `⚠️ <b>Risk Flag:</b> <code>${escapeTelegramHtml(payout.riskFlag)}</code>`
-    );
-    if (payout.suspiciousReason) {
-      lines.push(
-        `• <b>Catatan Sistem:</b> ${escapeTelegramHtml(payout.suspiciousReason)}`
-      );
-    }
-  }
-
-  return lines.join('\n');
-}
-
-export async function notifyAdminTelegramNewWithdrawal(
-  input: TelegramWithdrawNotificationInput,
-  options?: TelegramSendOptions
-): Promise<TelegramSendResult> {
-  const text = formatTelegramWithdrawMessage(input);
-  const payoutId = String(input.payout.id || '').trim();
-  return sendTelegramGroupMessage(text, `Withdraw(${payoutId || 'unknown'})`, {
-    ...options,
-    throttleKey: options?.throttleKey ?? (payoutId ? `withdraw:${payoutId}` : undefined),
-    throttleMs: options?.throttleMs ?? DEFAULT_WITHDRAW_DEDUP_MS,
-  });
-}
-
 export function formatTelegramNewUserMessage(
   input: TelegramNewUserNotificationInput
 ): string {
@@ -603,14 +469,11 @@ export function formatTelegramNewUserMessage(
     : (input.email || '').trim() || '-';
 
   const cleanRefCode = (input.referralCodeApplied || '').trim();
-  const bindBonus = Math.max(0, Math.round(Number(input.bindBonusAwarded) || 0));
-  const firstBonus = Math.max(0, Math.round(Number(input.firstLoginBonusAwarded) || 0));
 
   let referralStatus = 'Tanpa referral';
   if (input.referralBound) {
     const codePart = cleanRefCode ? ` (${cleanRefCode})` : '';
-    const bonusPart = bindBonus > 0 ? ` · +${bindBonus.toLocaleString('id-ID')} poin` : '';
-    referralStatus = `Terikat${codePart}${bonusPart}`;
+    referralStatus = `Terikat${codePart}`;
   } else if (cleanRefCode) {
     const reason = (input.referralBindReason || 'tidak memenuhi syarat').trim();
     referralStatus = `Kode ${cleanRefCode} gagal (${reason})`;
@@ -624,17 +487,8 @@ export function formatTelegramNewUserMessage(
     `• <b>Nama:</b> ${escapeTelegramHtml(displayName)}`,
     `• <b>Email:</b> <code>${escapeTelegramHtml(emailDisplay)}</code>`,
     `• <b>Status Referral:</b> ${escapeTelegramHtml(referralStatus)}`,
+    `• <b>Waktu Daftar:</b> ${escapeTelegramHtml(formatWibDateTime(input.createdAt))}`,
   ];
-
-  if (firstBonus > 0) {
-    lines.push(
-      `• <b>Bonus Awal:</b> +${escapeTelegramHtml(firstBonus.toLocaleString('id-ID'))} poin`
-    );
-  }
-
-  lines.push(
-    `• <b>Waktu Daftar:</b> ${escapeTelegramHtml(formatWibDateTime(input.createdAt))}`
-  );
 
   return lines.join('\n');
 }
@@ -661,10 +515,10 @@ export function formatTelegramReferralQualifiedMessage(
   const displayName = (input.refereeDisplayName || 'Layar Viewer').trim();
   const watchSeconds = Math.max(0, Math.floor(Number(input.verifiedWatchSeconds) || 0));
   const watchMinutes = Math.max(1, Math.round(watchSeconds / 60));
-  const bonusPoints = Math.max(0, Math.round(Number(input.bonusPoints) || 5000));
+  const spinsAwarded = Math.max(1, Math.round(Number(input.spinsAwarded) || 1));
 
   const lines = [
-    '<b>LayarDrama — Referral Valid Tercapai</b>',
+    '<b>LayarDrama — Referral Valid Tercapai (+1 Spin)</b>',
     '',
   ];
 
@@ -676,7 +530,7 @@ export function formatTelegramReferralQualifiedMessage(
     `• <b>Referee ID:</b> <code>${escapeTelegramHtml(input.refereeUid)}</code>`,
     `• <b>Nama Referee:</b> ${escapeTelegramHtml(displayName)}`,
     `• <b>Nonton Aktif:</b> ${escapeTelegramHtml(watchSeconds.toLocaleString('id-ID'))} detik (${watchMinutes} menit)`,
-    `• <b>Bonus Referrer:</b> +${escapeTelegramHtml(bonusPoints.toLocaleString('id-ID'))} poin`,
+    `• <b>Reward Referrer:</b> +${escapeTelegramHtml(spinsAwarded)} Tiket Spin`,
     `• <b>Waktu Valid:</b> ${escapeTelegramHtml(formatWibDateTime(input.qualifiedAt))}`
   );
 
@@ -697,136 +551,6 @@ export async function notifyAdminTelegramReferralQualified(
     throttleKey: options?.throttleKey ?? `referral_qualify:${uid}`,
     throttleMs: options?.throttleMs ?? DEFAULT_EVENT_DEDUP_MS,
   });
-}
-
-const POINTS_EARNED_TITLES: Record<TelegramPointsEarnedEventType, string> = {
-  welcome_login: 'Bonus Login Pertama',
-  daily_checkin: 'Check-in Harian',
-  watch_minute: 'Poin Nonton Aktif',
-  watch_milestone: 'Milestone Nonton Aktif',
-  daily_social_share: 'Tugas Harian Share Sosmed',
-  watch_episode: 'Bonus Selesai Episode',
-  referral_bind: 'Bonus Bind Kode Referral',
-  referral_ongoing: 'Bonus Lanjutan Referral Valid',
-};
-
-const SHARE_CHANNEL_DISPLAY: Record<string, string> = {
-  whatsapp: 'WhatsApp',
-  telegram: 'Telegram',
-  x: 'X (Twitter)',
-  facebook: 'Facebook',
-  copy_link: 'Copy Link',
-  native_share: 'Native Share',
-};
-
-export function formatTelegramPointsEarnedMessage(
-  input: TelegramPointsEarnedInput
-): string {
-  const title = POINTS_EARNED_TITLES[input.eventType] || 'Aktivitas Earning Poin';
-  const displayName = (input.userDisplayName || 'Layar Viewer').trim();
-  const shouldMask = input.maskEmail !== false;
-  const emailDisplay = input.userEmail
-    ? shouldMask
-      ? maskTelegramEmail(input.userEmail)
-      : input.userEmail.trim()
-    : '';
-  const points = Math.max(0, Math.round(Number(input.points) || 0));
-
-  const lines = [
-    `<b>LayarDrama — ${escapeTelegramHtml(title)}</b>`,
-    '',
-    `• <b>User ID:</b> <code>${escapeTelegramHtml(input.userId)}</code>`,
-    `• <b>Nama:</b> ${escapeTelegramHtml(displayName)}`,
-  ];
-
-  if (emailDisplay) {
-    lines.push(`• <b>Email:</b> <code>${escapeTelegramHtml(emailDisplay)}</code>`);
-  }
-
-  lines.push(`• <b>Poin Masuk:</b> +${escapeTelegramHtml(points.toLocaleString('id-ID'))} poin`);
-
-  if (typeof input.balanceAfter === 'number' && Number.isFinite(input.balanceAfter)) {
-    lines.push(
-      `• <b>Saldo Setelah:</b> ${escapeTelegramHtml(Math.max(0, Math.round(input.balanceAfter)).toLocaleString('id-ID'))} poin`
-    );
-  }
-
-  if (input.levelInfo) {
-    const level = Math.max(1, Number(input.levelInfo.level) || 1);
-    const tierName = (input.levelInfo.tierName || 'Bronze').trim();
-    const multiplier = Number(input.levelInfo.multiplier) || 1;
-    lines.push(
-      `• <b>Level Akun:</b> ${escapeTelegramHtml(`Lv.${level} ${tierName} (${multiplier}x)`)}`
-    );
-  }
-
-  if (input.eventType === 'daily_checkin' && input.streakDay) {
-    const cycleDay = ((Math.max(1, input.streakDay) - 1) % 7) + 1;
-    lines.push(
-      `• <b>Streak Check-in:</b> Hari ke-${escapeTelegramHtml(input.streakDay)} (Siklus H-${escapeTelegramHtml(cycleDay)}/7)`
-    );
-  } else if (input.eventType === 'watch_milestone' && input.milestoneMinutes) {
-    lines.push(
-      `• <b>Target Milestone:</b> ${escapeTelegramHtml(input.milestoneMinutes)} menit nonton aktif`
-    );
-  } else if (input.eventType === 'daily_social_share' && input.channel) {
-    const channelLabel = SHARE_CHANNEL_DISPLAY[input.channel.toLowerCase()] || input.channel;
-    lines.push(`• <b>Kanal Share:</b> ${escapeTelegramHtml(channelLabel)}`);
-  } else if (input.eventType === 'watch_episode') {
-    const mediaLabel = input.dramaTitle
-      ? `${input.dramaTitle} (${input.provider || 'DramaBoxV2'} Ep ${input.episodeNumber || 1})`
-      : `${input.provider || 'DramaBoxV2'} ${input.dramaId || ''} Ep ${input.episodeNumber || 1}`.trim();
-    lines.push(`• <b>Episode:</b> ${escapeTelegramHtml(mediaLabel)}`);
-  } else if (input.eventType === 'watch_minute') {
-    if (input.provider || input.dramaId) {
-      const mediaLabel = `${input.provider || 'DramaBoxV2'} ${input.dramaId || ''} Ep ${input.episodeNumber || 1}`.trim();
-      lines.push(`• <b>Tayangan:</b> ${escapeTelegramHtml(mediaLabel)}`);
-    }
-    if (typeof input.todayWatchSeconds === 'number') {
-      const mins = Math.floor(Math.max(0, input.todayWatchSeconds) / 60);
-      lines.push(
-        `• <b>Nonton Hari Ini:</b> ${escapeTelegramHtml(mins)} menit (${escapeTelegramHtml(Math.max(0, Math.floor(input.todayWatchSeconds)).toLocaleString('id-ID'))} detik)`
-      );
-    }
-  } else if (input.eventType === 'referral_bind' && input.referralCode) {
-    lines.push(
-      `• <b>Kode Referral:</b> <code>${escapeTelegramHtml(input.referralCode.trim().toUpperCase())}</code>`
-    );
-  } else if (input.eventType === 'referral_ongoing') {
-    if (input.refereeUid) {
-      const refName = (input.refereeDisplayName || 'Layar Viewer').trim();
-      lines.push(
-        `• <b>Referee:</b> <code>${escapeTelegramHtml(input.refereeUid)}</code> (${escapeTelegramHtml(refName)})`
-      );
-    }
-    if (input.ongoingStep) {
-      lines.push(`• <b>Tahap Bonus:</b> Tahap ke-${escapeTelegramHtml(input.ongoingStep)}`);
-    }
-    if (typeof input.verifiedWatchSeconds === 'number') {
-      const watchMin = Math.max(1, Math.round(input.verifiedWatchSeconds / 60));
-      lines.push(
-        `• <b>Total Nonton Referee:</b> ${escapeTelegramHtml(Math.floor(input.verifiedWatchSeconds).toLocaleString('id-ID'))} detik (${watchMin} menit)`
-      );
-    }
-  }
-
-  lines.push(`• <b>Waktu:</b> ${escapeTelegramHtml(formatWibDateTime(input.occurredAt))}`);
-
-  return lines.join('\n');
-}
-
-export async function notifyAdminTelegramPointsEarned(
-  input: TelegramPointsEarnedInput,
-  options?: TelegramSendOptions
-): Promise<TelegramSendResult> {
-  const uid = String(input.userId || '').trim();
-  const points = Math.max(0, Math.round(Number(input.points) || 0));
-  if (!uid || points <= 0) {
-    return { sent: false, skipped: true };
-  }
-  const text = formatTelegramPointsEarnedMessage(input);
-  const contextTag = `PointsEarned(${input.eventType}:${uid}:+${points})`;
-  return sendTelegramGroupMessage(text, contextTag, options);
 }
 
 export function formatTelegramCriticalErrorMessage(

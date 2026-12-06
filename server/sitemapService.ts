@@ -753,7 +753,6 @@ function buildCoreStaticSitemapEntries(
   pushStatic(`${siteOrigin}/movies`, 'hourly', '0.95', staticRevisionDate);
   pushStatic(`${siteOrigin}/providers`, 'daily', '0.95', staticRevisionDate);
   pushStatic(`${siteOrigin}/vip`, 'daily', '0.85', staticRevisionDate);
-  pushStatic(`${siteOrigin}/rewards`, 'daily', '0.9', staticRevisionDate);
 
   // Active canonical drama provider hubs (excludes LK21 & LookSeries which redirect to /movies)
   for (const provName of Object.keys(PROVIDER_SLUG_MAP)) {

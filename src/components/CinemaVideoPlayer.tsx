@@ -73,7 +73,6 @@ import {
 import { ProviderBadge } from './ProviderBadge';
 import { ShareDramaModal } from './ShareDramaModal';
 import { EpisodeSupportModal } from './EpisodeSupportModal';
-import { VideoPointsCounter } from './VideoPointsCounter';
 import type {
   DramaItem,
   EpisodeItem,
@@ -265,7 +264,6 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     syncEpisodeComments,
     getEpisodeComments,
     addEpisodeComment,
-    claimEpisodeBonus,
     userReferralCode,
   } = useDramaContext();
 
@@ -2351,7 +2349,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
           </button>
 
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#D4AF37]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-violet-300">
               <ProviderBadge provider={drama.provider} size="xs" />
               <span className="tabular-nums text-white/90">
                 {formatEpisodeNumberLabel(episodeNumber, t, language)} / {totalEpisodes}
@@ -2391,7 +2389,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
                   openMenu === 'servers' || embedUrl
                     ? 'cd-accent-bg border-[var(--cd-accent)] text-white shadow-lg'
-                    : 'bg-[#141418]/90 border-white/15 text-[#E4E4E7] hover:border-white/35'
+                    : 'bg-[#120B24]/90 border-violet-500/25 text-[#E4E4E7] hover:border-violet-400/50'
                 }`}
               >
                 <Server className="w-3.5 h-3.5" />
@@ -2403,7 +2401,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               {openMenu === 'servers' && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#111116]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2 z-50 space-y-1"
+                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/25 shadow-2xl p-2 z-50 space-y-1"
                 >
                   <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#A1A1AA]">
                     Server Pemutaran
@@ -2428,7 +2426,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                       >
                         <span className="truncate">{srv.name}</span>
                         <span className="flex items-center gap-1.5 shrink-0">
-                          <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold uppercase text-[#D4AF37]">
+                          <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold uppercase text-violet-300">
                             {srv.type === 'embed' ? 'Embed' : srv.type.toUpperCase()}
                           </span>
                           {active && <Check className="w-3.5 h-3.5 cd-accent-text" />}
@@ -2508,14 +2506,14 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-colors ${
               isTheaterMode
                 ? 'cd-accent-bg border-[var(--cd-accent)] text-white shadow-lg'
-                : 'bg-[#141418]/90 border-white/10 text-[#E4E4E7] hover:border-white/30'
+                : 'bg-[#120B24]/90 border-violet-500/20 text-[#E4E4E7] hover:border-violet-400/40'
             }`}
           >
             <Tv className="w-3.5 h-3.5" />
             <span>{isTheaterMode ? t.player.exitTheaterMode : t.player.theaterMode}</span>
           </button>
 
-          <div className="hidden md:flex items-center p-1 rounded-full bg-[#141418]/90 border border-white/10">
+          <div className="hidden md:flex items-center p-1 rounded-full bg-[#120B24]/90 border border-violet-500/20">
             <button
               type="button"
               onClick={(e) => {
@@ -2560,7 +2558,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-colors ${
               autoPlayNext
                 ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-[var(--cd-accent-text)]'
-                : 'bg-[#141418]/90 border-white/10 text-[#A1A1AA]'
+                : 'bg-[#120B24]/90 border-violet-500/20 text-[#A1A1AA]'
             }`}
           >
             {t.player.autoNext}: {autoPlayNext ? 'ON' : 'OFF'}
@@ -2584,11 +2582,11 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             }
             className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-medium whitespace-nowrap transition-colors ${
               isSaved
-                ? 'bg-[#E50914]/20 border-[#E50914] text-red-200'
-                : 'bg-[#141418]/90 border-white/10 text-white hover:border-[#E50914]/70'
+                ? 'bg-violet-600/25 border-violet-500 text-violet-200'
+                : 'bg-[#120B24]/90 border-violet-500/20 text-white hover:border-violet-400/70'
             }`}
           >
-            <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current text-[#E50914]' : ''}`} />
+            <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current text-violet-300' : ''}`} />
             <span className="hidden lg:inline">
               {isMovie
                 ? isSaved
@@ -2610,11 +2608,11 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             aria-label={isLiked ? t.player.liked : t.player.like}
             className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-medium whitespace-nowrap transition-colors ${
               isLiked
-                ? 'bg-red-500/20 border-red-500 text-red-300'
-                : 'bg-[#141418]/90 border-white/10 text-white hover:border-red-400/60'
+                ? 'bg-fuchsia-500/20 border-fuchsia-500 text-fuchsia-300'
+                : 'bg-[#120B24]/90 border-violet-500/20 text-white hover:border-fuchsia-400/60'
             }`}
           >
-            <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-red-400' : ''}`} />
+            <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-fuchsia-400' : ''}`} />
             <span>{isLiked ? t.player.liked : t.player.like}</span>
             {likesCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold tabular-nums">
@@ -2636,7 +2634,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             }}
             aria-label={t.engagement.generateSpoilerCard}
             title={t.engagement.generateSpoilerCard}
-            className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#141418]/90 border border-white/10 hover:border-[var(--cd-accent)] text-xs font-medium text-white whitespace-nowrap"
+            className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#120B24]/90 border border-violet-500/20 hover:border-[var(--cd-accent)] text-xs font-medium text-white whitespace-nowrap"
           >
             <Share2 className="w-3.5 h-3.5 cd-accent-text" />
             <span>{t.engagement.generateSpoilerCard}</span>
@@ -2653,7 +2651,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-medium whitespace-nowrap transition-colors ${
               showCommentsDrawer
                 ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-[var(--cd-accent-text)]'
-                : 'bg-[#141418]/90 border-white/10 text-white hover:border-white/30'
+                : 'bg-[#120B24]/90 border-violet-500/20 text-white hover:border-violet-400/40'
             }`}
           >
             <MessageCircle className="w-4 h-4" />
@@ -2671,7 +2669,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-medium whitespace-nowrap transition-colors ${
               showEpisodeDrawer
                 ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-[var(--cd-accent-text)]'
-                : 'bg-[#141418]/90 border-white/10 text-white hover:border-white/30'
+                : 'bg-[#120B24]/90 border-violet-500/20 text-white hover:border-violet-400/40'
             }`}
           >
             <ListVideo className="w-4 h-4" />
@@ -2679,20 +2677,6 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
           </button>
         </div>
         </div>
-
-        {/* Watch Points Counter positioned cleanly below Top HUD row on the left */}
-        {!isFloatingMiniActive && (
-          <div className="px-3 sm:px-6 lg:px-8 pt-0.5 flex items-start justify-start pointer-events-none">
-            <VideoPointsCounter
-              isPlaying={isPlaying}
-              isBuffering={isBuffering}
-              playbackRate={playbackSpeed}
-              isMiniPlayer={isFloatingMiniActive}
-              onNavigateRewards={onClose}
-              placement="inline-left"
-            />
-          </div>
-        )}
       </div>
 
       {/* Main Theater Viewport (Full width & full viewport height without horizontal padding) */}
@@ -2722,7 +2706,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             className="absolute inset-0 opacity-65"
             style={{
               background:
-                'radial-gradient(circle at center, var(--cd-accent-glow) 0%, rgba(9,9,11,0.92) 65%)',
+                'radial-gradient(circle at center, var(--cd-accent-glow) 0%, rgba(8,4,18,0.92) 65%)',
             }}
           />
         </div>
@@ -2738,7 +2722,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               attemptEpisodeChange(episodeNumber - 1);
             }}
             aria-label="Previous Episode"
-            className={`hidden sm:flex absolute left-6 z-20 p-3 rounded-full bg-[#141418]/85 backdrop-blur-md border border-white/15 text-white hover:border-[var(--cd-accent)] hover:text-[var(--cd-accent)] transition-all ${
+            className={`hidden sm:flex absolute left-6 z-20 p-3 rounded-full bg-[#120B24]/85 backdrop-blur-md border border-violet-500/25 text-white hover:border-[var(--cd-accent)] hover:text-[var(--cd-accent)] transition-all ${
               hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
@@ -2748,7 +2732,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
 
         {/* Stage Placeholder shown when user scrolls down to read comments/episodes */}
         {isFloatingMini && !isFullscreen && (
-          <div className="relative z-10 flex flex-col items-center justify-center gap-3 p-6 text-center rounded-2xl bg-[#111115]/90 border border-white/10 max-w-sm">
+          <div className="relative z-10 flex flex-col items-center justify-center gap-3 p-6 text-center rounded-2xl bg-[#120B24]/90 border border-violet-500/25 max-w-sm">
             {drama.cover && (
               <img
                 src={drama.cover}
@@ -2761,7 +2745,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               />
             )}
             <div className="space-y-1">
-              <p className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider">
+              <p className="text-xs font-bold text-violet-300 uppercase tracking-wider">
                 {miniDismissed
                   ? 'Video Paused Below Fold'
                   : 'Playing in Corner Mini-Player'}
@@ -2822,7 +2806,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
           )}
 
           {isAudioOnly && !embedUrl && !loadingStream && !streamError && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#161412]/90 via-[#09090B]/95 to-black pointer-events-none">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#1E113A]/90 via-[#080412]/95 to-black pointer-events-none">
               <div className="relative mb-4">
                 {drama.cover ? (
                   <img
@@ -2837,11 +2821,11 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     } transition-transform duration-500`}
                   />
                 ) : (
-                  <div className="w-40 sm:w-48 aspect-[3/4] rounded-2xl bg-[#18181B] border border-white/15 flex items-center justify-center">
-                    <Music className="w-12 h-12 text-[#D4AF37]" />
+                  <div className="w-40 sm:w-48 aspect-[3/4] rounded-2xl bg-[#1A1033] border border-violet-500/25 flex items-center justify-center">
+                    <Music className="w-12 h-12 text-violet-300" />
                   </div>
                 )}
-                <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/85 border border-[#D4AF37]/40 text-[11px] font-bold text-[#D4AF37] whitespace-nowrap shadow-lg">
+                <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/85 border border-violet-400/40 text-[11px] font-bold text-violet-300 whitespace-nowrap shadow-lg">
                   <Music className={`w-3.5 h-3.5 ${isPlaying ? 'animate-pulse' : ''}`} />
                   Audio Drama · EP {episodeNumber}
                 </span>
@@ -2962,9 +2946,6 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               setIsPlaying(false);
               setIsBuffering(false);
               flushProgress(duration, true);
-              if (drama) {
-                void claimEpisodeBonus(drama, episodeNumber);
-              }
               if (autoPlayNext && hasNext) {
                 setNextEpCountdown(3);
               } else if (autoPlayNext && !hasNext && upNextDrama && onSwitchDrama) {
@@ -3011,7 +2992,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               className="absolute inset-0 z-30 flex flex-col justify-between bg-gradient-to-b from-black/75 via-transparent to-black/80 p-2"
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="px-2 py-0.5 rounded-full bg-black/70 border border-white/15 text-[10px] font-bold text-[#D4AF37] tabular-nums truncate">
+                <span className="px-2 py-0.5 rounded-full bg-black/70 border border-violet-500/25 text-[10px] font-bold text-violet-300 tabular-nums truncate">
                   EP {episodeNumber}
                 </span>
                 <div className="flex items-center gap-1">
@@ -3042,7 +3023,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     }}
                     aria-label="Close mini-player"
                     title="Dismiss mini-player"
-                    className="w-7 h-7 rounded-full bg-black/70 hover:bg-red-500/80 border border-white/15 text-white flex items-center justify-center"
+                    className="w-7 h-7 rounded-full bg-black/70 hover:bg-violet-600/85 border border-white/15 text-white flex items-center justify-center"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -3148,7 +3129,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
           {pinchFeedback && !isFloatingMiniActive && (
             <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-xs font-bold text-white shadow-xl">
-                <Maximize2 className="w-3.5 h-3.5 text-[#E50914]" />
+                <Maximize2 className="w-3.5 h-3.5 cd-accent-text" />
                 {pinchFeedback}
               </span>
             </div>
@@ -3171,7 +3152,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             <div
               onClick={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
-              className="absolute inset-0 bg-[#09090B]/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center"
+              className="absolute inset-0 bg-[#080412]/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center"
             >
               <Loader2 className="w-10 h-10 cd-accent-text animate-spin mb-3" />
               <p className="text-sm font-semibold text-white">
@@ -3184,9 +3165,9 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             <div
               onClick={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
-              className="absolute inset-0 bg-[#09090B]/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center"
+              className="absolute inset-0 bg-[#080412]/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center"
             >
-              <AlertCircle className="w-10 h-10 text-red-400 mb-3" />
+              <AlertCircle className="w-10 h-10 text-fuchsia-400 mb-3" />
               <p className="text-sm font-semibold text-white max-w-xs">
                 {t.player.streamUnavailable}
               </p>
@@ -3243,7 +3224,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   togglePlay();
                 }}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="pointer-events-auto w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full bg-black/65 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-2xl hover:bg-[#E50914] hover:border-[#E50914] hover:scale-105 active:scale-95 transition-all"
+                className="pointer-events-auto w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full bg-black/65 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-2xl hover:bg-[var(--cd-accent)] hover:border-[var(--cd-accent)] hover:scale-105 active:scale-95 transition-all"
               >
                 {isPlaying ? (
                   <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
@@ -3302,12 +3283,12 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               onTouchEnd={(e) => e.stopPropagation()}
               className={`absolute right-3 sm:right-5 z-40 transition-all duration-300 ${
                 hudVisible ? 'bottom-28 sm:bottom-24' : 'bottom-4 sm:bottom-6'
-              } w-64 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-[#141418]/95 backdrop-blur-xl border border-[#D4AF37]/40 p-3.5 shadow-2xl space-y-2.5`}
+              } w-64 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-400/40 p-3.5 shadow-2xl space-y-2.5`}
               role="status"
               aria-live="polite"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
                   {t.player.nextEpisodeIn}{' '}
                   <span className="text-white tabular-nums">{nextEpCountdown}s</span>
                 </span>
@@ -3368,8 +3349,8 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               onTouchEnd={(e) => e.stopPropagation()}
               className="absolute inset-0 z-40 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center"
             >
-              <div className="w-full max-w-xs rounded-2xl bg-[#141418]/95 border border-white/15 p-4 space-y-3 shadow-2xl">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]">
+              <div className="w-full max-w-xs rounded-2xl bg-[#120B24]/95 border border-violet-500/25 p-4 space-y-3 shadow-2xl">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-violet-300">
                   {t.retention.upNextTitle}
                 </p>
 
@@ -3464,7 +3445,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             <div
               className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
                 isLiked
-                  ? 'bg-red-500 border-red-400 text-white'
+                  ? 'bg-fuchsia-600 border-fuchsia-400 text-white'
                   : 'bg-white/10 border-white/15 text-white'
               }`}
             >
@@ -3497,7 +3478,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             <div
               className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
                 isSaved
-                  ? 'bg-[#E50914] border-[#E50914] text-white'
+                  ? 'cd-accent-bg border-violet-400 text-white'
                   : 'bg-white/10 border-white/15 text-white'
               }`}
             >
@@ -3625,7 +3606,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
           >
             <Captions className="w-4 h-4" />
             {availableSubtitleTracks.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#D4AF37] border border-black" />
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-fuchsia-400 border border-black" />
             )}
           </button>
 
@@ -3642,7 +3623,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             className="flex flex-col items-center gap-0.5 min-w-[40px]"
           >
             <div className="w-10 h-10 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center">
-              <ListVideo className="w-4 h-4 text-[#D4AF37]" />
+              <ListVideo className="w-4 h-4 text-violet-300" />
             </div>
             <span className="text-[9px] font-semibold text-white tabular-nums">
               {episodeNumber}/{totalEpisodes}
@@ -3677,7 +3658,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               attemptEpisodeChange(episodeNumber + 1);
             }}
             aria-label={t.player.nextEpisodeAria}
-            className={`hidden sm:flex absolute right-6 z-20 p-3 rounded-full bg-[#141418]/85 backdrop-blur-md border border-white/15 text-white hover:border-[var(--cd-accent)] hover:text-[var(--cd-accent)] transition-all ${
+            className={`hidden sm:flex absolute right-6 z-20 p-3 rounded-full bg-[#120B24]/85 backdrop-blur-md border border-violet-500/25 text-white hover:border-[var(--cd-accent)] hover:text-[var(--cd-accent)] transition-all ${
               hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
@@ -3707,7 +3688,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 bumpHudActivity();
               }}
               {...hudTouchProps}
-              className="w-full sm:w-80 max-h-[70dvh] sm:max-h-none sm:my-2 sm:mr-4 rounded-t-3xl sm:rounded-2xl bg-[#111115]/95 backdrop-blur-xl border-t sm:border border-white/15 shadow-2xl flex flex-col overflow-hidden"
+              className="w-full sm:w-80 max-h-[70dvh] sm:max-h-none sm:my-2 sm:mr-4 rounded-t-3xl sm:rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border-t sm:border border-violet-500/25 shadow-2xl flex flex-col overflow-hidden"
             >
               <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
                 <span className="text-base font-bold text-white">
@@ -3743,7 +3724,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                       className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap tabular-nums border ${
                         drawerBatchIdx === idx
                           ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                          : 'bg-[#18181D] border-white/10 text-[#A1A1AA]'
+                          : 'bg-[#1A1033] border-violet-500/20 text-[#A1A1AA]'
                       }`}
                     >
                       {b.label}
@@ -3771,14 +3752,14 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                         active
                           ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-[var(--cd-accent-text)] font-bold'
                           : isWatched
-                          ? 'bg-[#181410] border-[#D4AF37]/40 text-[#D4AF37]'
-                          : 'bg-[#18181D] border-white/10 text-white hover:border-[var(--cd-accent)]'
+                          ? 'bg-[#241646] border-violet-400/40 text-violet-200'
+                          : 'bg-[#1A1033] border-violet-500/20 text-white hover:border-[var(--cd-accent)]'
                       }`}
                     >
                       <div className="flex items-center justify-center gap-1 text-xs tabular-nums">
                         <span>EP {ep.episodeNumber}</span>
                         {isWatched && !active && (
-                          <Check className="w-3 h-3 text-[#D4AF37]" />
+                          <Check className="w-3 h-3 text-violet-300" />
                         )}
                       </div>
                     </button>
@@ -3811,7 +3792,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 bumpHudActivity();
               }}
               {...hudTouchProps}
-              className="w-full sm:w-96 max-h-[75dvh] sm:max-h-none sm:my-2 sm:mr-4 rounded-t-3xl sm:rounded-2xl bg-[#111115]/95 backdrop-blur-xl border-t sm:border border-white/15 shadow-2xl flex flex-col overflow-hidden"
+              className="w-full sm:w-96 max-h-[75dvh] sm:max-h-none sm:my-2 sm:mr-4 rounded-t-3xl sm:rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border-t sm:border border-violet-500/25 shadow-2xl flex flex-col overflow-hidden"
             >
               <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
                 <span className="text-sm sm:text-base font-bold text-white">
@@ -3844,7 +3825,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                       bumpHudActivity();
                       triggerReaction(rb.key, `${rb.emoji} ${rb.label}`);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#18181D] border border-white/10 hover:border-[var(--cd-accent)] text-xs font-medium text-white transition-all active:scale-95"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1A1033] border border-violet-500/20 hover:border-[var(--cd-accent)] text-xs font-medium text-white transition-all active:scale-95"
                   >
                     <span>{rb.emoji}</span>
                     <span>{rb.label}</span>
@@ -3865,7 +3846,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   comments.map((c) => (
                     <div
                       key={c.id}
-                      className="p-3 rounded-xl bg-[#18181D] border border-white/10 space-y-1.5"
+                      className="p-3 rounded-xl bg-[#1A1033] border border-violet-500/20 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA]">
                         <div className="flex items-center gap-2 min-w-0">
@@ -3886,7 +3867,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                             <span
                               className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
                               style={{
-                                backgroundColor: c.authorColor || '#EF4444',
+                                backgroundColor: c.authorColor || '#8B5CF6',
                               }}
                             >
                               {c.authorInitials ||
@@ -3897,8 +3878,8 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                             {c.author}
                           </span>
                           {c.authorBadge && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#FDE68A] text-[9px] font-bold shrink-0">
-                              <Crown className="w-2.5 h-2.5 text-[#D4AF37]" />
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/45 text-violet-200 text-[9px] font-bold shrink-0">
+                              <Crown className="w-2.5 h-2.5 text-fuchsia-400" />
                               {c.authorBadge}
                             </span>
                           )}
@@ -3960,7 +3941,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   value={commentInput}
                   onChange={(e) => setCommentInput(e.target.value)}
                   placeholder={t.player.commentPlaceholder}
-                  className="flex-1 px-3.5 py-2 rounded-full bg-[#18181D] border border-white/10 focus:border-[var(--cd-accent)] text-xs text-white placeholder-[#71717A] focus:outline-none"
+                  className="flex-1 px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/20 focus:border-[var(--cd-accent)] text-xs text-white placeholder-[#71717A] focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -3983,14 +3964,14 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             bumpHudActivity();
           }}
           {...hudTouchProps}
-          className="fixed bottom-20 right-3 sm:right-12 z-50 w-76 max-w-[calc(100vw-1.5rem)] max-h-[min(68dvh,calc(100dvh-6rem))] overflow-y-auto rounded-2xl bg-[#141418]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-4 space-y-3.5"
+          className="fixed bottom-20 right-3 sm:right-12 z-50 w-76 max-w-[calc(100vw-1.5rem)] max-h-[min(68dvh,calc(100dvh-6rem))] overflow-y-auto rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/25 shadow-2xl p-4 space-y-3.5"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-white flex items-center gap-1.5">
               <Captions className="w-4 h-4 cd-accent-text" />
               {t.player.subtitles}
               {loadingSubtitleTrack && (
-                <Loader2 className="w-3 h-3 animate-spin text-[#D4AF37]" />
+                <Loader2 className="w-3 h-3 animate-spin text-violet-300" />
               )}
             </span>
             <button
@@ -4026,7 +4007,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between border transition-colors ${
                   selectedSubtitleId === 'off'
                     ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-white font-semibold'
-                    : 'bg-[#18181D] border-white/10 text-[#D4D4D8] hover:border-white/25'
+                    : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8] hover:border-violet-400/40'
                 }`}
               >
                 <span>{t.player.subtitleOff}</span>
@@ -4052,7 +4033,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between border transition-colors ${
                       active
                         ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-white font-semibold'
-                        : 'bg-[#18181D] border-white/10 text-[#D4D4D8] hover:border-white/25'
+                        : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8] hover:border-violet-400/40'
                     }`}
                   >
                     <span className="truncate">{track.label}</span>
@@ -4075,7 +4056,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
           {hlsAudioTracks.length > 1 && (
             <div className="space-y-1.5 pb-3 border-b border-white/10">
               <span className="text-[11px] font-semibold text-[#A1A1AA] flex items-center gap-1.5">
-                <Volume className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <Volume className="w-3.5 h-3.5 text-violet-300" />
                 {t.player.audioTrack}
               </span>
               <div className="space-y-1 max-h-32 overflow-y-auto">
@@ -4098,7 +4079,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                       className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between border transition-colors ${
                         active
                           ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-white font-semibold'
-                          : 'bg-[#18181D] border-white/10 text-[#D4D4D8] hover:border-white/25'
+                          : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8] hover:border-violet-400/40'
                       }`}
                     >
                       <span className="truncate">{atr.label}</span>
@@ -4135,7 +4116,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     className={`py-1.5 rounded-lg text-xs font-medium capitalize border ${
                       subtitleStyle.fontSize === sz
                         ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                        : 'bg-[#18181D] border-white/10 text-[#D4D4D8]'
+                        : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8]'
                     }`}
                   >
                     {sz}
@@ -4164,7 +4145,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     className={`py-1.5 rounded-lg text-xs font-medium capitalize border ${
                       subtitleStyle.textColor === col
                         ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                        : 'bg-[#18181D] border-white/10 text-[#D4D4D8]'
+                        : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8]'
                     }`}
                   >
                     {col}
@@ -4192,7 +4173,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   className={`py-1.5 rounded-lg text-xs font-medium tabular-nums border ${
                     subtitleStyle.bgOpacity === op
                       ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                      : 'bg-[#18181D] border-white/10 text-[#D4D4D8]'
+                      : 'bg-[#1A1033] border-violet-500/20 text-[#D4D4D8]'
                   }`}
                 >
                   {op === 0 ? 'None' : `${op}%`}
@@ -4244,12 +4225,12 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   style={{ width: `${bufferedPct}%` }}
                 />
                 <div
-                  className="relative h-full bg-[#E50914] rounded-full"
+                  className="relative h-full cd-accent-bg rounded-full"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
               <div
-                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#E50914] border border-white shadow-md scale-90 group-hover/scrub:scale-110 transition-transform"
+                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full cd-accent-bg border border-white shadow-md scale-90 group-hover/scrub:scale-110 transition-transform"
                 style={{ left: `${progressPct}%` }}
               />
               <input
@@ -4294,7 +4275,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   togglePlay();
                 }}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="min-w-[34px] min-h-[34px] p-1.5 rounded-full bg-[#E50914] text-white flex items-center justify-center shadow-md"
+                className="min-w-[34px] min-h-[34px] p-1.5 rounded-full cd-accent-bg text-white flex items-center justify-center shadow-md"
               >
                 {isPlaying ? (
                   <Pause className="w-3.5 h-3.5 fill-current" />
@@ -4408,7 +4389,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   togglePlay();
                 }}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="p-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 rounded-full bg-[#E50914] hover:bg-[#f40612] text-white shadow-lg transition-colors"
+                className="p-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 rounded-full cd-accent-bg hover:brightness-110 text-white shadow-lg transition-all"
               >
                 {isPlaying ? (
                   <Pause className="w-4 h-4 fill-current" />
@@ -4510,7 +4491,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     bumpHudActivity();
                   }}
                   aria-label="Volume"
-                  className="hidden md:block [@media(orientation:landscape)_and_(max-height:520px)]:hidden w-20 accent-[#E50914] cursor-pointer"
+                  className="hidden md:block [@media(orientation:landscape)_and_(max-height:520px)]:hidden w-20 accent-[#8B5CF6] cursor-pointer"
                 />
               </div>
             </div>
@@ -4531,7 +4512,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 {openMenu === 'speed' && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute bottom-full right-0 mb-2 w-28 rounded-xl bg-[#141418] border border-white/15 shadow-2xl py-1"
+                    className="absolute bottom-full right-0 mb-2 w-28 rounded-xl bg-[#120B24] border border-violet-500/25 shadow-2xl py-1"
                   >
                     {([1, 1.25, 1.5, 2] as PlaybackSpeed[]).map((spd) => (
                       <button
@@ -4576,7 +4557,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
               >
                 <Captions className="w-4 h-4" />
                 {availableSubtitleTracks.length > 0 && (
-                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
+                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-fuchsia-400" />
                 )}
               </button>
 
@@ -4650,7 +4631,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 {openMenu === 'shortcuts' && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute bottom-full right-0 mb-2 w-56 rounded-xl bg-[#141418] border border-white/15 shadow-2xl p-3 text-xs space-y-1.5"
+                    className="absolute bottom-full right-0 mb-2 w-56 rounded-xl bg-[#120B24] border border-violet-500/25 shadow-2xl p-3 text-xs space-y-1.5"
                   >
                     <div className="font-semibold text-white pb-1 border-b border-white/10">
                       Theater Shortcuts
@@ -4755,15 +4736,15 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         <section
           id="player-below-fold"
           aria-label="Episode discussion, episodes and recommendations"
-          className="relative z-10 border-t border-white/10 bg-[#09090D]"
+          className="relative z-10 border-t border-violet-500/20 bg-[#080412]"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-8 pb-24">
             {/* Compact Episode Bar + Quick Actions */}
-            <div className="rounded-2xl bg-[#121218] border border-white/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <ProviderBadge provider={drama.provider} size="xs" />
-                  <span className="font-bold text-[#D4AF37] tabular-nums">
+                  <span className="font-bold text-violet-300 tabular-nums">
                     {formatEpisodeNumberLabel(episodeNumber, t, language)} / {totalEpisodes}
                   </span>
                   <span className="text-[#71717A]">·</span>
@@ -4787,11 +4768,11 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   onClick={() => toggleMyList(drama)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition-colors ${
                     isSaved
-                      ? 'bg-[#E50914]/20 border-[#E50914] text-red-200'
-                      : 'bg-[#18181F] border-white/10 text-white hover:border-[#E50914]/70'
+                      ? 'bg-violet-600/25 border-violet-500 text-violet-200'
+                      : 'bg-[#1A1033] border-violet-500/20 text-white hover:border-violet-400/70'
                   }`}
                 >
-                  <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current text-[#E50914]' : ''}`} />
+                  <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current text-violet-300' : ''}`} />
                   <span>
                     {isMovie
                       ? isSaved
@@ -4807,11 +4788,11 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                   onClick={() => toggleLikeDrama(drama)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition-colors ${
                     isLiked
-                      ? 'bg-red-500/20 border-red-500 text-red-300'
-                      : 'bg-[#18181F] border-white/10 text-white hover:border-red-400/60'
+                      ? 'bg-fuchsia-500/20 border-fuchsia-500 text-fuchsia-300'
+                      : 'bg-[#1A1033] border-violet-500/20 text-white hover:border-fuchsia-400/60'
                   }`}
                 >
-                  <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-red-400' : ''}`} />
+                  <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-fuchsia-400' : ''}`} />
                   <span>{isLiked ? t.player.liked : t.player.like}</span>
                   {likesCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold tabular-nums">
@@ -4828,7 +4809,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                       unlockMode: false,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#18181F] border border-white/10 hover:border-[var(--cd-accent)] text-xs font-semibold text-white"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/20 hover:border-[var(--cd-accent)] text-xs font-semibold text-white"
                 >
                   <Share2 className="w-3.5 h-3.5 cd-accent-text" />
                   <span>
@@ -4870,7 +4851,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Live Comments & Reactions (Keep watching in floating PiP while chatting) */}
-              <div className="lg:col-span-7 rounded-2xl bg-[#111116] border border-white/10 overflow-hidden">
+              <div className="lg:col-span-7 rounded-2xl bg-[#120B24] border border-violet-500/20 overflow-hidden">
                 <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <MessageCircle className="w-4 h-4 cd-accent-text" />
@@ -4892,7 +4873,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                       onClick={() =>
                         triggerReaction(rb.key, `${rb.emoji} ${rb.label}`)
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#18181D] border border-white/10 hover:border-[var(--cd-accent)] text-xs font-medium text-white transition-all active:scale-95"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1A1033] border border-violet-500/20 hover:border-[var(--cd-accent)] text-xs font-medium text-white transition-all active:scale-95"
                     >
                       <span>{rb.emoji}</span>
                       <span>{rb.label}</span>
@@ -4929,7 +4910,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     value={commentInput}
                     onChange={(e) => setCommentInput(e.target.value)}
                     placeholder={`${t.player.commentPlaceholder} (tags @ ${formatTime(currentTime)})`}
-                    className="flex-1 px-3.5 py-2.5 rounded-full bg-[#18181D] border border-white/10 focus:border-[var(--cd-accent)] text-xs text-white placeholder-[#71717A] focus:outline-none"
+                    className="flex-1 px-3.5 py-2.5 rounded-full bg-[#1A1033] border border-violet-500/20 focus:border-[var(--cd-accent)] text-xs text-white placeholder-[#71717A] focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -4950,7 +4931,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     comments.map((c) => (
                       <div
                         key={`inline-c-${c.id}`}
-                        className="p-3 rounded-xl bg-[#18181D] border border-white/10 space-y-1.5"
+                        className="p-3 rounded-xl bg-[#1A1033] border border-violet-500/20 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA]">
                           <div className="flex items-center gap-2 min-w-0">
@@ -4971,7 +4952,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                               <span
                                 className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
                                 style={{
-                                  backgroundColor: c.authorColor || '#EF4444',
+                                  backgroundColor: c.authorColor || '#8B5CF6',
                                 }}
                               >
                                 {c.authorInitials ||
@@ -4982,8 +4963,8 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                               {c.author}
                             </span>
                             {c.authorBadge && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#FDE68A] text-[9px] font-bold shrink-0">
-                                <Crown className="w-2.5 h-2.5 text-[#D4AF37]" />
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/45 text-violet-200 text-[9px] font-bold shrink-0">
+                                <Crown className="w-2.5 h-2.5 text-fuchsia-400" />
                                 {c.authorBadge}
                               </span>
                             )}
@@ -5019,10 +5000,10 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
 
               {/* Right Column: Inline Episode Picker + Up Next Dramas */}
               <div className="lg:col-span-5 space-y-6">
-                <div className="rounded-2xl bg-[#111116] border border-white/10 overflow-hidden">
+                <div className="rounded-2xl bg-[#120B24] border border-violet-500/20 overflow-hidden">
                   <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
                     <span className="text-sm font-bold text-white flex items-center gap-2">
-                      <ListVideo className="w-4 h-4 text-[#D4AF37]" />
+                      <ListVideo className="w-4 h-4 text-violet-300" />
                       {t.player.episodes} ({totalEpisodes})
                     </span>
                   </div>
@@ -5037,7 +5018,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                           className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap tabular-nums border ${
                             drawerBatchIdx === idx
                               ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                              : 'bg-[#18181D] border-white/10 text-[#A1A1AA]'
+                              : 'bg-[#1A1033] border-violet-500/20 text-[#A1A1AA]'
                           }`}
                         >
                           {b.label}
@@ -5062,8 +5043,8 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                             active
                               ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)] text-[var(--cd-accent-text)] font-bold'
                               : isWatched
-                              ? 'bg-[#181410] border-[#D4AF37]/40 text-[#D4AF37]'
-                              : 'bg-[#18181D] border-white/10 text-white hover:border-[var(--cd-accent)]'
+                              ? 'bg-[#241646] border-violet-400/40 text-violet-200'
+                              : 'bg-[#1A1033] border-violet-500/20 text-white hover:border-[var(--cd-accent)]'
                           }`}
                         >
                           <div className="flex items-center justify-center gap-1 text-[11px] tabular-nums">
@@ -5076,9 +5057,9 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 </div>
 
                 {inlineUpNextDramas.length > 0 && onSwitchDrama && (
-                  <div className="rounded-2xl bg-[#111116] border border-white/10 p-4 space-y-3">
+                  <div className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 space-y-3">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Flame className="w-4 h-4 text-[#EF4444]" />
+                      <Flame className="w-4 h-4 text-fuchsia-400" />
                       <span>Up Next Series</span>
                     </h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
@@ -5090,7 +5071,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                             scrollPlayerToTop();
                             onSwitchDrama(rec, 1);
                           }}
-                          className="w-full flex items-center gap-3 p-2 rounded-xl bg-[#18181F] border border-white/10 hover:border-[var(--cd-accent)] text-left transition-colors group"
+                          className="w-full flex items-center gap-3 p-2 rounded-xl bg-[#1A1033] border border-violet-500/20 hover:border-[var(--cd-accent)] text-left transition-colors group"
                         >
                           {rec.cover && (
                             <img
@@ -5180,7 +5161,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 maxHeight: `${safeMaxHeight}px`,
                 maxWidth: `${safeMaxWidth}px`,
               }}
-              className="fixed z-[80] w-44 rounded-2xl bg-[#141418]/95 backdrop-blur-xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
+              className="fixed z-[80] w-44 rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/25 shadow-[0_20px_50px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
             >
               <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10 shrink-0">
                 <span className="text-[11px] font-bold text-white flex items-center gap-1.5 truncate">

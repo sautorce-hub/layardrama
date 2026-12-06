@@ -134,7 +134,6 @@ import { CarouselSkeleton, DetailPageSkeleton } from './components/SkeletonCard'
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ToastContainer } from './components/ToastContainer';
-import { SpotlightFeedbackModal } from './components/SpotlightFeedbackModal';
 import { Footer } from './components/Footer';
 
 const ExploreView = lazy(() => import('./components/ExploreView'));
@@ -184,11 +183,6 @@ const ProviderHubModal = lazy(() =>
 const AuthProfileModal = lazy(() =>
   import('./components/AuthProfileModal').then((m) => ({
     default: m.AuthProfileModal,
-  }))
-);
-const GuestRewardsInviteModal = lazy(() =>
-  import('./components/GuestRewardsInviteModal').then((m) => ({
-    default: m.GuestRewardsInviteModal,
   }))
 );
 const HelpCenterModal = lazy(() =>
@@ -474,14 +468,6 @@ function parseTabFromLocation(): NavTab {
   if (p === '/trending') return 'ranking';
   if (p === '/latest') return 'terbaru';
   if (p === '/vip') return 'vip';
-  if (
-    p === '/rewards' ||
-    p.startsWith('/rewards/') ||
-    p === '/referral' ||
-    p.startsWith('/referral/')
-  ) {
-    return 'rewards';
-  }
   if (p === '/account' || p.startsWith('/account/')) return 'dashboard';
   if (p === '/watchlist' || p.startsWith('/watchlist/')) return 'mylist';
   if (p === '/dashboard' || p.startsWith('/dashboard/')) return 'dashboard';
@@ -507,8 +493,6 @@ function getTabPath(tab: NavTab): string {
     case 'mylist':
     case 'dashboard':
       return '/account';
-    case 'rewards':
-      return '/rewards';
     case 'tg':
       return '/tg';
     default:
@@ -1102,8 +1086,6 @@ export default function App() {
     user,
     authLoading,
     authModalOpen,
-    spotlightPopup,
-    guestInviteModalOpen,
     openAuthModal,
     closeAuthModal,
     setLanguageState,
@@ -1197,27 +1179,8 @@ export default function App() {
   );
   const [providerHubOpen, setProviderHubOpen] = useState(false);
   const [dashboardSubTab, setDashboardSubTab] = useState<
-    'profile' | 'rewards' | 'watchlist' | 'history' | 'comments'
-  >(() => {
-    try {
-      if (typeof window === 'undefined') return 'profile';
-      const p = window.location.pathname.toLowerCase();
-      const tabParam = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
-      if (
-        p === '/rewards' ||
-        p.startsWith('/rewards/') ||
-        p === '/referral' ||
-        p.startsWith('/referral/') ||
-        tabParam === 'rewards' ||
-        tabParam === 'referral'
-      ) {
-        return 'rewards';
-      }
-    } catch {
-      // Ignore
-    }
-    return 'profile';
-  });
+    'profile' | 'watchlist' | 'history' | 'comments'
+  >('profile');
   const [dashboardWatchlistCategory, setDashboardWatchlistCategory] = useState<
     'movie' | 'drama'
   >('movie');
@@ -2355,11 +2318,6 @@ export default function App() {
       if (activeTab === 'providers') {
         setSelectedProvider('All');
       }
-      if (tab === 'rewards') {
-        setDashboardSubTab('rewards');
-      } else if (tab === 'dashboard' && activeTab === 'rewards') {
-        setDashboardSubTab('profile');
-      }
       setActiveTab(tab);
       const nextPath = getTabPath(tab);
       if (window.location.pathname !== nextPath || window.location.search) {
@@ -2443,14 +2401,12 @@ export default function App() {
       const detail = (
         evt as CustomEvent<{
           tab?: NavTab;
-          subTab?: 'profile' | 'rewards' | 'watchlist' | 'history' | 'comments';
+          subTab?: 'profile' | 'watchlist' | 'history' | 'comments';
           watchlistCategory?: 'movie' | 'drama';
         }>
       ).detail;
       if (detail?.tab) {
-        if (detail.tab === 'rewards') {
-          setDashboardSubTab('rewards');
-        } else if (detail.tab === 'dashboard') {
+        if (detail.tab === 'dashboard') {
           setDashboardSubTab(detail.subTab ?? 'profile');
           if (detail.watchlistCategory) {
             setDashboardWatchlistCategory(detail.watchlistCategory);
@@ -2492,9 +2448,8 @@ export default function App() {
         }
         return;
       }
-      if (lower === '/rewards' || lower === '/referral') {
-        setDashboardSubTab('rewards');
-        handleNavigateTab('rewards');
+      if (lower === '/tg' || lower === '/telegram') {
+        handleNavigateTab('tg');
         return;
       }
       if (lower === '/account' || lower === '/dashboard') {
@@ -2681,7 +2636,7 @@ export default function App() {
           const dict = getDictionary(nextLang);
           pushToast(
             `${dict.languageSwitcher.syncedNotice} ${meta.label}`,
-            'gold'
+            'purple'
           );
         }
       } catch {
@@ -4300,14 +4255,13 @@ export default function App() {
             >
               <TelegramMiniAppView
                 onBackToHome={() => handleNavigateTab('home')}
-                onOpenRewards={() => handleNavigateTab('rewards')}
                 onWatchDrama={(d, ep = 1, resumeTimeSec) =>
                   handlePlayEpisode(d, ep, [], resumeTimeSec)
                 }
                 catalogItems={allLoadedDramas}
               />
             </Suspense>
-          ) : activeTab === 'dashboard' || activeTab === 'rewards' ? (
+          ) : activeTab === 'dashboard' ? (
             <Suspense
               fallback={
                 <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-16 flex justify-center">
@@ -4321,9 +4275,8 @@ export default function App() {
                   handlePlayEpisode(d, ep, [], resumeTimeSec)
                 }
                 onBackToHome={() => handleNavigateTab('home')}
-                initialSubTab={activeTab === 'rewards' ? 'rewards' : dashboardSubTab}
+                initialSubTab={dashboardSubTab}
                 initialWatchlistCategory={dashboardWatchlistCategory}
-                standaloneRewards={activeTab === 'rewards'}
               />
             </Suspense>
           ) : activeTab === 'movies' ? (
@@ -4435,7 +4388,7 @@ export default function App() {
                     <AlertCircle className="w-5 h-5" />
                   </div>
                   <div className="space-y-1.5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-violet-300">
                       HTTP 404
                     </p>
                     <h1 className="text-xl sm:text-2xl font-bold text-white">
@@ -4465,7 +4418,7 @@ export default function App() {
                         e.preventDefault();
                         handleNavigateTab('home');
                       }}
-                      className="px-5 py-2.5 min-h-[42px] rounded-full bg-[#18181D] border border-white/15 hover:border-white/30 text-xs sm:text-sm font-semibold text-white inline-flex items-center"
+                      className="px-5 py-2.5 min-h-[42px] rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-violet-400/50 text-xs sm:text-sm font-semibold text-white inline-flex items-center"
                     >
                       {t.sections.backToHome}
                     </a>
@@ -4587,7 +4540,7 @@ export default function App() {
                       e.preventDefault();
                       handleNavigateTab('explore');
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[38px] rounded-full bg-[#141418] border border-white/15 hover:border-[var(--cd-accent)] text-xs font-semibold text-[#D4AF37] whitespace-nowrap shrink-0 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[38px] rounded-full bg-[#120B24] border border-violet-500/20 hover:border-[var(--cd-accent)] text-xs font-semibold text-violet-300 whitespace-nowrap shrink-0 transition-colors"
                   >
                     <Compass className="w-3.5 h-3.5" />
                     <span>{t.nav.explore}</span>
@@ -4600,7 +4553,7 @@ export default function App() {
                       setWatchlistCategory('drama');
                       handleNavigateTab('mylist');
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[38px] rounded-full bg-[#141418] border border-white/15 hover:border-[var(--cd-accent)] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[38px] rounded-full bg-[#120B24] border border-violet-500/20 hover:border-[var(--cd-accent)] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
                   >
                     <Bookmark className="w-3.5 h-3.5 cd-accent-text" />
                     <span>
@@ -4635,7 +4588,7 @@ export default function App() {
                   {continueWatchingData.items.length > 0 && (
                 <CarouselRow
                   title={t.sections.continueWatching}
-                  icon={<Clock className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+                  icon={<Clock className="w-4 h-4 text-violet-300 shrink-0" />}
                   items={continueWatchingData.items}
                   loading={false}
                   error={null}
@@ -4690,7 +4643,7 @@ export default function App() {
                       ? `${t.sections.becauseYouWatched} ${pickedForYouData.anchorTitle}`
                       : t.sections.pickedForYou
                   }
-                  icon={<Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+                  icon={<Sparkles className="w-4 h-4 text-violet-300 shrink-0" />}
                   items={pickedForYouData.items}
                   loading={homeLoading && pickedForYouData.items.length === 0}
                   error={null}
@@ -4710,7 +4663,7 @@ export default function App() {
               <LazySection fallback={<CarouselSkeleton />} className="cv-auto">
                 <CarouselRow
                   title={t.sections.hotPicks}
-                  icon={<Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+                  icon={<Sparkles className="w-4 h-4 text-fuchsia-400 shrink-0" />}
                   items={dedupeDramaItems(homeCatalog?.hotReleases ?? [])}
                   loading={homeLoading && !(homeCatalog?.hotReleases?.length)}
                   error={(homeCatalog?.hotReleases?.length ?? 0) > 0 ? null : homeError}
@@ -4824,10 +4777,10 @@ export default function App() {
                   {/* Crawlable Taxonomy & Provider Directory Links */}
                   <nav
                     aria-label={t.detail.directoryNavAria}
-                    className="mt-8 rounded-2xl bg-[#111014] border border-white/10 p-4 sm:p-5 space-y-3"
+                    className="mt-8 rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 sm:p-5 space-y-3"
                   >
                     <div className="space-y-1">
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
                         {language === 'id'
                           ? 'Streaming Drama Asia — Direktori Populer & Penyedia Resmi'
                           : t.detail.directoryTitle}
@@ -4843,7 +4796,6 @@ export default function App() {
                         { path: '/latest', label: t.sections.newReleases },
                         { path: '/trending', label: t.nav.trending },
                         { path: '/explore', label: t.nav.explore },
-                        { path: '/rewards', label: t.rewards.navLabel },
                         { path: '/tg', label: t.nav.tgMiniApp },
                         { path: '/providers', label: t.nav.providers },
                         { path: '/genre/ceo-romance', label: 'CEO Romance' },
@@ -4883,12 +4835,12 @@ export default function App() {
                   aria-label="Sorotan Drama Pendek Pilihan"
                   className="max-w-[1440px] mx-auto px-4 md:px-8 pb-10"
                 >
-                  <div className="rounded-2xl bg-[#111014] border border-white/10 p-5 sm:p-7 space-y-6">
+                  <div className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-5 sm:p-7 space-y-6">
                     <header className="space-y-2 max-w-4xl">
                       <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
                         {HOME_EDITORIAL_INTRO_ID.heading}
                       </h2>
-                      <h3 className="text-sm sm:text-base font-semibold text-[#FDE68A] tracking-tight">
+                      <h3 className="text-sm sm:text-base font-semibold text-violet-200 tracking-tight">
                         {HOME_EDITORIAL_INTRO_ID.subheading}
                       </h3>
                       <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
@@ -4963,14 +4915,14 @@ export default function App() {
                             className="group flex flex-col justify-between gap-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 hover:border-[var(--cd-accent)]/70 p-4 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer shadow-sm hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cd-accent)]"
                           >
                             <article className="space-y-2">
-                              <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-[#FDE68A] leading-snug transition-colors">
+                              <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-violet-200 leading-snug transition-colors">
                                 {item.title}
                               </h2>
                               <p className="text-xs sm:text-sm text-[#A1A1AA] group-hover:text-[#D4D4D8] leading-relaxed transition-colors">
                                 {item.description}
                               </p>
                             </article>
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FDE68A] group-hover:text-white transition-colors pt-1">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-300 group-hover:text-white transition-colors pt-1">
                               <span>Tonton Sekarang</span>
                               <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                             </span>
@@ -5057,7 +5009,7 @@ export default function App() {
               {/* Separated Drama Watchlist & Movie Watchlist Switcher */}
               {activeTab === 'mylist' && (
                 <div
-                  className="mb-5 inline-flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-[#111015] border border-white/10"
+                  className="mb-5 inline-flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-[#120B24] border border-violet-500/20"
                   role="tablist"
                   aria-label="Watchlist categories"
                 >
@@ -5138,7 +5090,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleNavigateTab('movies')}
-                      className="px-5 py-2.5 min-h-[44px] rounded-full bg-[#18181D] border border-white/15 hover:border-white/30 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5"
+                      className="px-5 py-2.5 min-h-[44px] rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-violet-400/50 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5"
                     >
                       <Clapperboard className="w-4 h-4 cd-accent-text" />
                       <span>{t.moviesPage.browseMoviesBtn}</span>
@@ -5216,8 +5168,8 @@ export default function App() {
                           onClick={() => setWatchStatusFilter(st.id)}
                           className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors inline-flex items-center gap-1.5 ${
                             active
-                              ? 'bg-white text-[#09090B] border-white'
-                              : 'bg-[#141418] border-white/10 text-[#D4D4D8] hover:border-white/30'
+                              ? 'bg-white text-[#080412] border-white'
+                              : 'bg-[#120B24] border-violet-500/20 text-[#D4D4D8] hover:border-violet-400/50'
                           }`}
                         >
                           <span>{st.label}</span>
@@ -5433,7 +5385,7 @@ export default function App() {
                                 <option
                                   key={f.id}
                                   value={f.id}
-                                  className="bg-[#141418] text-white"
+                                  className="bg-[#120B24] text-white"
                                 >
                                   {f.name}
                                 </option>
@@ -5861,18 +5813,11 @@ export default function App() {
           ))}
 
         {authModalOpen && <AuthProfileModal />}
-        {guestInviteModalOpen &&
-          !user &&
-          !authLoading &&
-          !homeLoading &&
-          !authModalOpen &&
-          !spotlightPopup && <GuestRewardsInviteModal />}
         <HelpCenterModal />
       </Suspense>
 
       <PWAInstallBanner hidden={Boolean(playerState)} />
       <OfflineIndicator />
-      <SpotlightFeedbackModal />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

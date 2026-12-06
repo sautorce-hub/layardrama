@@ -546,7 +546,6 @@ export interface LocalizedMetadataInput {
     | 'watchlist'
     | 'dashboard'
     | 'account'
-    | 'rewards'
     | 'anime'
     | 'dubbing'
     | 'drama'
@@ -718,7 +717,7 @@ export interface GeneratedSeoMetadata {
 const SECTION_SEO_COPY: Record<
   LanguageCode,
   Record<
-    'home' | 'movies' | 'explore' | 'providers' | 'trending' | 'latest' | 'vip' | 'watchlist' | 'dashboard' | 'rewards' | 'anime' | 'dubbing',
+    'home' | 'movies' | 'explore' | 'providers' | 'trending' | 'latest' | 'vip' | 'watchlist' | 'dashboard' | 'anime' | 'dubbing',
     { path: string; title: string; description: string }
   >
 > = {
@@ -727,7 +726,7 @@ const SECTION_SEO_COPY: Record<
       path: '/',
       title: 'LayarDrama — Watch Short Dramas, Asian Series & HD Movies Ad-Free',
       description:
-        'Watch short dramas online, Chinese & Korean full episodes, and HD movies free without ads on LayarDrama. Browse 82+ platforms with subs & earn daily rewards.',
+        'Watch short dramas online, Chinese & Korean full episodes, and HD movies free without ads on LayarDrama. Browse 82+ platforms with multi-language subtitles.',
     },
     movies: {
       path: '/movies',
@@ -785,15 +784,9 @@ const SECTION_SEO_COPY: Record<
     },
     dashboard: {
       path: '/account',
-      title: 'My Account, Watch History, Watchlist & Points Balance | LayarDrama',
+      title: 'My Account, Watch History, Watchlist & Comments | LayarDrama',
       description:
-        'Manage your LayarDrama profile, account level tier, synced episode history, saved watchlist folders, and reward points balance in one personal hub.',
-    },
-    rewards: {
-      path: '/rewards',
-      title: 'Earn Points Watching Dramas — Swap to Spin & Claim GRAM | LayarDrama',
-      description:
-        'Earn +40 pts/min watching dramas, daily check-in (+500, Day 7 +2,000), share (+500), bind (+200) & 15m referral (+1 Spin). Swap points to Spin & claim GRAM!',
+        'Manage your LayarDrama profile, synced watch history, saved watchlist folders, and episode comments & reactions in one personal hub.',
     },
   },
   id: {
@@ -859,15 +852,9 @@ const SECTION_SEO_COPY: Record<
     },
     dashboard: {
       path: '/account',
-      title: 'Akun Saya, Riwayat Tontonan, Watchlist & Saldo Poin | LayarDrama',
+      title: 'Akun Saya, Riwayat Tontonan, Watchlist & Komentar | LayarDrama',
       description:
-        'Kelola profil LayarDrama, level akun, riwayat episode terakhir, daftar tontonan tersimpan, dan status penarikan poin reward dalam satu dasbor pribadi.',
-    },
-    rewards: {
-      path: '/rewards',
-      title: 'Kumpulkan Poin, Putar Spin & Klaim Token GRAM Telegram | LayarDrama',
-      description:
-        'Nonton drama dapat poin (+40/mnt), check-in WIB (+500, H-7 +2.000), share (+500), bind (+200) & referral 15 mnt (+1 Spin). Tukar ke Spin & tarik minimal 5 GRAM!',
+        'Kelola profil LayarDrama, riwayat tontonan tersinkronisasi, daftar favorit/watchlist, serta komentar & reaksi episode dalam satu dasbor pribadi.',
     },
   },
   cn: {
@@ -933,11 +920,6 @@ const SECTION_SEO_COPY: Record<
       title: '个人中心、观看记录与片单 | LayarDrama',
       description: '管理个人资料、云端观看历史、追剧清单与剧集评论。',
     },
-    rewards: {
-      path: '/rewards',
-      title: '看短剧赚积分换抽奖并领取 Telegram GRAM 代币 — LayarDrama',
-      description: '看短剧每分钟得+40积分，每日签到（+500，第7天+2,000）、每日分享（+500）、绑定（+200）及15分钟有效邀请得+1抽奖，满5 GRAM可提现至Telegram钱包。',
-    },
   },
   vi: {
     home: {
@@ -1002,11 +984,6 @@ const SECTION_SEO_COPY: Record<
       title: 'Tài Khoản, Lịch Sử Xem & Danh Sách | LayarDrama',
       description: 'Quản lý hồ sơ, lịch sử xem đồng bộ và bình luận trên LayarDrama.',
     },
-    rewards: {
-      path: '/rewards',
-      title: 'Xem Phim Ngắn Nhận Điểm Thưởng & Đổi Quà — LayarDrama Rewards',
-      description: 'Xem phim ngắn Trung Quốc và châu Á nhận điểm thưởng mỗi phút, điểm danh hằng ngày, thưởng cột mốc và giới thiệu bạn bè trên LayarDrama.',
-    },
   },
   es: {
     home: {
@@ -1068,11 +1045,6 @@ const SECTION_SEO_COPY: Record<
       title: 'Mi Cuenta, Historial y Lista Personal | LayarDrama',
       description: 'Administra tu perfil, historial sincronizado y comentarios en LayarDrama.',
     },
-    rewards: {
-      path: '/rewards',
-      title: 'Gana Puntos Viendo Dramas Cortos y Reclama Tokens GRAM | LayarDrama',
-      description: 'Gana +40 pts/min viendo dramas cortos, racha diaria, compartir (+500), código (+200) y +1 Spin por referido de 15 min. Retira desde 5 GRAM en Telegram.',
-    },
   },
   ko: {
     home: {
@@ -1129,11 +1101,6 @@ const SECTION_SEO_COPY: Record<
       path: '/account',
       title: '내 계정, 시청 기록 & 찜 목록 | LayarDrama',
       description: '프로필, 클라우드 시청 기록, 찜 목록 및 댓글을 한눈에 관리하세요.',
-    },
-    rewards: {
-      path: '/rewards',
-      title: '숏드라마 시청 리워드 & 친구 초대 포인트 — LayarDrama',
-      description: 'LayarDrama에서 중국 및 아시아 숏드라마를 시청하고 매일 출석 체크, 15/30/60분 미션, 친구 초대로 포인트를 적립하세요.',
     },
   },
   ja: {
@@ -1192,11 +1159,6 @@ const SECTION_SEO_COPY: Record<
       title: 'マイアカウント・視聴履歴・マイリスト | LayarDrama',
       description: 'プロフィールやクラウド視聴履歴、コメントを管理できます。',
     },
-    rewards: {
-      path: '/rewards',
-      title: 'ショートドラマ視聴でポイント獲得 — LayarDrama リワード＆紹介制度',
-      description: 'LayarDramaで中国・アジアショートドラマを視聴して毎日ポイント、連続ログイン特典、友達紹介ボーナスを獲得しましょう。',
-    },
   },
   th: {
     home: {
@@ -1253,11 +1215,6 @@ const SECTION_SEO_COPY: Record<
       path: '/account',
       title: 'บัญชีของฉัน ประวัติการรับชม และรายการโปรด | LayarDrama',
       description: 'จัดการโปรไฟล์ ประวัติการดูที่ซิงค์ข้ามอุปกรณ์ และความคิดเห็นของคุณ',
-    },
-    rewards: {
-      path: '/rewards',
-      title: 'ดูมินิซีรีส์สะสมแต้มและโบนัสแนะนำเพื่อน — LayarDrama Rewards',
-      description: 'สะสมคะแนนจากการดูซีรีส์จีนและมินิซีรีส์ เช็คอินรายวัน ภารกิจ 15/30/60 นาที และเชิญเพื่อนบน LayarDrama',
     },
   },
   ms: {
@@ -1316,11 +1273,6 @@ const SECTION_SEO_COPY: Record<
       title: 'Akaun Saya, Sejarah & Senarai Tontonan | LayarDrama',
       description: 'Urus profil, sejarah tontonan merentas peranti, senarai kegemaran dan komen anda.',
     },
-    rewards: {
-      path: '/rewards',
-      title: 'Tonton Drama Pendek & Kumpul Mata Ganjaran — LayarDrama Rewards',
-      description: 'Kumpul mata ganjaran dengan menonton drama pendek Cina & Asia, daftar masuk harian, misi tontonan dan rujukan rakan di LayarDrama.',
-    },
   },
   tl: {
     home: {
@@ -1378,11 +1330,6 @@ const SECTION_SEO_COPY: Record<
       title: 'Aking Account, History at Watchlist | LayarDrama',
       description: 'Pamahalaan ang iyong profile, synced watch history, watchlist at mga komento.',
     },
-    rewards: {
-      path: '/rewards',
-      title: 'Kumita ng Points sa Panonood ng Short Drama — LayarDrama Rewards',
-      description: 'Mag-ipon ng points sa panonood ng Chinese at Asian short dramas, daily check-in, milestones at referral program sa LayarDrama.',
-    },
   },
 };
 
@@ -1408,8 +1355,6 @@ export function mapNavTabToMetadataPage(
       return 'dubbing';
     case 'mylist':
       return 'watchlist';
-    case 'rewards':
-      return 'rewards';
     case 'dashboard':
       return 'dashboard';
     default:
@@ -2154,11 +2099,11 @@ export function generateMetadata(
       };
       const epDescMap: Record<LanguageCode, string> = {
         id: showTotalCount
-          ? `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag} dari ${epCount} episode${subIndoTag} HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin di LayarDrama.`
-          : `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag}${subIndoTag} HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin di LayarDrama.`,
+          ? `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag} dari ${epCount} episode${subIndoTag} HD${providerPhraseId} gratis tanpa iklan di LayarDrama.`
+          : `Streaming ${dramaTitle} Episode ${epNum}${epTitleTag}${subIndoTag} HD${providerPhraseId} gratis tanpa iklan di LayarDrama.`,
         en: showTotalCount
-          ? `Stream ${dramaTitle} Episode ${epNum} of ${epCount}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles & earn watch rewards on LayarDrama.`
-          : `Stream ${dramaTitle} Episode ${epNum}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles & earn watch rewards on LayarDrama.`,
+          ? `Stream ${dramaTitle} Episode ${epNum} of ${epCount}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles on LayarDrama.`
+          : `Stream ${dramaTitle} Episode ${epNum}${epTitleTag} ad-free in crisp HD${providerPhraseEn} with subtitles on LayarDrama.`,
         cn: showTotalCount
           ? `在 LayarDrama 免费无广告高清观看${providerLabel ? ` ${providerLabel} ` : ''}《${dramaTitle}》第${epNum}集（共${epCount}集）。`
           : `在 LayarDrama 免费无广告高清观看${providerLabel ? ` ${providerLabel} ` : ''}《${dramaTitle}》第${epNum}集。`,
@@ -2253,8 +2198,8 @@ export function generateMetadata(
         tl: `Panoorin Nang Libre ${movieTitle} Episode ${epNum} HD${epCountLabel} | LayarDrama`,
       };
       const movieEpDescMap: Record<LanguageCode, string> = {
-        id: `Streaming ${movieTitle} Episode ${epNum}${subIndoTag} Full HD${providerPhraseId} gratis tanpa iklan & kumpulkan poin reward di LayarDrama.`,
-        en: `Stream ${movieTitle} Episode ${epNum} ad-free in Full HD${providerPhraseEn} with subtitles & earn watch rewards on LayarDrama.`,
+        id: `Streaming ${movieTitle} Episode ${epNum}${subIndoTag} Full HD${providerPhraseId} gratis tanpa iklan di LayarDrama.`,
+        en: `Stream ${movieTitle} Episode ${epNum} ad-free in Full HD${providerPhraseEn} with subtitles on LayarDrama.`,
         cn: `在 LayarDrama 免费无广告高清在线观看《${movieTitle}》第${epNum}集。`,
         vi: `Xem miễn phí ${movieTitle} Tập ${epNum} chất lượng Full HD trên LayarDrama.`,
         es: `Ver gratis ${movieTitle} Episodio ${epNum} en Full HD con subtítulos en LayarDrama.`,
@@ -2348,7 +2293,7 @@ export function generateMetadata(
       tl: `Panoorin Nang Libre ${providerDisplay} Short Dramas sa HD | LayarDrama`,
     };
     const providerDescMap: Record<LanguageCode, string> = {
-      id: `Streaming drama pendek ${providerDisplay} terbaru & terpopuler sub Indo HD gratis tanpa iklan di LayarDrama. Nikmati full episode dan kumpulkan poin harian!`,
+      id: `Streaming drama pendek ${providerDisplay} terbaru & terpopuler sub Indo HD gratis tanpa iklan di LayarDrama. Nikmati full episode setiap hari!`,
       en: `Stream trending ${providerDisplay} vertical short dramas, top rankings, and daily full episodes free without ads in crisp HD with subtitles on LayarDrama.`,
       cn: `在 LayarDrama 免费无广告高清观看来自 ${providerDisplay} 的最新热门竖屏短剧与人气榜单剧集。`,
       vi: `Xem miễn phí bộ sưu tập phim ngắn dọc nổi bật, bảng xếp hạng và tập mới từ ${providerDisplay} chuẩn HD tại LayarDrama.`,
@@ -2645,26 +2590,6 @@ export function generateMetadata(
     return (
       input.keywords && input.keywords.length > 0
         ? input.keywords
-        : input.page === 'rewards'
-        ? lang === 'id'
-          ? [
-              'Nonton drama dapat poin',
-              'Nonton drama China dapat reward',
-              'Nonton drama dapat token GRAM Telegram',
-              'Spin token GRAM LayarDrama',
-              'Reward LayarDrama',
-              'LayarDrama Poin dan Referral',
-              'LayarDrama',
-              'layar-drama.xyz',
-            ]
-          : [
-              'Watch short dramas earn points',
-              'LayarDrama Rewards',
-              'LayarDrama Referral Program',
-              'Win Telegram GRAM tokens watching dramas',
-              'LayarDrama',
-              'layar-drama.xyz',
-            ]
         : input.page === 'providers'
         ? [
             'LayarDrama Providers',
@@ -2686,7 +2611,7 @@ export function generateMetadata(
             lang === 'id'
               ? 'Riwayat Tontonan LayarDrama'
               : 'Watch History & Watchlist',
-            'LayarDrama Points',
+            'LayarDrama Watchlist',
             'layar-drama.xyz',
           ]
         : [

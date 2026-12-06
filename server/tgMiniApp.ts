@@ -6,7 +6,6 @@ import {
   getDatabaseUrl,
   getMinClaimGramMicros,
   getMinGramWithdraw,
-  getSpinCostPoints,
   getTelegramBotToken,
   getTelegramBotUsername,
   getTelegramChannelUrl,
@@ -53,15 +52,6 @@ export type TelegramInitDataVerifyResult =
         | 'missing_user';
     };
 
-export interface SpinExchangeRecord {
-  id: string;
-  userId: string;
-  spinsPurchased: number;
-  pointsSpent: number;
-  ratePerSpin: number;
-  createdAt: string;
-}
-
 export interface SpinHistoryRecord {
   id: string;
   userId: string;
@@ -70,7 +60,6 @@ export interface SpinHistoryRecord {
   rewardType: SpinRewardType;
   gramMicros: number;
   gramAmount: number;
-  pointsAwarded: number;
   spinsAwarded: number;
   isWin: boolean;
   createdAt: string;
@@ -147,19 +136,13 @@ export interface TelegramWalletSummary {
   referralCode: string;
   hasReferrer: boolean;
   referredByCode: string | null;
-  pointsBalance: number;
   spinTickets: number;
   gramBalanceMicros: number;
   gramBalance: number;
-  spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
   minGramWithdraw: number;
-  dailyCheckinClaimedToday: boolean;
-  dailySocialShareClaimedToday: boolean;
-  checkinStreakDay: number;
   todayWatchSeconds: number;
-  dailyMissionMaxWatchSeconds: number;
   dbConnected: boolean;
   storageMode: 'postgresql' | 'preview_fallback';
   botUsername: string;
@@ -167,12 +150,10 @@ export interface TelegramWalletSummary {
   referralStats: {
     totalInvited: number;
     validSpinCount: number;
-    qualifiedCount: number;
     totalSpinsEarned: number;
   };
   referrals: MiniAppReferralItem[];
   segments: readonly SpinSegmentConfig[];
-  exchanges: SpinExchangeRecord[];
   spinHistory: SpinHistoryRecord[];
   gramClaims: GramClaimRecord[];
 }
@@ -296,14 +277,8 @@ interface PreviewWalletUser {
   telegramUsername: string;
   telegramChannelJoined: boolean;
   telegramChannelJoinedAt: string | null;
-  pointsBalance: number;
   spinTickets: number;
   gramBalanceMicros: number;
-  welcomeGranted: boolean;
-  lastCheckinDate: string;
-  checkinStreakDay: number;
-  lastShareDate: string;
-  exchanges: SpinExchangeRecord[];
   spinHistory: SpinHistoryRecord[];
   gramClaims: GramClaimRecord[];
 }
@@ -373,7 +348,6 @@ function getOrCreatePreviewUser(
 ): PreviewWalletUser {
   let rec = store.users[uid];
   if (!rec) {
-    const cfg = getPayoutRuntimeConfig();
     rec = {
       uid,
       displayName: (defaults?.displayName || 'Layar Viewer').trim().slice(0, 120),
@@ -382,14 +356,8 @@ function getOrCreatePreviewUser(
       telegramUsername: defaults?.telegramUsername || '',
       telegramChannelJoined: false,
       telegramChannelJoinedAt: null,
-      pointsBalance: cfg.firstLoginBonusPoints,
       spinTickets: 0,
       gramBalanceMicros: 0,
-      welcomeGranted: true,
-      lastCheckinDate: '',
-      checkinStreakDay: 0,
-      lastShareDate: '',
-      exchanges: [],
       spinHistory: [],
       gramClaims: [],
     };
@@ -533,7 +501,7 @@ export async function upsertTelegramUserAccount(input: {
          uid, email, display_name, photo_url, avatar_initials, avatar_color,
          referral_code, telegram_id, telegram_username, created_at, updated_at
        )
-       VALUES ($1, '', $2, $3, $4, '#EF4444', $5, $6, $7, NOW(), NOW())
+       VALUES ($1, '', $2, $3, $4, '#8B5CF6', $5, $6, $7, NOW(), NOW())
        ON CONFLICT (uid) DO UPDATE SET
          display_name = CASE
            WHEN users.display_name <> '' AND users.display_name <> 'Layar Viewer' THEN users.display_name
@@ -578,7 +546,6 @@ export async function getTelegramWalletSummary(
     timeZone?: string | null;
   }
 ): Promise<TelegramWalletSummary> {
-  const spinCostPoints = getSpinCostPoints();
   const minClaimGramMicros = getMinClaimGramMicros();
   const minGramWithdraw = getMinGramWithdraw();
   const botUsername = getTelegramBotUsername();
@@ -610,19 +577,13 @@ export async function getTelegramWalletSummary(
         referralCode: buildReferralCodeForUser(rec.uid),
         hasReferrer: false,
         referredByCode: null,
-        pointsBalance: rec.pointsBalance,
         spinTickets: rec.spinTickets,
         gramBalanceMicros: rec.gramBalanceMicros,
         gramBalance: microsToGram(rec.gramBalanceMicros),
-        spinCostPoints,
         minClaimGramMicros,
         minClaimGram: microsToGram(minClaimGramMicros),
         minGramWithdraw,
-        dailyCheckinClaimedToday: rec.lastCheckinDate === todayKey,
-        dailySocialShareClaimedToday: rec.lastShareDate === todayKey,
-        checkinStreakDay: rec.checkinStreakDay,
         todayWatchSeconds: 0,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
         dbConnected: false,
         storageMode: 'preview_fallback',
         botUsername,
@@ -630,14 +591,12 @@ export async function getTelegramWalletSummary(
         referralStats: {
           totalInvited: 0,
           validSpinCount: 0,
-          qualifiedCount: 0,
           totalSpinsEarned: 0,
         },
         referrals: [],
         segments: SPIN_SEGMENTS,
-        exchanges: rec.exchanges.slice(0, 20),
-        spinHistory: rec.spinHistory.slice(0, 25),
-        gramClaims: rec.gramClaims.slice(0, 20),
+        spinHistory: (rec.spinHistory || []).slice(0, 25),
+        gramClaims: (rec.gramClaims || []).slice(0, 20),
       };
     });
   }
@@ -659,11 +618,6 @@ export async function getTelegramWalletSummary(
 
     const [
       userRes,
-      balRes,
-      checkinTodayRes,
-      checkinLastRes,
-      shareTodayRes,
-      exchangesRes,
       historyRes,
       claimsRes,
       referralsRes,
@@ -687,35 +641,6 @@ export async function getTelegramWalletSummary(
          FROM users WHERE uid = $1 LIMIT 1`,
         [userId]
       ),
-      client.query<{ balance: string }>(
-        `SELECT (COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) - COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0))::text AS balance
-         FROM points_ledger WHERE user_id = $1`,
-        [userId]
-      ),
-      client.query<{ streak_day: number }>(
-        `SELECT streak_day FROM daily_checkins WHERE user_id = $1 AND checkin_date = $2::date LIMIT 1`,
-        [userId, todayKey]
-      ),
-      client.query<{ streak_day: number }>(
-        `SELECT streak_day FROM daily_checkins WHERE user_id = $1 ORDER BY checkin_date DESC LIMIT 1`,
-        [userId]
-      ),
-      client.query<{ id: string }>(
-        `SELECT id FROM points_ledger WHERE user_id = $1 AND reference_id = $2 LIMIT 1`,
-        [userId, `share:${userId}:${todayKey}`]
-      ),
-      client.query<{
-        id: string;
-        user_id: string;
-        spins_purchased: number;
-        points_spent: number;
-        rate_per_spin: number;
-        created_at: Date;
-      }>(
-        `SELECT id, user_id, spins_purchased, points_spent, rate_per_spin, created_at
-         FROM spin_exchanges WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
-        [userId]
-      ),
       client.query<{
         id: string;
         user_id: string;
@@ -723,14 +648,12 @@ export async function getTelegramWalletSummary(
         segment_label: string;
         reward_type: string | null;
         gram_micros: string | number;
-        points_awarded: number | null;
         spins_awarded: number | null;
         is_win: boolean;
         created_at: Date;
       }>(
         `SELECT id, user_id, segment_id, segment_label,
                 COALESCE(reward_type, 'gram') AS reward_type, gram_micros,
-                COALESCE(points_awarded, 0) AS points_awarded,
                 COALESCE(spins_awarded, 0) AS spins_awarded,
                 is_win, created_at
          FROM spin_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 25`,
@@ -787,7 +710,6 @@ export async function getTelegramWalletSummary(
     ]);
 
     const u = userRes.rows[0];
-    const pointsBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
     const gramBalanceMicros = Math.max(0, Number(u?.gram_balance_micros) || 0);
     const telegramId = u?.telegram_id ? Number(u.telegram_id) : null;
     const mappedReferrals: MiniAppReferralItem[] = referralsRes.rows.map((r) => {
@@ -845,19 +767,13 @@ export async function getTelegramWalletSummary(
       referralCode: u?.referral_code || buildReferralCodeForUser(userId),
       hasReferrer: Boolean(referredByCode),
       referredByCode,
-      pointsBalance,
       spinTickets: Math.max(0, Number(u?.spin_tickets) || 0),
       gramBalanceMicros,
       gramBalance: microsToGram(gramBalanceMicros),
-      spinCostPoints,
       minClaimGramMicros,
       minClaimGram: microsToGram(minClaimGramMicros),
       minGramWithdraw,
-      dailyCheckinClaimedToday: checkinTodayRes.rows.length > 0,
-      dailySocialShareClaimedToday: shareTodayRes.rows.length > 0,
-      checkinStreakDay: Number(checkinLastRes.rows[0]?.streak_day) || 0,
       todayWatchSeconds,
-      dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
       dbConnected: true,
       storageMode: 'postgresql',
       botUsername,
@@ -865,25 +781,15 @@ export async function getTelegramWalletSummary(
       referralStats: {
         totalInvited: mappedReferrals.length,
         validSpinCount: mappedReferrals.filter((r) => r.spinRewardGranted).length,
-        qualifiedCount: mappedReferrals.filter((r) => r.status === 'qualified').length,
         totalSpinsEarned: mappedReferrals.reduce((acc, r) => acc + r.spinsAwarded, 0),
       },
       referrals: mappedReferrals,
       segments: SPIN_SEGMENTS,
-      exchanges: exchangesRes.rows.map((r) => ({
-        id: r.id,
-        userId: r.user_id,
-        spinsPurchased: Number(r.spins_purchased) || 1,
-        pointsSpent: Number(r.points_spent) || spinCostPoints,
-        ratePerSpin: Number(r.rate_per_spin) || spinCostPoints,
-        createdAt:
-          r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
-      })),
       spinHistory: historyRes.rows.map((r) => {
         const gm = Math.max(0, Number(r.gram_micros) || 0);
         const rawType = String(r.reward_type || 'gram');
         const rewardType: SpinRewardType =
-          rawType === 'spin' || rawType === 'points' || rawType === 'retry' ? rawType : 'gram';
+          rawType === 'spin' || rawType === 'retry' ? rawType : 'gram';
         return {
           id: r.id,
           userId: r.user_id,
@@ -892,7 +798,6 @@ export async function getTelegramWalletSummary(
           rewardType,
           gramMicros: gm,
           gramAmount: microsToGram(gm),
-          pointsAwarded: Math.max(0, Number(r.points_awarded) || 0),
           spinsAwarded: Math.max(0, Number(r.spins_awarded) || 0),
           isWin: Boolean(r.is_win),
           createdAt:
@@ -923,201 +828,12 @@ export async function getTelegramWalletSummary(
   }
 }
 
-export async function exchangePointsForSpins(input: {
-  userId: string;
-  spinCount: number;
-  displayName?: string;
-}): Promise<
-  | {
-      ok: true;
-      exchange: SpinExchangeRecord;
-      pointsBalance: number;
-      spinTickets: number;
-    }
-  | {
-      ok: false;
-      reason: 'invalid_count' | 'insufficient_points' | 'anti_cheat_blocked';
-      pointsBalance: number;
-      spinTickets: number;
-      requiredPoints: number;
-    }
-> {
-  const spinCount = Math.floor(Number(input.spinCount) || 0);
-  const ratePerSpin = getSpinCostPoints();
-  if (!Number.isFinite(spinCount) || spinCount < 1 || spinCount > 50) {
-    return {
-      ok: false,
-      reason: 'invalid_count',
-      pointsBalance: 0,
-      spinTickets: 0,
-      requiredPoints: ratePerSpin,
-    };
-  }
-  const pointsSpent = spinCount * ratePerSpin;
-
-  const activePool = await resolveActiveMiniAppPool();
-  if (!activePool) {
-    return withPreviewLock(() => {
-      const store = loadPreviewStore();
-      const rec = getOrCreatePreviewUser(store, input.userId, {
-        displayName: input.displayName,
-      });
-      if (rec.pointsBalance < pointsSpent) {
-        return {
-          ok: false as const,
-          reason: 'insufficient_points' as const,
-          pointsBalance: rec.pointsBalance,
-          spinTickets: rec.spinTickets,
-          requiredPoints: pointsSpent,
-        };
-      }
-      rec.pointsBalance -= pointsSpent;
-      rec.spinTickets += spinCount;
-      const exchange: SpinExchangeRecord = {
-        id: crypto.randomUUID(),
-        userId: rec.uid,
-        spinsPurchased: spinCount,
-        pointsSpent,
-        ratePerSpin,
-        createdAt: new Date().toISOString(),
-      };
-      rec.exchanges.unshift(exchange);
-      if (rec.exchanges.length > 50) rec.exchanges.length = 50;
-      savePreviewStore(store);
-      return {
-        ok: true as const,
-        exchange,
-        pointsBalance: rec.pointsBalance,
-        spinTickets: rec.spinTickets,
-      };
-    });
-  }
-
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${input.userId}`,
-    ]);
-
-    const secSigRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1 LIMIT 1`,
-      [input.userId]
-    );
-    if (hasBlockingAntiCheatRiskFlag(secSigRes.rows[0]?.risk_flag)) {
-      await client.query('COMMIT');
-      return {
-        ok: false,
-        reason: 'anti_cheat_blocked',
-        pointsBalance: 0,
-        spinTickets: 0,
-        requiredPoints: pointsSpent,
-      };
-    }
-
-    const userLock = await client.query<{ spin_tickets: number }>(
-      `SELECT spin_tickets FROM users WHERE uid = $1 FOR UPDATE`,
-      [input.userId]
-    );
-    if (userLock.rows.length === 0) {
-      await client.query(
-        `INSERT INTO users (uid, email, display_name, referral_code, updated_at)
-         VALUES ($1, '', $2, $3, NOW()) ON CONFLICT (uid) DO NOTHING`,
-        [
-          input.userId,
-          (input.displayName || 'Layar Viewer').slice(0, 120),
-          buildReferralCodeForUser(input.userId),
-        ]
-      );
-    }
-
-    const balRes = await client.query<{ balance: string }>(
-      `SELECT (COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) - COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0))::text AS balance
-       FROM points_ledger WHERE user_id = $1`,
-      [input.userId]
-    );
-    const currentBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
-    const currentTickets = Math.max(0, Number(userLock.rows[0]?.spin_tickets) || 0);
-
-    if (currentBalance < pointsSpent) {
-      await client.query('COMMIT');
-      return {
-        ok: false,
-        reason: 'insufficient_points',
-        pointsBalance: currentBalance,
-        spinTickets: currentTickets,
-        requiredPoints: pointsSpent,
-      };
-    }
-
-    const balanceAfter = currentBalance - pointsSpent;
-    const exchangeId = crypto.randomUUID();
-    const ledgerId = crypto.randomUUID();
-    const referenceId = `spin_exchange:${exchangeId}`;
-    const desc = `Tukar ${pointsSpent.toLocaleString('id-ID')} Poin → ${spinCount}x Tiket Spin`;
-
-    await client.query(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'redeem', $3, $4, 'spin_exchange', $5::jsonb, $6, $7, NOW())`,
-      [
-        ledgerId,
-        input.userId,
-        pointsSpent,
-        desc,
-        JSON.stringify({ spinsPurchased: spinCount, ratePerSpin }),
-        referenceId,
-        balanceAfter,
-      ]
-    );
-
-    const exRes = await client.query<{ created_at: Date }>(
-      `INSERT INTO spin_exchanges (id, user_id, spins_purchased, points_spent, rate_per_spin, ledger_id, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())
-       RETURNING created_at`,
-      [exchangeId, input.userId, spinCount, pointsSpent, ratePerSpin, ledgerId]
-    );
-
-    const updatedUser = await client.query<{ spin_tickets: number }>(
-      `UPDATE users SET spin_tickets = COALESCE(spin_tickets, 0) + $2, updated_at = NOW()
-       WHERE uid = $1
-       RETURNING spin_tickets`,
-      [input.userId, spinCount]
-    );
-
-    await client.query('COMMIT');
-    return {
-      ok: true,
-      exchange: {
-        id: exchangeId,
-        userId: input.userId,
-        spinsPurchased: spinCount,
-        pointsSpent,
-        ratePerSpin,
-        createdAt: exRes.rows[0]?.created_at?.toISOString() || new Date().toISOString(),
-      },
-      pointsBalance: balanceAfter,
-      spinTickets: Math.max(0, Number(updatedUser.rows[0]?.spin_tickets) || currentTickets + spinCount),
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback error
-    }
-    throw new Error(`Spin exchange failed: ${sanitizeDbErrorMessage(err)}`);
-  } finally {
-    client?.release();
-  }
-}
-
 export async function executeLuckySpin(input: { userId: string }): Promise<
   | {
       ok: true;
       spin: SpinHistoryRecord;
       segmentIndex: number;
       spinTickets: number;
-      pointsBalance: number;
       gramBalanceMicros: number;
       gramBalance: number;
     }
@@ -1146,7 +862,6 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
       const { segment, segmentIndex } = pickSpinSegmentServerSide();
       rec.spinTickets = Math.max(0, rec.spinTickets - 1 + (segment.spinsAwarded || 0));
       rec.gramBalanceMicros += segment.gramMicros || 0;
-      rec.pointsBalance += segment.pointsAwarded || 0;
       const spin: SpinHistoryRecord = {
         id: crypto.randomUUID(),
         userId: rec.uid,
@@ -1155,7 +870,6 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
         rewardType: segment.rewardType,
         gramMicros: segment.gramMicros,
         gramAmount: segment.gramAmount,
-        pointsAwarded: segment.pointsAwarded,
         spinsAwarded: segment.spinsAwarded,
         isWin: segment.isWin,
         createdAt: new Date().toISOString(),
@@ -1168,7 +882,6 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
         spin,
         segmentIndex,
         spinTickets: rec.spinTickets,
-        pointsBalance: rec.pointsBalance,
         gramBalanceMicros: rec.gramBalanceMicros,
         gramBalance: microsToGram(rec.gramBalanceMicros),
       };
@@ -1223,7 +936,6 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
     const { segment, segmentIndex } = pickSpinSegmentServerSide();
     const spinNetDelta = -1 + Math.max(0, segment.spinsAwarded || 0);
     const gramDelta = Math.max(0, segment.gramMicros || 0);
-    const pointsDelta = Math.max(0, segment.pointsAwarded || 0);
 
     const updatedUser = await client.query<{
       spin_tickets: number;
@@ -1238,35 +950,10 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
       [input.userId, gramDelta, spinNetDelta]
     );
 
-    const balRes = await client.query<{ balance: string }>(
-      `SELECT (COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) - COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0))::text AS balance
-       FROM points_ledger WHERE user_id = $1`,
-      [input.userId]
-    );
-    let pointsBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
-
     const spinId = crypto.randomUUID();
-    if (pointsDelta > 0) {
-      pointsBalance += pointsDelta;
-      const ledgerId = crypto.randomUUID();
-      await client.query(
-        `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-         VALUES ($1, $2, 'earn', $3, $4, 'spin_points', $5::jsonb, $6, $7, NOW())`,
-        [
-          ledgerId,
-          input.userId,
-          pointsDelta,
-          `Hadiah Spin Putar (${segment.label})`,
-          JSON.stringify({ segmentId: segment.id, spinId }),
-          `spin_pts:${spinId}`,
-          pointsBalance,
-        ]
-      );
-    }
-
     const spinRes = await client.query<{ created_at: Date }>(
       `INSERT INTO spin_history (id, user_id, segment_id, segment_label, reward_type, gram_micros, points_awarded, spins_awarded, is_win, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+       VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, NOW())
        RETURNING created_at`,
       [
         spinId,
@@ -1275,7 +962,6 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
         segment.label,
         segment.rewardType,
         gramDelta,
-        pointsDelta,
         segment.spinsAwarded || 0,
         segment.isWin,
       ]
@@ -1302,14 +988,12 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
         rewardType: segment.rewardType,
         gramMicros: gramDelta,
         gramAmount: segment.gramAmount,
-        pointsAwarded: pointsDelta,
         spinsAwarded: segment.spinsAwarded || 0,
         isWin: segment.isWin,
         createdAt: spinRes.rows[0]?.created_at?.toISOString() || new Date().toISOString(),
       },
       segmentIndex,
       spinTickets: nextTickets,
-      pointsBalance,
       gramBalanceMicros: nextGramMicros,
       gramBalance: microsToGram(nextGramMicros),
     };
@@ -1672,65 +1356,3 @@ export async function createGramClaim(input: {
   }
 }
 
-export async function claimPreviewMiniAppTask(input: {
-  userId: string;
-  action: 'daily_checkin' | 'daily_social_share';
-  timeZone?: string | null;
-}): Promise<{
-  ok: boolean;
-  reason?: 'duplicate_claim';
-  pointsAwarded: number;
-  pointsBalance: number;
-  streakDay: number;
-}> {
-  const cfg = getPayoutRuntimeConfig();
-  const todayKey = getDateKeyInTimeZone(new Date(), input.timeZone || 'Asia/Jakarta');
-
-  return withPreviewLock(() => {
-    const store = loadPreviewStore();
-    const rec = getOrCreatePreviewUser(store, input.userId);
-    if (input.action === 'daily_checkin') {
-      if (rec.lastCheckinDate === todayKey) {
-        return {
-          ok: false,
-          reason: 'duplicate_claim',
-          pointsAwarded: 0,
-          pointsBalance: rec.pointsBalance,
-          streakDay: rec.checkinStreakDay,
-        };
-      }
-      const nextStreak = rec.checkinStreakDay >= 7 ? 1 : rec.checkinStreakDay + 1;
-      const pts = nextStreak === 7 ? cfg.dailyCheckinDay7Points : cfg.dailyCheckinPoints;
-      rec.checkinStreakDay = nextStreak;
-      rec.lastCheckinDate = todayKey;
-      rec.pointsBalance += pts;
-      savePreviewStore(store);
-      return {
-        ok: true,
-        pointsAwarded: pts,
-        pointsBalance: rec.pointsBalance,
-        streakDay: nextStreak,
-      };
-    }
-
-    if (rec.lastShareDate === todayKey) {
-      return {
-        ok: false,
-        reason: 'duplicate_claim',
-        pointsAwarded: 0,
-        pointsBalance: rec.pointsBalance,
-        streakDay: rec.checkinStreakDay,
-      };
-    }
-    const pts = cfg.dailySocialSharePoints;
-    rec.lastShareDate = todayKey;
-    rec.pointsBalance += pts;
-    savePreviewStore(store);
-    return {
-      ok: true,
-      pointsAwarded: pts,
-      pointsBalance: rec.pointsBalance,
-      streakDay: rec.checkinStreakDay,
-    };
-  });
-}

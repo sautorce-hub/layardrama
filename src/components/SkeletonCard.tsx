@@ -37,7 +37,7 @@ export const HeroSkeleton: React.FC = () => {
       className="max-w-[1440px] mx-auto px-3 sm:px-8 pt-2 pb-3"
       aria-label="Loading Featured Drama"
     >
-      <div className="relative w-full aspect-[3/4] max-h-[540px] sm:aspect-auto sm:h-[460px] md:h-[500px] lg:h-[540px] rounded-2xl sm:rounded-3xl overflow-hidden bg-[#141418] border border-white/10">
+      <div className="relative w-full aspect-[3/4] max-h-[540px] sm:aspect-auto sm:h-[460px] md:h-[500px] lg:h-[540px] rounded-2xl sm:rounded-3xl overflow-hidden bg-[#120B24] border border-violet-500/20">
         <div className="absolute inset-0 skeleton-espresso opacity-50" />
         <div className="relative z-10 h-full p-5 sm:p-10 lg:p-14 flex flex-col justify-end sm:justify-center sm:pt-16 max-w-xl lg:max-w-2xl space-y-3">
           <div className="flex gap-2">
@@ -88,7 +88,7 @@ export const DetailPageSkeleton: React.FC = () => {
         </div>
       </div>
       <div className="h-4 w-56 rounded skeleton-espresso mx-1" />
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0B0B0F] border border-white/12 px-4 pt-7 pb-6 sm:px-8 sm:pt-10 sm:pb-9">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0D071B] border border-violet-500/20 px-4 pt-7 pb-6 sm:px-8 sm:pt-10 sm:pb-9">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-10 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-[var(--cd-accent-soft)] blur-3xl opacity-35"
@@ -121,7 +121,7 @@ export const DetailPageSkeleton: React.FC = () => {
           </div>
         </div>
       </div>
-      <div className="rounded-2xl sm:rounded-3xl bg-[#111115] border border-white/10 p-4 sm:p-8 space-y-4">
+      <div className="rounded-2xl sm:rounded-3xl bg-[#120B24] border border-violet-500/20 p-4 sm:p-8 space-y-4">
         <div className="h-6 w-44 rounded-lg skeleton-espresso" />
         <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
           {Array.from({ length: 16 }).map((_, idx) => (

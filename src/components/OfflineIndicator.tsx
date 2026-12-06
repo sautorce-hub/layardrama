@@ -23,10 +23,10 @@ export const OfflineIndicator: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-20 md:bottom-6 left-4 z-50 flex items-center gap-2 rounded-full bg-[#1C1612]/95 border border-[#D4AF37]/60 px-3.5 py-2 text-xs font-medium text-[#FDE68A] shadow-xl backdrop-blur-md"
+      className="fixed bottom-20 md:bottom-6 left-4 z-50 flex items-center gap-2 rounded-full bg-[#120B24]/95 border border-violet-500/60 px-3.5 py-2 text-xs font-medium text-violet-100 shadow-xl backdrop-blur-md"
       role="status"
     >
-      <WifiOff className="w-3.5 h-3.5 text-[#D4AF37]" />
+      <WifiOff className="w-3.5 h-3.5 text-violet-300" />
       <span>{t.pwa.offlineBanner}</span>
     </div>
   );

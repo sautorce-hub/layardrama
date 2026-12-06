@@ -712,7 +712,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-600/15 border border-red-500/30 text-[11px] font-bold uppercase tracking-wider text-red-300">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-violet-500/15 border border-violet-400/30 text-[11px] font-bold uppercase tracking-wider text-violet-300">
                 <Clapperboard className="w-3.5 h-3.5" />
                 <span>{providerBadgeText}</span>
               </div>
@@ -833,14 +833,14 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
                     aria-label={t.moviesPage.genreFilter}
                     className="px-3 py-1.5 rounded-xl bg-[var(--cd-surface)] border border-[var(--cd-border)] text-xs text-[#E4E4E7] focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer"
                   >
-                    <option value="" className="bg-[#141418]">
+                    <option value="" className="bg-[#120B24]">
                       {t.moviesPage.genreFilter}: {t.moviesPage.allOption}
                     </option>
                     {menuData.genres.map((g) => (
                       <option
                         key={g.slug}
                         value={g.slug}
-                        className="bg-[#141418]"
+                        className="bg-[#120B24]"
                       >
                         {g.name}
                       </option>
@@ -855,14 +855,14 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
                     aria-label={t.moviesPage.countryFilter}
                     className="px-3 py-1.5 rounded-xl bg-[var(--cd-surface)] border border-[var(--cd-border)] text-xs text-[#E4E4E7] focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer"
                   >
-                    <option value="" className="bg-[#141418]">
+                    <option value="" className="bg-[#120B24]">
                       {t.moviesPage.countryFilter}: {t.moviesPage.allOption}
                     </option>
                     {menuData.countries.map((c) => (
                       <option
                         key={c.slug}
                         value={c.slug}
-                        className="bg-[#141418]"
+                        className="bg-[#120B24]"
                       >
                         {c.name}
                       </option>
@@ -877,14 +877,14 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
                     aria-label={t.moviesPage.yearFilter}
                     className="px-3 py-1.5 rounded-xl bg-[var(--cd-surface)] border border-[var(--cd-border)] text-xs text-[#E4E4E7] focus:outline-none focus:border-[var(--cd-accent)] cursor-pointer"
                   >
-                    <option value="" className="bg-[#141418]">
+                    <option value="" className="bg-[#120B24]">
                       {t.moviesPage.yearFilter}: {t.moviesPage.allOption}
                     </option>
                     {menuData.years.map((y) => (
                       <option
                         key={y.slug}
                         value={y.slug}
-                        className="bg-[#141418]"
+                        className="bg-[#120B24]"
                       >
                         {y.name}
                       </option>
@@ -1151,7 +1151,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
                   ) : row.key.startsWith('ls.') ? (
                     <Tv className="w-4 h-4 text-sky-400 shrink-0" />
                   ) : (
-                    <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                    <Sparkles className="w-4 h-4 text-violet-300 shrink-0" />
                   )
                 }
                 items={row.items}

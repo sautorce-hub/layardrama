@@ -4,14 +4,9 @@ import path from 'node:path';
 import { Pool, type PoolClient, type PoolConfig, type QueryResult, type QueryResultRow } from 'pg';
 import {
   ANTI_CHEAT_DEFAULTS,
-  type AccountLevelStatus,
-  type AccountLevelTierSummary,
-  type DailyMissionMilestoneConfig,
-  getAccountLevelTiersSummary,
   getDatabaseUrl,
   getRewardsRuntimeValues,
   isPgSslRequired,
-  resolveAccountLevelStatus,
 } from './config.ts';
 import { getProviderRouteSlug } from '../src/constants/providerLogos.ts';
 import {
@@ -528,7 +523,7 @@ const SCHEMA_STATEMENTS: string[] = [
     display_name TEXT NOT NULL DEFAULT 'Layar Viewer',
     photo_url TEXT,
     avatar_initials TEXT NOT NULL DEFAULT 'LD',
-    avatar_color TEXT NOT NULL DEFAULT '#EF4444',
+    avatar_color TEXT NOT NULL DEFAULT '#8B5CF6',
     streak_count INTEGER NOT NULL DEFAULT 1,
     last_visit_date TEXT NOT NULL DEFAULT '',
     is_vip BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1379,7 +1374,7 @@ function syncUserFallbackWithStatus(input: {
           : null
         : prev?.photoURL ?? null,
     avatarInitials: (input.avatarInitials || prev?.avatarInitials || 'LD').trim().slice(0, 4),
-    avatarColor: (input.avatarColor || prev?.avatarColor || '#EF4444').trim().slice(0, 24),
+    avatarColor: (input.avatarColor || prev?.avatarColor || '#8B5CF6').trim().slice(0, 24),
     streakCount: nextStreak,
     lastVisitDate: today,
     isVip: nextStreak >= 3,
@@ -1451,7 +1446,7 @@ export async function syncUserWithStatusInDb(input: {
     const displayName = (input.displayName || 'Layar Viewer').trim().slice(0, 120);
     const photoURL = input.photoURL ? input.photoURL.trim().slice(0, 500) : null;
     const avatarInitials = (input.avatarInitials || 'LD').trim().slice(0, 4);
-    const avatarColor = (input.avatarColor || '#EF4444').trim().slice(0, 24);
+    const avatarColor = (input.avatarColor || '#8B5CF6').trim().slice(0, 24);
     const referralCode = buildReferralCodeForUser(input.uid);
 
     const upsertRes = await dbQuery<{
@@ -5247,21 +5242,8 @@ export async function getMovieSourcesFromDb(
 
 // --- Points Ledger, Check-In Streaks, Watch Missions, Referrals & Payout Requests (PostgreSQL Single Source of Truth) ---
 
-export type PayoutMethod =
-  | 'dana'
-  | 'gopay'
-  | 'ovo'
-  | 'shopeepay'
-  | 'linkaja'
-  | 'bank_transfer'
-  | 'paypal'
-  | 'wise'
-  | 'usdt_polygon'
-  | 'usdt_trc20'
-  | 'usdt_bep20'
-  | 'usdt_erc20';
+export type GramClaimMethod = 'telegram_wallet' | 'ton_wallet';
 
-export type PayoutCurrency = 'USD' | 'IDR';
 export type PayoutStatus =
   | 'pending'
   | 'processing'
@@ -5270,206 +5252,34 @@ export type PayoutStatus =
   | 'completed'
   | 'rejected'
   | 'failed';
-export type PointsLedgerType = 'earn' | 'redeem';
-
-export interface IndonesianBankOption {
-  code: string;
-  label: string;
-  shortName: string;
-  minDigits: number;
-  maxDigits: number;
-}
-
-export const INDONESIAN_BANK_OPTIONS: IndonesianBankOption[] = [
-  { code: 'BCA', label: 'Bank Central Asia (BCA)', shortName: 'BCA', minDigits: 10, maxDigits: 10 },
-  { code: 'BRI', label: 'Bank Rakyat Indonesia (BRI)', shortName: 'BRI', minDigits: 15, maxDigits: 15 },
-  { code: 'BNI', label: 'Bank Negara Indonesia (BNI)', shortName: 'BNI', minDigits: 10, maxDigits: 10 },
-  { code: 'MANDIRI', label: 'Bank Mandiri', shortName: 'Mandiri', minDigits: 13, maxDigits: 13 },
-  { code: 'BSI', label: 'Bank Syariah Indonesia (BSI)', shortName: 'BSI', minDigits: 10, maxDigits: 10 },
-  { code: 'CIMB', label: 'CIMB Niaga', shortName: 'CIMB Niaga', minDigits: 12, maxDigits: 13 },
-  { code: 'JAGO', label: 'Bank Jago', shortName: 'Bank Jago', minDigits: 10, maxDigits: 12 },
-  { code: 'SEABANK', label: 'SeaBank Indonesia', shortName: 'SeaBank', minDigits: 12, maxDigits: 12 },
-  { code: 'PERMATA', label: 'PermataBank', shortName: 'Permata', minDigits: 10, maxDigits: 10 },
-  { code: 'BTN', label: 'Bank Tabungan Negara (BTN)', shortName: 'BTN', minDigits: 16, maxDigits: 16 },
-];
-
-export interface UsdtNetworkOption {
-  network: 'Polygon' | 'TRC20' | 'BEP20' | 'ERC20';
-  method: PayoutMethod;
-  label: string;
-  addressHint: string;
-}
-
-export const USDT_NETWORK_OPTIONS: UsdtNetworkOption[] = [
-  { network: 'Polygon', method: 'usdt_polygon', label: 'USDT (Polygon)', addressHint: '0x...' },
-  { network: 'TRC20', method: 'usdt_trc20', label: 'USDT (TRC20)', addressHint: 'T...' },
-  { network: 'BEP20', method: 'usdt_bep20', label: 'USDT (BEP20)', addressHint: '0x...' },
-  { network: 'ERC20', method: 'usdt_erc20', label: 'USDT (ERC20)', addressHint: '0x...' },
-];
-
-export interface PayoutMethodDescriptor {
-  id: PayoutMethod;
-  label: string;
-  currency: PayoutCurrency;
-  countryCode: string;
-  minPoints: number;
-  category: 'ewallet_idr' | 'bank_idr' | 'global_usd' | 'crypto_usd';
-}
-
 export interface PayoutRuntimeConfig {
   minGramWithdraw: number;
   minClaimGramMicros: number;
-  spinCostPoints: number;
   telegramChannelUsername: string;
   telegramChannelUrl: string;
-  maxDailyEarnPoints: number;
-  maxDailyWatchPoints: number;
-  claimCooldownSeconds: number;
-  firstLoginBonusPoints: number;
-  bindReferralBonusPoints: number;
-  dailyCheckinPoints: number;
-  dailyCheckinDay7Points: number;
-  watchMinutePoints: number;
-  dailyMissionMaxWatchSeconds: number;
-  dailyMissionMilestones: DailyMissionMilestoneConfig[];
-  dailySocialSharePoints: number;
-  episodeBonusPoints: number;
-  episodeBonusMinWatchSeconds: number;
-  maxDailyEpisodeBonusCount: number;
   referralSpinQualifySeconds: number;
   referralSpinRewardTickets: number;
-  referralQualifySeconds: number;
-  referralBonusPoints: number;
-  referralOngoingStepSeconds: number;
-  referralOngoingBonusPoints: number;
-  referralOngoingMaxSteps: number;
   maxDailyReferrals: number;
   maxWeeklyReferrals: number;
   maxDailyVerifiedWatchSeconds: number;
-  levelTiers: AccountLevelTierSummary[];
-  methods: PayoutMethodDescriptor[];
-  banks: IndonesianBankOption[];
-  usdtNetworks: UsdtNetworkOption[];
 }
 
-export type PointsLedgerEventCode =
-  | 'welcome_login'
-  | 'daily_checkin'
-  | 'daily_social_share'
-  | 'watch_minute'
-  | 'watch_milestone'
-  | 'watch_episode'
-  | 'referral_bind'
-  | 'referral_qualify'
-  | 'referral_ongoing'
-  | 'spin_exchange'
-  | 'payout_request'
-  | 'payout_refund'
-  | 'legacy';
-
-export interface PointsLedgerEventMeta {
-  streakDay?: number;
-  shareChannel?: string;
-  minute?: number;
-  maxMinutes?: number;
-  milestoneMinutes?: number;
-  provider?: string;
-  dramaId?: string;
-  title?: string;
-  episodeNumber?: number;
-  tierName?: string;
-  multiplier?: number;
-  level?: number;
-  referralCode?: string;
-  ongoingStep?: number;
-  stepMinutes?: number;
-  totalStepsMax?: number;
-  spinsPurchased?: number;
-  ratePerSpin?: number;
-  methodLabel?: string;
-  currency?: PayoutCurrency;
-  payoutId?: string;
-  payoutStatus?: 'rejected' | 'failed';
-}
-
-export interface PointsLedgerRecord {
+export interface GramClaimHistoryRecord {
   id: string;
   userId: string;
-  type: PointsLedgerType;
-  points: number;
-  description: string;
-  eventCode: PointsLedgerEventCode;
-  eventMeta: PointsLedgerEventMeta;
-  referenceId: string;
-  balanceAfter?: number | null;
-  createdAt: string;
-}
-
-export interface PayoutRequestRecord {
-  id: string;
-  userId: string;
-  pointsSpent: number;
-  usdAmount: number;
-  idrAmount: number;
-  fxRateUsed: number;
-  currency: PayoutCurrency;
-  method: PayoutMethod;
-  bankCode?: string;
-  network?: string;
+  gramMicros: number;
+  gramAmount: number;
+  currency: 'GRAM';
+  method: GramClaimMethod;
   destinationAccount: string;
   destinationMasked?: string;
   accountHolderName: string;
   status: PayoutStatus;
-  adminNote: string;
-  idempotencyKey?: string;
+  note: string;
   riskFlag?: string;
   suspiciousReason?: string;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface DailyMissionMilestoneStatus {
-  minutes: number;
-  bonusPoints: number;
-  reached: boolean;
-  claimed: boolean;
-  claimedAt: string | null;
-}
-
-export interface UserPointsSummary {
-  timeZone?: string;
-  resetPeriodKey?: string;
-  nextResetAt?: string;
-  balance: number;
-  totalEarned: number;
-  totalRedeemed: number;
-  totalHeld: number;
-  totalWithdrawn: number;
-  todayEarned: number;
-  maxDailyEarnPoints: number;
-  todayWatchSeconds: number;
-  todayWatchPointsEarned: number;
-  dailyMissionMaxWatchSeconds: number;
-  verifiedWatchSeconds?: number;
-  levelInfo?: AccountLevelStatus;
-  estimatedUsd: number;
-  estimatedIdr: number;
-  lastClaimAt: string | null;
-  cooldownSecondsRemaining: number;
-  dailyCheckinClaimedToday: boolean;
-  dailySocialShareClaimedToday: boolean;
-  dailySocialShareClaimedAt: string | null;
-  dailySocialShareChannel: string | null;
-  todayEpisodeBonusCount?: number;
-  maxDailyEpisodeBonusCount?: number;
-  episodeBonusPoints?: number;
-  checkinStreak: number;
-  recentCheckins: string[];
-  milestones: DailyMissionMilestoneStatus[];
-  ledgerTotal: number;
-  payoutsTotal: number;
-  ledger: PointsLedgerRecord[];
-  payouts: PayoutRequestRecord[];
 }
 
 export interface LivePayoutFeedItem {
@@ -5485,105 +5295,15 @@ export interface LivePayoutFeedItem {
   isReal: boolean;
 }
 
-export const ALLOWED_PAYOUT_METHODS: ReadonlySet<PayoutMethod> = new Set([
-  'dana',
-  'gopay',
-  'ovo',
-  'shopeepay',
-  'linkaja',
-  'bank_transfer',
-  'paypal',
-  'wise',
-  'usdt_polygon',
-  'usdt_trc20',
-  'usdt_bep20',
-  'usdt_erc20',
-]);
-
-const USD_PAYOUT_METHODS: ReadonlySet<PayoutMethod> = new Set([
-  'paypal',
-  'wise',
-  'usdt_polygon',
-  'usdt_trc20',
-  'usdt_bep20',
-  'usdt_erc20',
-]);
-
 export function getPayoutRuntimeConfig(): PayoutRuntimeConfig {
-  const runtime = getRewardsRuntimeValues();
-  return {
-    ...runtime,
-    levelTiers: getAccountLevelTiersSummary(runtime),
-    methods: [],
-    banks: [],
-    usdtNetworks: [],
-  };
-}
-
-export function getCurrencyForMethod(method: PayoutMethod): PayoutCurrency {
-  return USD_PAYOUT_METHODS.has(method) ? 'USD' : 'IDR';
-}
-
-export function getMethodMetadata(
-  method: PayoutMethod,
-  bankCode?: string
-): {
-  label: string;
-  countryCode: string;
-  currency: PayoutCurrency;
-} {
-  switch (method) {
-    case 'dana':
-      return { label: 'DANA', countryCode: 'ID', currency: 'IDR' };
-    case 'ovo':
-      return { label: 'OVO', countryCode: 'ID', currency: 'IDR' };
-    case 'gopay':
-      return { label: 'GoPay', countryCode: 'ID', currency: 'IDR' };
-    case 'shopeepay':
-      return { label: 'ShopeePay', countryCode: 'ID', currency: 'IDR' };
-    case 'linkaja':
-      return { label: 'LinkAja', countryCode: 'ID', currency: 'IDR' };
-    case 'bank_transfer': {
-      const bank = INDONESIAN_BANK_OPTIONS.find(
-        (b) => b.code === String(bankCode || '').toUpperCase()
-      );
-      return {
-        label: bank ? `Bank ${bank.shortName}` : 'Transfer Bank',
-        countryCode: 'ID',
-        currency: 'IDR',
-      };
-    }
-    case 'paypal':
-      return { label: 'PayPal', countryCode: 'US', currency: 'USD' };
-    case 'wise':
-      return { label: 'Wise', countryCode: 'GB', currency: 'USD' };
-    case 'usdt_polygon':
-      return { label: 'USDT Polygon', countryCode: 'SG', currency: 'USD' };
-    case 'usdt_trc20':
-      return { label: 'USDT TRC20', countryCode: 'SG', currency: 'USD' };
-    case 'usdt_bep20':
-      return { label: 'USDT BEP20', countryCode: 'SG', currency: 'USD' };
-    case 'usdt_erc20':
-      return { label: 'USDT ERC20', countryCode: 'SG', currency: 'USD' };
-  }
-}
-
-export function computePointsConversion(
-  _points: number,
-  _cfg: PayoutRuntimeConfig = getPayoutRuntimeConfig()
-): { usdAmount: number; idrAmount: number; fxRateUsed: number } {
-  return {
-    usdAmount: 0,
-    idrAmount: 0,
-    fxRateUsed: 0,
-  };
+  return getRewardsRuntimeValues();
 }
 
 export function maskDisplayNameForFeed(rawName?: string | null): string {
   const cleaned = String(rawName || '')
     .trim()
     .replace(/\s+/g, ' ');
-  if (!cleaned) return 'K***r';
+  if (!cleaned) return 'L***r';
   const token = cleaned.split(' ')[0] || cleaned;
   const chars = Array.from(token);
   if (chars.length <= 1) return `${chars[0].toUpperCase()}***r`;
@@ -5591,9 +5311,12 @@ export function maskDisplayNameForFeed(rawName?: string | null): string {
   return `${chars[0].toUpperCase()}***${chars[chars.length - 1].toLowerCase()}`;
 }
 
-export function maskDestinationAccount(rawAccount: string, method?: PayoutMethod): string {
+export function maskDestinationAccount(rawAccount: string, _method?: string): string {
   const clean = String(rawAccount || '').trim();
   if (!clean) return '****';
+  if (clean.startsWith('@')) {
+    return clean.length <= 4 ? `${clean.slice(0, 2)}***` : `${clean.slice(0, 3)}***${clean.slice(-1)}`;
+  }
   if (clean.includes('@')) {
     const [localPart, domain] = clean.split('@');
     const visibleLocal =
@@ -5603,7 +5326,12 @@ export function maskDestinationAccount(rawAccount: string, method?: PayoutMethod
   if (clean.length <= 6) {
     return `${clean.slice(0, 2)}***${clean.slice(-1)}`;
   }
-  if (method?.startsWith('usdt_') || clean.startsWith('0x') || clean.startsWith('T')) {
+  if (
+    clean.startsWith('UQ') ||
+    clean.startsWith('EQ') ||
+    clean.startsWith('0x') ||
+    clean.startsWith('T')
+  ) {
     return `${clean.slice(0, 6)}****${clean.slice(-4)}`;
   }
   return `${clean.slice(0, 4)}****${clean.slice(-3)}`;
@@ -5660,14 +5388,8 @@ export interface UserReferralItemView {
   id: string;
   maskedReferee: string;
   status: ReferralStatus;
-  bonusPoints: number;
-  ongoingBonusEarned: number;
-  ongoingStepsAwarded: number;
-  ongoingMaxSteps: number;
-  nextOngoingTargetSeconds: number | null;
   verifiedWatchSeconds: number;
   watchSeconds: number;
-  requiredWatchSeconds: number;
   spinQualifySeconds: number;
   spinRewardGranted: boolean;
   spinQualifiedAt: string | null;
@@ -5681,17 +5403,10 @@ export interface UserReferralSummary {
   referralCode: string;
   referralSpinQualifySeconds: number;
   referralSpinRewardTickets: number;
-  referralQualifySeconds: number;
-  referralBonusPoints: number;
-  bindReferralBonusPoints: number;
-  referralOngoingStepSeconds: number;
-  referralOngoingBonusPoints: number;
-  referralOngoingMaxSteps: number;
   hasReferrer: boolean;
   referredBy: {
     status: ReferralStatus;
     referralCode: string;
-    bindBonusAwarded: boolean;
     createdAt: string;
   } | null;
   verifiedWatchSeconds: number;
@@ -5702,11 +5417,7 @@ export interface UserReferralSummary {
     totalInvited: number;
     pendingCount: number;
     validSpinCount: number;
-    qualifiedCount: number;
     rejectedCount: number;
-    mainBonusEarned: number;
-    ongoingBonusEarned: number;
-    totalBonusEarned: number;
     totalSpinsEarned: number;
   };
   referrals: UserReferralItemView[];
@@ -5721,217 +5432,6 @@ export function buildReferralCodeForUser(userId: string): string {
   return `LD${digest.slice(0, 8)}`;
 }
 
-const VALID_LEDGER_EVENT_CODES: ReadonlySet<PointsLedgerEventCode> = new Set([
-  'welcome_login',
-  'daily_checkin',
-  'daily_social_share',
-  'watch_minute',
-  'watch_milestone',
-  'watch_episode',
-  'referral_bind',
-  'referral_qualify',
-  'referral_ongoing',
-  'spin_exchange',
-  'payout_request',
-  'payout_refund',
-  'legacy',
-]);
-
-function parseEventMeta(raw: unknown): PointsLedgerEventMeta {
-  if (!raw) return {};
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? (parsed as PointsLedgerEventMeta) : {};
-    } catch {
-      return {};
-    }
-  }
-  if (typeof raw === 'object') {
-    return raw as PointsLedgerEventMeta;
-  }
-  return {};
-}
-
-function extractTierSuffixMeta(description: string): Pick<PointsLedgerEventMeta, 'tierName' | 'multiplier'> {
-  const tierMatch = /(?:·|-)?\s*(Silver|Gold|Platinum)\s+([0-9]+(?:\.[0-9]+)?)x/i.exec(description);
-  if (!tierMatch) return {};
-  const tierRaw = tierMatch[1];
-  const tierName = tierRaw.charAt(0).toUpperCase() + tierRaw.slice(1).toLowerCase();
-  const multiplier = Number(tierMatch[2]);
-  return Number.isFinite(multiplier) && multiplier > 1 ? { tierName, multiplier } : { tierName };
-}
-
-function inferLedgerEventFromLegacyRow(r: {
-  reference_id: string;
-  description: string;
-  type: string;
-  event_code?: string | null;
-  event_meta?: unknown;
-}): { eventCode: PointsLedgerEventCode; eventMeta: PointsLedgerEventMeta } {
-  const parsedMeta = parseEventMeta(r.event_meta);
-  const rawCode = String(r.event_code || '').trim() as PointsLedgerEventCode;
-  if (rawCode && rawCode !== 'legacy' && VALID_LEDGER_EVENT_CODES.has(rawCode)) {
-    return { eventCode: rawCode, eventMeta: parsedMeta };
-  }
-
-  const ref = String(r.reference_id || '').trim();
-  const desc = String(r.description || '').trim();
-  const tierMeta = extractTierSuffixMeta(desc);
-
-  if (ref.startsWith('welcome_login:') || /Bonus Login Pertama/i.test(desc)) {
-    return { eventCode: 'welcome_login', eventMeta: { ...parsedMeta } };
-  }
-
-  if (ref.startsWith('checkin:') || /Check-in Harian/i.test(desc)) {
-    const dayMatch = /Hari ke-(\d+)/i.exec(desc);
-    return {
-      eventCode: 'daily_checkin',
-      eventMeta: {
-        ...tierMeta,
-        streakDay: parsedMeta.streakDay ?? (dayMatch ? Number(dayMatch[1]) : undefined),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  if (ref.startsWith('social_share:') || /Share Media Sosial/i.test(desc)) {
-    const chMatch = /\(([^)]+)\)\s*$/.exec(desc);
-    return {
-      eventCode: 'daily_social_share',
-      eventMeta: {
-        shareChannel: parsedMeta.shareChannel ?? chMatch?.[1]?.trim(),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  if (ref.startsWith('watch_min:') || /Misi Nonton Aktif/i.test(desc)) {
-    const refMinMatch = /:m(\d+)$/.exec(ref);
-    const descMinMatch = /Menit\s+(\d+)\/(\d+)/i.exec(desc);
-    return {
-      eventCode: 'watch_minute',
-      eventMeta: {
-        ...tierMeta,
-        minute: parsedMeta.minute ?? (refMinMatch ? Number(refMinMatch[1]) : descMinMatch ? Number(descMinMatch[1]) : undefined),
-        maxMinutes: parsedMeta.maxMinutes ?? (descMinMatch ? Number(descMinMatch[2]) : 60),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  const missionRefMatch = /^mission_(\d+)m:/.exec(ref);
-  if (missionRefMatch || /Bonus Milestone Nonton/i.test(desc)) {
-    const descMsMatch = /(\d+)\s*Menit/i.exec(desc);
-    return {
-      eventCode: 'watch_milestone',
-      eventMeta: {
-        ...tierMeta,
-        milestoneMinutes:
-          parsedMeta.milestoneMinutes ??
-          (missionRefMatch ? Number(missionRefMatch[1]) : descMsMatch ? Number(descMsMatch[1]) : undefined),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  if (ref.startsWith('watch:') || /Bonus Episode Baru/i.test(desc)) {
-    const epRefMatch = /^watch:[^:]+:([^:]+):([^:]+):(\d+)$/.exec(ref);
-    const titleMatch = /Bonus Episode Baru:\s*(.+?)\s+Ep\s+(\d+)/i.exec(desc);
-    const epFallbackMatch = /\(([^)]+?)\s+Ep\s+(\d+)\)/i.exec(desc);
-    return {
-      eventCode: 'watch_episode',
-      eventMeta: {
-        ...tierMeta,
-        provider: parsedMeta.provider ?? (epRefMatch?.[1] || epFallbackMatch?.[1]),
-        dramaId: parsedMeta.dramaId ?? epRefMatch?.[2],
-        episodeNumber:
-          parsedMeta.episodeNumber ??
-          (epRefMatch ? Number(epRefMatch[3]) : titleMatch ? Number(titleMatch[2]) : epFallbackMatch ? Number(epFallbackMatch[2]) : undefined),
-        title: parsedMeta.title ?? (titleMatch?.[1]?.trim() || undefined),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  if (ref.startsWith('referral:bind:') || /Bonus Bind Referral/i.test(desc)) {
-    return { eventCode: 'referral_bind', eventMeta: { ...parsedMeta } };
-  }
-
-  if (ref.startsWith('referral:qualify:') || /Bonus Referral Valid/i.test(desc)) {
-    return { eventCode: 'referral_qualify', eventMeta: { ...parsedMeta } };
-  }
-
-  if (ref.startsWith('referral:ongoing:') || /Bonus Lanjutan Referral/i.test(desc)) {
-    const stepMatch = /:s(\d+)$/.exec(ref);
-    return {
-      eventCode: 'referral_ongoing',
-      eventMeta: {
-        ongoingStep: parsedMeta.ongoingStep ?? (stepMatch ? Number(stepMatch[1]) : undefined),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  if (ref.startsWith('refund:payout:') || /Pengembalian Poin/i.test(desc)) {
-    const idMatch = /#([A-Za-z0-9]+)/.exec(desc);
-    return {
-      eventCode: 'payout_refund',
-      eventMeta: {
-        payoutStatus: /Gagal/i.test(desc) ? 'failed' : 'rejected',
-        payoutId: idMatch?.[1] || ref.replace('refund:payout:', '').slice(0, 8),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  if (ref.startsWith('payout:') || /Penarikan\s+/i.test(desc) || r.type === 'redeem') {
-    const withdrawMatch = /Penarikan\s+(.+?)\s*\((USD|IDR)\)/i.exec(desc);
-    return {
-      eventCode: 'payout_request',
-      eventMeta: {
-        methodLabel: parsedMeta.methodLabel ?? withdrawMatch?.[1]?.trim(),
-        currency: parsedMeta.currency ?? (withdrawMatch?.[2]?.toUpperCase() === 'USD' ? 'USD' : withdrawMatch?.[2] ? 'IDR' : undefined),
-        ...parsedMeta,
-      },
-    };
-  }
-
-  return { eventCode: 'legacy', eventMeta: parsedMeta };
-}
-
-function mapLedgerRow(r: {
-  id: string;
-  user_id: string;
-  type: string;
-  points: number | string;
-  description: string;
-  event_code?: string | null;
-  event_meta?: unknown;
-  reference_id: string;
-  balance_after?: number | string | null;
-  created_at: Date | string;
-}): PointsLedgerRecord {
-  const { eventCode, eventMeta } = inferLedgerEventFromLegacyRow(r);
-  return {
-    id: r.id,
-    userId: r.user_id,
-    type: r.type === 'redeem' ? 'redeem' : 'earn',
-    points: Math.max(0, Number(r.points) || 0),
-    description: r.description || '',
-    eventCode,
-    eventMeta,
-    referenceId: r.reference_id,
-    balanceAfter:
-      r.balance_after === null || r.balance_after === undefined
-        ? null
-        : Math.max(0, Number(r.balance_after) || 0),
-    createdAt:
-      r.created_at instanceof Date
-        ? r.created_at.toISOString()
-        : String(r.created_at || new Date().toISOString()),
-  };
-}
 
 const VALID_PAYOUT_STATUSES: ReadonlySet<string> = new Set([
   'pending',
@@ -5943,53 +5443,38 @@ const VALID_PAYOUT_STATUSES: ReadonlySet<string> = new Set([
   'failed',
 ]);
 
-function mapPayoutRow(
+function mapGramClaimRow(
   r: {
     id: string;
     user_id: string;
-    points_spent: number | string;
-    usd_amount: number | string;
-    idr_amount: number | string;
-    fx_rate_used: number | string;
-    currency: string;
+    gram_micros: number | string;
     method: string;
-    bank_code?: string | null;
-    network?: string | null;
     destination_account: string;
     account_holder_name: string;
     status: string;
-    admin_note: string;
-    idempotency_key?: string | null;
-    risk_flag?: string;
-    suspicious_reason?: string;
+    note?: string | null;
     created_at: Date | string;
     updated_at: Date | string;
   },
   maskSensitive = true
-): PayoutRequestRecord {
-  const method = (ALLOWED_PAYOUT_METHODS.has(r.method as PayoutMethod)
-    ? r.method
-    : 'dana') as PayoutMethod;
+): GramClaimHistoryRecord {
+  const method: GramClaimMethod =
+    String(r.method || '').toLowerCase() === 'ton_wallet' ? 'ton_wallet' : 'telegram_wallet';
+  const gramMicros = Math.max(0, Number(r.gram_micros) || 0);
+  const gramAmount = Number((gramMicros / 1_000_000).toFixed(6));
   const masked = maskDestinationAccount(r.destination_account, method);
   return {
     id: r.id,
     userId: r.user_id,
-    pointsSpent: Math.max(0, Number(r.points_spent) || 0),
-    usdAmount: Number(Number(r.usd_amount || 0).toFixed(2)),
-    idrAmount: Math.max(0, Math.round(Number(r.idr_amount) || 0)),
-    fxRateUsed: Number(Number(r.fx_rate_used || 18200).toFixed(2)),
-    currency: r.currency === 'USD' ? 'USD' : 'IDR',
+    gramMicros,
+    gramAmount,
+    currency: 'GRAM',
     method,
-    bankCode: r.bank_code || '',
-    network: r.network || '',
     destinationAccount: maskSensitive ? masked : r.destination_account,
     destinationMasked: masked,
     accountHolderName: r.account_holder_name,
     status: (VALID_PAYOUT_STATUSES.has(r.status) ? r.status : 'pending') as PayoutStatus,
-    adminNote: r.admin_note || '',
-    idempotencyKey: r.idempotency_key || '',
-    riskFlag: r.risk_flag || '',
-    suspiciousReason: r.suspicious_reason || '',
+    note: r.note || '',
     createdAt:
       r.created_at instanceof Date
         ? r.created_at.toISOString()
@@ -6038,428 +5523,12 @@ async function resolveUserTimeZonePg(
   };
 }
 
-async function queryUserPointsSummaryOnClient(
-  client: PoolClient,
-  userId: string,
-  cfg: PayoutRuntimeConfig,
-  requestedTz?: string | null
-): Promise<UserPointsSummary> {
-  const { timeZone, todayKey, yesterdayKey, periodStartAt, nextResetAt } =
-    await resolveUserTimeZonePg(client, userId, requestedTz, true);
-  const checkinRef = `checkin:${userId}:${todayKey}`;
-  const checkinPrefix = `checkin:${userId}:%`;
 
-  const aggRes = await client.query<{
-    total_earned: string;
-    lifetime_earned_for_level: string;
-    total_redeemed: string;
-    today_earned: string;
-    today_watch_points: string;
-    last_claim_at: Date | null;
-    checkin_today: boolean;
-    ledger_total: string;
-  }>(
-    `SELECT
-       COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0)::text AS total_earned,
-       COALESCE(SUM(CASE WHEN type = 'earn' AND reference_id NOT LIKE 'refund:payout:%' THEN points ELSE 0 END), 0)::text AS lifetime_earned_for_level,
-       COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)::text AS total_redeemed,
-       COALESCE(SUM(
-         CASE
-           WHEN type = 'earn'
-            AND reference_id NOT LIKE 'refund:payout:%'
-            AND reference_id NOT LIKE 'welcome_login:%'
-            AND created_at >= $4
-            AND created_at < $5
-           THEN points
-           ELSE 0
-         END
-       ), 0)::text AS today_earned,
-       COALESCE(SUM(
-         CASE
-           WHEN type = 'earn'
-            AND (reference_id LIKE 'watch_min:%' OR reference_id LIKE 'mission_%')
-            AND created_at >= $4
-            AND created_at < $5
-           THEN points
-           ELSE 0
-         END
-       ), 0)::text AS today_watch_points,
-       MAX(
-         CASE
-           WHEN type = 'earn'
-            AND reference_id LIKE 'checkin:%'
-           THEN created_at
-           ELSE NULL
-         END
-       ) AS last_claim_at,
-       COALESCE(
-         BOOL_OR(
-           reference_id = $2
-           OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-         ),
-         FALSE
-       ) AS checkin_today,
-       COUNT(*)::text AS ledger_total
-     FROM points_ledger
-     WHERE user_id = $1`,
-    [userId, checkinRef, checkinPrefix, periodStartAt, nextResetAt]
-  );
-
-  const payoutAggRes = await client.query<{
-    total_held: string;
-    total_withdrawn: string;
-    payouts_total: string;
-  }>(
-    `SELECT
-       COALESCE(SUM(CASE WHEN status IN ('pending', 'processing', 'approved') THEN points_spent ELSE 0 END), 0)::text AS total_held,
-       COALESCE(SUM(CASE WHEN status IN ('paid', 'completed') THEN points_spent ELSE 0 END), 0)::text AS total_withdrawn,
-       COUNT(*)::text AS payouts_total
-     FROM payout_requests
-     WHERE user_id = $1`,
-    [userId]
-  );
-
-  const telRes = await client.query<{
-    verified_watch_seconds: number;
-    today_watch_seconds: number;
-    today_date_key: string;
-    risk_flag: string;
-  }>(
-    `SELECT verified_watch_seconds, today_watch_seconds, today_date_key, risk_flag
-     FROM watch_telemetry
-     WHERE user_id = $1
-     LIMIT 1`,
-    [userId]
-  );
-
-  const checkinsRes = await client.query<{
-    checkin_date: Date | string;
-    streak_day: number;
-    created_at?: Date | string;
-  }>(
-    `SELECT checkin_date, streak_day, created_at
-     FROM daily_checkins
-     WHERE user_id = $1
-     ORDER BY checkin_date DESC
-     LIMIT 14`,
-    [userId]
-  );
-
-  const milestoneRefIds = cfg.dailyMissionMilestones.map(
-    (m) => `mission_${m.minutes}m:${userId}:${todayKey}`
-  );
-  const milestonePrefix = `mission_%:${userId}:%`;
-  const milestoneLedgerRes =
-    milestoneRefIds.length > 0
-      ? await client.query<{ reference_id: string; created_at: Date }>(
-          `SELECT reference_id, created_at
-           FROM points_ledger
-           WHERE user_id = $1
-             AND (
-               reference_id = ANY($2::text[])
-               OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-             )`,
-          [userId, milestoneRefIds, milestonePrefix, periodStartAt, nextResetAt]
-        )
-      : { rows: [] };
-
-  const milestoneMap = new Map<string, string>();
-  const periodMsStart = periodStartAt.getTime();
-  const periodMsEnd = nextResetAt.getTime();
-  for (const row of milestoneLedgerRes.rows) {
-    const iso =
-      row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
-    milestoneMap.set(row.reference_id, iso);
-    const createdMs =
-      row.created_at instanceof Date ? row.created_at.getTime() : Date.parse(String(row.created_at));
-    if (Number.isFinite(createdMs) && createdMs >= periodMsStart && createdMs < periodMsEnd) {
-      for (const ms of cfg.dailyMissionMilestones) {
-        if (row.reference_id.startsWith(`mission_${ms.minutes}m:${userId}:`)) {
-          milestoneMap.set(`mission_${ms.minutes}m:${userId}:${todayKey}`, iso);
-        }
-      }
-    }
-  }
-
-  const socialShareRef = `social_share:${userId}:${todayKey}`;
-  const socialSharePrefix = `social_share:${userId}:%`;
-  const socialShareLedgerRes = await client.query<{
-    reference_id: string;
-    event_meta?: unknown;
-    created_at: Date;
-  }>(
-    `SELECT reference_id, event_meta, created_at
-     FROM points_ledger
-     WHERE user_id = $1
-       AND (
-         reference_id = ANY($2::text[])
-         OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-       )
-     ORDER BY created_at DESC
-     LIMIT 1`,
-    [userId, [socialShareRef], socialSharePrefix, periodStartAt, nextResetAt]
-  );
-  const socialShareRow = socialShareLedgerRes.rows[0] || null;
-  const socialShareMeta = socialShareRow ? parseEventMeta(socialShareRow.event_meta) : {};
-  const dailySocialShareClaimedToday = Boolean(socialShareRow);
-  const dailySocialShareClaimedAt = socialShareRow
-    ? socialShareRow.created_at instanceof Date
-      ? socialShareRow.created_at.toISOString()
-      : String(socialShareRow.created_at)
-    : null;
-  const dailySocialShareChannel =
-    typeof socialShareMeta.shareChannel === 'string' && socialShareMeta.shareChannel
-      ? socialShareMeta.shareChannel
-      : null;
-
-  const agg = aggRes.rows[0];
-  const payoutAgg = payoutAggRes.rows[0];
-  const totalEarned = Math.max(0, Number(agg?.total_earned) || 0);
-  const lifetimeEarnedForLevel = Math.max(
-    0,
-    Number(agg?.lifetime_earned_for_level ?? agg?.total_earned) || 0
-  );
-  const totalRedeemed = Math.max(0, Number(agg?.total_redeemed) || 0);
-  const totalHeld = Math.max(0, Number(payoutAgg?.total_held) || 0);
-  const totalWithdrawn = Math.max(0, Number(payoutAgg?.total_withdrawn) || 0);
-  const todayEarned = Math.max(0, Number(agg?.today_earned) || 0);
-  const todayWatchPointsEarned = Math.max(0, Number(agg?.today_watch_points) || 0);
-  const telRow = telRes.rows[0];
-  const verifiedWatchSeconds = Math.max(0, Number(telRow?.verified_watch_seconds) || 0);
-  const todayWatchSeconds =
-    telRow && telRow.today_date_key === todayKey
-      ? Math.max(0, Number(telRow.today_watch_seconds) || 0)
-      : 0;
-  const levelInfo = resolveAccountLevelStatus(
-    lifetimeEarnedForLevel,
-    verifiedWatchSeconds,
-    cfg
-  );
-
-  const balance = Math.max(0, totalEarned - totalRedeemed);
-  const lastClaimDate = agg?.last_claim_at instanceof Date ? agg.last_claim_at : null;
-  const elapsedSec = lastClaimDate
-    ? Math.floor((Date.now() - lastClaimDate.getTime()) / 1000)
-    : 999999;
-  const cooldownSecondsRemaining =
-    lastClaimDate && elapsedSec < cfg.claimCooldownSeconds
-      ? Math.max(1, cfg.claimCooldownSeconds - elapsedSec)
-      : 0;
-
-  const checkinRows = checkinsRes.rows.map((r) => {
-    const createdMs =
-      r.created_at instanceof Date
-        ? r.created_at.getTime()
-        : r.created_at
-        ? Date.parse(String(r.created_at))
-        : NaN;
-    return {
-      dateKey: normalizeDateKeyString(r.checkin_date, timeZone),
-      streakDay: Math.max(1, Number(r.streak_day) || 1),
-      inCurrentPeriod:
-        Number.isFinite(createdMs) && createdMs >= periodMsStart && createdMs < periodMsEnd,
-    };
-  });
-  const recentCheckins = checkinRows.map((r) => r.dateKey).filter(Boolean).slice(0, 7);
-  const todayCheckinRow = checkinRows.find((r) => r.dateKey === todayKey || r.inCurrentPeriod);
-  const yesterdayCheckinRow = checkinRows.find(
-    (r) => r.dateKey === yesterdayKey && !r.inCurrentPeriod
-  );
-  const dailyCheckinClaimedToday = Boolean(agg?.checkin_today) || Boolean(todayCheckinRow);
-  const checkinStreak = todayCheckinRow
-    ? todayCheckinRow.streakDay
-    : yesterdayCheckinRow
-    ? yesterdayCheckinRow.streakDay
-    : 0;
-
-  const milestones: DailyMissionMilestoneStatus[] = levelInfo.dailyMissionMilestones.map((ms) => {
-    const refId = `mission_${ms.minutes}m:${userId}:${todayKey}`;
-    const claimedAt = milestoneMap.get(refId) || null;
-    return {
-      minutes: ms.minutes,
-      bonusPoints: ms.bonusPoints,
-      reached: todayWatchSeconds >= ms.minutes * 60,
-      claimed: Boolean(claimedAt),
-      claimedAt,
-    };
-  });
-
-  const ledgerRes = await client.query<{
-    id: string;
-    user_id: string;
-    type: string;
-    points: number;
-    description: string;
-    event_code: string | null;
-    event_meta: unknown;
-    reference_id: string;
-    balance_after: number | null;
-    created_at: Date;
-  }>(
-    `SELECT id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at
-     FROM points_ledger
-     WHERE user_id = $1
-     ORDER BY created_at DESC
-     LIMIT 20`,
-    [userId]
-  );
-
-  const payoutRes = await client.query<{
-    id: string;
-    user_id: string;
-    points_spent: number;
-    usd_amount: string;
-    idr_amount: string;
-    fx_rate_used: string;
-    currency: string;
-    method: string;
-    bank_code: string;
-    network: string;
-    destination_account: string;
-    account_holder_name: string;
-    status: string;
-    admin_note: string;
-    idempotency_key: string | null;
-    risk_flag: string;
-    suspicious_reason: string;
-    created_at: Date;
-    updated_at: Date;
-  }>(
-    `SELECT id, user_id, points_spent, usd_amount, idr_amount, fx_rate_used,
-            currency, method, bank_code, network, destination_account, account_holder_name,
-            status, admin_note, idempotency_key, risk_flag, suspicious_reason, created_at, updated_at
-     FROM payout_requests
-     WHERE user_id = $1
-     ORDER BY created_at DESC
-     LIMIT 15`,
-    [userId]
-  );
-
-  const epDailyRes = await client.query<{ cnt: string }>(
-    `SELECT COUNT(*)::text AS cnt
-     FROM rewarded_episodes
-     WHERE user_id = $1 AND created_at >= $2 AND created_at < $3`,
-    [userId, periodStartAt, nextResetAt]
-  );
-  const todayEpisodeBonusCount = Math.max(0, Number(epDailyRes.rows[0]?.cnt) || 0);
-
-  const { usdAmount, idrAmount } = computePointsConversion(balance, cfg);
-  return {
-    timeZone,
-    resetPeriodKey: todayKey,
-    nextResetAt: nextResetAt.toISOString(),
-    balance,
-    totalEarned,
-    totalRedeemed,
-    totalHeld,
-    totalWithdrawn,
-    todayEarned,
-    maxDailyEarnPoints: cfg.maxDailyEarnPoints,
-    todayWatchSeconds,
-    todayWatchPointsEarned,
-    dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-    verifiedWatchSeconds,
-    levelInfo,
-    estimatedUsd: usdAmount,
-    estimatedIdr: idrAmount,
-    lastClaimAt: lastClaimDate ? lastClaimDate.toISOString() : null,
-    cooldownSecondsRemaining,
-    dailyCheckinClaimedToday,
-    dailySocialShareClaimedToday,
-    dailySocialShareClaimedAt,
-    dailySocialShareChannel,
-    todayEpisodeBonusCount,
-    maxDailyEpisodeBonusCount: cfg.maxDailyEpisodeBonusCount,
-    episodeBonusPoints: cfg.episodeBonusPoints,
-    checkinStreak,
-    recentCheckins,
-    milestones,
-    ledgerTotal: Math.max(0, Number(agg?.ledger_total) || ledgerRes.rows.length),
-    payoutsTotal: Math.max(0, Number(payoutAgg?.payouts_total) || payoutRes.rows.length),
-    ledger: ledgerRes.rows.map(mapLedgerRow),
-    payouts: payoutRes.rows.map((row) => mapPayoutRow(row, true)),
-  };
-}
-
-export async function getUserPointsSummaryFromDb(
-  userId: string,
-  timeZone?: string | null
-): Promise<UserPointsSummary> {
-  const cfg = getPayoutRuntimeConfig();
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    return await queryUserPointsSummaryOnClient(client, userId, cfg, timeZone);
-  } catch (err) {
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] getUserPointsSummaryFromDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export async function listUserLedgerFromDb(
-  userId: string,
-  limit = 20,
-  offset = 0
-): Promise<{ items: PointsLedgerRecord[]; total: number; limit: number; offset: number }> {
-  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
-  const safeOffset = Math.max(0, Number(offset) || 0);
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    const countRes = await client.query<{ cnt: string }>(
-      `SELECT COUNT(*)::text AS cnt FROM points_ledger WHERE user_id = $1`,
-      [userId]
-    );
-    const listRes = await client.query<{
-      id: string;
-      user_id: string;
-      type: string;
-      points: number;
-      description: string;
-      event_code: string | null;
-      event_meta: unknown;
-      reference_id: string;
-      balance_after: number | null;
-      created_at: Date;
-    }>(
-      `SELECT id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at
-       FROM points_ledger
-       WHERE user_id = $1
-       ORDER BY created_at DESC
-       LIMIT $2 OFFSET $3`,
-      [userId, safeLimit, safeOffset]
-    );
-    return {
-      items: listRes.rows.map(mapLedgerRow),
-      total: Math.max(0, Number(countRes.rows[0]?.cnt) || listRes.rows.length),
-      limit: safeLimit,
-      offset: safeOffset,
-    };
-  } catch (err) {
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] listUserLedgerFromDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export async function listUserPayoutsFromDb(
+export async function listUserGramClaimsFromDb(
   userId: string,
   limit = 15,
   offset = 0
-): Promise<{ items: PayoutRequestRecord[]; total: number; limit: number; offset: number }> {
+): Promise<{ items: GramClaimHistoryRecord[]; total: number; limit: number; offset: number }> {
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 15));
   const safeOffset = Math.max(0, Number(offset) || 0);
   const activePool = await requirePointsDbPool();
@@ -6467,41 +5536,31 @@ export async function listUserPayoutsFromDb(
   try {
     client = await activePool.connect();
     const countRes = await client.query<{ cnt: string }>(
-      `SELECT COUNT(*)::text AS cnt FROM payout_requests WHERE user_id = $1`,
+      `SELECT COUNT(*)::text AS cnt FROM gram_claims WHERE user_id = $1`,
       [userId]
     );
     const listRes = await client.query<{
       id: string;
       user_id: string;
-      points_spent: number;
-      usd_amount: string;
-      idr_amount: string;
-      fx_rate_used: string;
-      currency: string;
+      gram_micros: string | number;
       method: string;
-      bank_code: string;
-      network: string;
       destination_account: string;
       account_holder_name: string;
       status: string;
-      admin_note: string;
-      idempotency_key: string | null;
-      risk_flag: string;
-      suspicious_reason: string;
+      note: string;
       created_at: Date;
       updated_at: Date;
     }>(
-      `SELECT id, user_id, points_spent, usd_amount, idr_amount, fx_rate_used,
-              currency, method, bank_code, network, destination_account, account_holder_name,
-              status, admin_note, idempotency_key, risk_flag, suspicious_reason, created_at, updated_at
-       FROM payout_requests
+      `SELECT id, user_id, gram_micros, method, destination_account, account_holder_name,
+              status, note, created_at, updated_at
+       FROM gram_claims
        WHERE user_id = $1
        ORDER BY created_at DESC
        LIMIT $2 OFFSET $3`,
       [userId, safeLimit, safeOffset]
     );
     return {
-      items: listRes.rows.map((r) => mapPayoutRow(r, true)),
+      items: listRes.rows.map((r) => mapGramClaimRow(r, true)),
       total: Math.max(0, Number(countRes.rows[0]?.cnt) || listRes.rows.length),
       limit: safeLimit,
       offset: safeOffset,
@@ -6509,7 +5568,7 @@ export async function listUserPayoutsFromDb(
   } catch (err) {
     if (err instanceof DatabaseUnavailableError) throw err;
     console.warn(
-      '[PostgreSQL] listUserPayoutsFromDb failed:',
+      '[PostgreSQL] listUserGramClaimsFromDb failed:',
       sanitizeDbErrorMessage(err)
     );
     throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
@@ -6518,1404 +5577,9 @@ export async function listUserPayoutsFromDb(
   }
 }
 
-export async function claimDailyCheckinInDb(input: {
-  userId: string;
-  displayName?: string;
-  timeZone?: string | null;
-}): Promise<{
-  ok: boolean;
-  reason?:
-    | 'duplicate_claim'
-    | 'cooldown_active'
-    | 'daily_cap_reached'
-    | 'anti_cheat_blocked';
-  cooldownSecondsRemaining?: number;
-  streakDay?: number;
-  entry?: PointsLedgerRecord;
-  summary: UserPointsSummary;
-}> {
-  const cfg = getPayoutRuntimeConfig();
 
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${input.userId}`,
-    ]);
 
-    const { timeZone, todayKey, yesterdayKey, periodStartAt, nextResetAt } =
-      await resolveUserTimeZonePg(client, input.userId, input.timeZone, true);
-
-    const secSigRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1`,
-      [input.userId]
-    );
-    const telRiskRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
-      [input.userId]
-    );
-    if (
-      hasBlockingAntiCheatRiskFlag(
-        secSigRes.rows[0]?.risk_flag,
-        telRiskRes.rows[0]?.risk_flag
-      )
-    ) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'anti_cheat_blocked', summary };
-    }
-
-    const referenceId = `checkin:${input.userId}:${todayKey}`;
-    const checkinPrefix = `checkin:${input.userId}:%`;
-
-    const dupCheckin = await client.query<{ user_id: string }>(
-      `SELECT user_id
-       FROM daily_checkins
-       WHERE user_id = $1
-         AND (checkin_date = $2::date OR (created_at >= $3 AND created_at < $4))
-       LIMIT 1`,
-      [input.userId, todayKey, periodStartAt, nextResetAt]
-    );
-    const dupLedger = await client.query<{ id: string }>(
-      `SELECT id
-       FROM points_ledger
-       WHERE user_id = $1
-         AND (
-           reference_id = $2
-           OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-         )
-       LIMIT 1`,
-      [input.userId, referenceId, checkinPrefix, periodStartAt, nextResetAt]
-    );
-    const recentGapCheck = await client.query<{ last_at: Date | null }>(
-      `SELECT MAX(created_at) AS last_at FROM daily_checkins WHERE user_id = $1`,
-      [input.userId]
-    );
-    const lastCheckinAt =
-      recentGapCheck.rows[0]?.last_at instanceof Date ? recentGapCheck.rows[0].last_at : null;
-    const violatedMinGap =
-      lastCheckinAt !== null && Date.now() - lastCheckinAt.getTime() < CHECKIN_MIN_GAP_MS;
-
-    if (dupCheckin.rows.length > 0 || dupLedger.rows.length > 0 || violatedMinGap) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', summary };
-    }
-
-    const statsRes = await client.query<{
-      balance: string;
-      lifetime_earned_for_level: string;
-      today_earned: string;
-      last_claim_at: Date | null;
-    }>(
-      `SELECT
-         (COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-          COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0))::text AS balance,
-         COALESCE(SUM(CASE WHEN type = 'earn' AND reference_id NOT LIKE 'refund:payout:%' THEN points ELSE 0 END), 0)::text AS lifetime_earned_for_level,
-         COALESCE(SUM(
-           CASE
-             WHEN type = 'earn'
-              AND reference_id NOT LIKE 'refund:payout:%'
-              AND reference_id NOT LIKE 'welcome_login:%'
-              AND created_at >= $2
-              AND created_at < $3
-             THEN points
-             ELSE 0
-           END
-         ), 0)::text AS today_earned,
-         MAX(
-           CASE
-             WHEN type = 'earn'
-              AND reference_id LIKE 'checkin:%'
-             THEN created_at
-             ELSE NULL
-           END
-         ) AS last_claim_at
-       FROM points_ledger
-       WHERE user_id = $1`,
-      [input.userId, periodStartAt, nextResetAt]
-    );
-
-    const telLevelRes = await client.query<{
-      verified_watch_seconds: number;
-      today_watch_seconds: number;
-      today_date_key: string;
-      risk_flag: string;
-    }>(
-      `SELECT verified_watch_seconds, today_watch_seconds, today_date_key, risk_flag
-       FROM watch_telemetry
-       WHERE user_id = $1
-       LIMIT 1`,
-      [input.userId]
-    );
-
-    const currentBalance = Math.max(0, Number(statsRes.rows[0]?.balance) || 0);
-    const lifetimeEarnedForLevel = Math.max(
-      0,
-      Number(statsRes.rows[0]?.lifetime_earned_for_level) || 0
-    );
-    const verifiedWatchSec = Math.max(
-      0,
-      Number(telLevelRes.rows[0]?.verified_watch_seconds) || 0
-    );
-    const levelInfo = resolveAccountLevelStatus(
-      lifetimeEarnedForLevel,
-      verifiedWatchSec,
-      cfg
-    );
-    const yestRes = await client.query<{ streak_day: number }>(
-      `SELECT streak_day FROM daily_checkins WHERE user_id = $1 AND checkin_date = $2::date LIMIT 1`,
-      [input.userId, yesterdayKey]
-    );
-    const streakDay =
-      yestRes.rows[0] && Number(yestRes.rows[0].streak_day) > 0
-        ? Number(yestRes.rows[0].streak_day) + 1
-        : 1;
-    const cycleDay = ((streakDay - 1) % 7) + 1;
-    const checkinAmount =
-      cycleDay === 7 ? levelInfo.dailyCheckinDay7Points : levelInfo.dailyCheckinPoints;
-    const todayEarned = Math.max(0, Number(statsRes.rows[0]?.today_earned) || 0);
-    const lastClaimAt =
-      statsRes.rows[0]?.last_claim_at instanceof Date ? statsRes.rows[0].last_claim_at : null;
-
-    if (lastClaimAt) {
-      const elapsedSec = Math.floor((Date.now() - lastClaimAt.getTime()) / 1000);
-      if (elapsedSec < cfg.claimCooldownSeconds) {
-        const remaining = Math.max(1, cfg.claimCooldownSeconds - elapsedSec);
-        const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-        await client.query('COMMIT');
-        return {
-          ok: false,
-          reason: 'cooldown_active',
-          cooldownSecondsRemaining: remaining,
-          summary,
-        };
-      }
-    }
-
-    if (todayEarned + checkinAmount > cfg.maxDailyEarnPoints) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'daily_cap_reached', summary };
-    }
-
-    const ledgerId = crypto.randomUUID();
-    const balanceAfter = currentBalance + checkinAmount;
-    const checkinDesc =
-      levelInfo.level > 1
-        ? `Check-in Harian (Hari ke-${streakDay} · ${levelInfo.tierName} ${levelInfo.multiplier}x)`
-        : `Check-in Harian (Hari ke-${streakDay})`;
-    const checkinMeta: PointsLedgerEventMeta = {
-      streakDay,
-      level: levelInfo.level,
-      tierName: levelInfo.tierName,
-      multiplier: levelInfo.multiplier,
-    };
-    const inserted = await client.query<{
-      id: string;
-      user_id: string;
-      type: string;
-      points: number;
-      description: string;
-      event_code: string;
-      event_meta: unknown;
-      reference_id: string;
-      balance_after: number | null;
-      created_at: Date;
-    }>(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'earn', $3, $4, 'daily_checkin', $5::jsonb, $6, $7, NOW())
-       RETURNING id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at`,
-      [
-        ledgerId,
-        input.userId,
-        checkinAmount,
-        checkinDesc,
-        JSON.stringify(checkinMeta),
-        referenceId,
-        balanceAfter,
-      ]
-    );
-
-    await client.query(
-      `INSERT INTO daily_checkins (user_id, checkin_date, streak_day, points_awarded, ledger_id, created_at)
-       VALUES ($1, $2::date, $3, $4, $5, NOW())
-       ON CONFLICT (user_id, checkin_date) DO NOTHING`,
-      [input.userId, todayKey, streakDay, checkinAmount, ledgerId]
-    );
-
-    await client.query(
-      `UPDATE users
-       SET streak_count = $2,
-           last_visit_date = $3,
-           is_vip = CASE WHEN $2 >= 3 THEN TRUE ELSE is_vip END,
-           updated_at = NOW()
-       WHERE uid = $1`,
-      [input.userId, streakDay, todayKey]
-    );
-
-    const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-    await client.query('COMMIT');
-    return {
-      ok: true,
-      streakDay,
-      entry: inserted.rows[0] ? mapLedgerRow(inserted.rows[0]) : undefined,
-      summary,
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure
-    }
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] claimDailyCheckinInDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export const ALLOWED_SOCIAL_SHARE_CHANNELS = new Set([
-  'whatsapp',
-  'telegram',
-  'x',
-  'facebook',
-  'copy_link',
-  'native_share',
-] as const);
-
-export type SocialShareChannel =
-  | 'whatsapp'
-  | 'telegram'
-  | 'x'
-  | 'facebook'
-  | 'copy_link'
-  | 'native_share';
-
-const SOCIAL_SHARE_CHANNEL_LABELS: Record<SocialShareChannel, string> = {
-  whatsapp: 'WhatsApp',
-  telegram: 'Telegram',
-  x: 'X',
-  facebook: 'Facebook',
-  copy_link: 'Copy Link',
-  native_share: 'Share',
-};
-
-export async function claimDailySocialShareInDb(input: {
-  userId: string;
-  channel: string;
-  displayName?: string;
-  timeZone?: string | null;
-}): Promise<{
-  ok: boolean;
-  reason?:
-    | 'duplicate_claim'
-    | 'daily_cap_reached'
-    | 'invalid_channel'
-    | 'anti_cheat_blocked';
-  channel?: SocialShareChannel;
-  entry?: PointsLedgerRecord;
-  summary: UserPointsSummary;
-}> {
-  const cfg = getPayoutRuntimeConfig();
-  const rawChannel = String(input.channel || '')
-    .trim()
-    .toLowerCase();
-  const normalizedChannel = rawChannel === 'twitter' ? 'x' : rawChannel;
-  if (!ALLOWED_SOCIAL_SHARE_CHANNELS.has(normalizedChannel as SocialShareChannel)) {
-    const summary = await getUserPointsSummaryFromDb(input.userId, input.timeZone);
-    return { ok: false, reason: 'invalid_channel', summary };
-  }
-  const channel = normalizedChannel as SocialShareChannel;
-
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${input.userId}`,
-    ]);
-
-    const { timeZone, todayKey, periodStartAt, nextResetAt } =
-      await resolveUserTimeZonePg(client, input.userId, input.timeZone, true);
-
-    await client.query(
-      `INSERT INTO users (uid, email, display_name, updated_at)
-       VALUES ($1, '', $2, NOW())
-       ON CONFLICT (uid) DO NOTHING`,
-      [input.userId, (input.displayName || 'Layar Viewer').slice(0, 80)]
-    );
-
-    const secSigRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1`,
-      [input.userId]
-    );
-    const telRiskRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
-      [input.userId]
-    );
-    if (
-      hasBlockingAntiCheatRiskFlag(
-        secSigRes.rows[0]?.risk_flag,
-        telRiskRes.rows[0]?.risk_flag
-      )
-    ) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'anti_cheat_blocked', summary };
-    }
-
-    const referenceId = `social_share:${input.userId}:${todayKey}`;
-    const sharePrefix = `social_share:${input.userId}:%`;
-    const dupLedger = await client.query<{ id: string }>(
-      `SELECT id
-       FROM points_ledger
-       WHERE user_id = $1
-         AND (
-           reference_id = $2
-           OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-         )
-       LIMIT 1`,
-      [input.userId, referenceId, sharePrefix, periodStartAt, nextResetAt]
-    );
-
-    if (dupLedger.rows.length > 0) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', summary };
-    }
-
-    const statsRes = await client.query<{
-      balance: string;
-      today_earned: string;
-    }>(
-      `SELECT
-         (COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-          COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0))::text AS balance,
-         COALESCE(SUM(
-           CASE
-             WHEN type = 'earn'
-              AND reference_id NOT LIKE 'refund:payout:%'
-              AND reference_id NOT LIKE 'welcome_login:%'
-              AND created_at >= $2
-              AND created_at < $3
-             THEN points
-             ELSE 0
-           END
-         ), 0)::text AS today_earned
-       FROM points_ledger
-       WHERE user_id = $1`,
-      [input.userId, periodStartAt, nextResetAt]
-    );
-
-    const currentBalance = Math.max(0, Number(statsRes.rows[0]?.balance) || 0);
-    const todayEarned = Math.max(0, Number(statsRes.rows[0]?.today_earned) || 0);
-    const sharePoints = Math.max(1, Math.floor(cfg.dailySocialSharePoints || 1_000));
-
-    if (todayEarned + sharePoints > cfg.maxDailyEarnPoints) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'daily_cap_reached', summary };
-    }
-
-    const channelLabel = SOCIAL_SHARE_CHANNEL_LABELS[channel];
-    const shareMeta: PointsLedgerEventMeta = { shareChannel: channel };
-    const inserted = await client.query<{
-      id: string;
-      user_id: string;
-      type: string;
-      points: number;
-      description: string;
-      event_code: string;
-      event_meta: unknown;
-      reference_id: string;
-      balance_after: number | null;
-      created_at: Date;
-    }>(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'earn', $3, $4, 'daily_social_share', $5::jsonb, $6, $7, NOW())
-       ON CONFLICT (reference_id) DO NOTHING
-       RETURNING id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at`,
-      [
-        crypto.randomUUID(),
-        input.userId,
-        sharePoints,
-        `Misi Share Media Sosial Harian (${channelLabel})`,
-        JSON.stringify(shareMeta),
-        referenceId,
-        currentBalance + sharePoints,
-      ]
-    );
-
-    if (inserted.rows.length === 0) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', summary };
-    }
-
-    const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-    await client.query('COMMIT');
-    return {
-      ok: true,
-      channel,
-      entry: inserted.rows[0] ? mapLedgerRow(inserted.rows[0]) : undefined,
-      summary,
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure
-    }
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] claimDailySocialShareInDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export async function claimWatchMilestoneInDb(input: {
-  userId: string;
-  milestoneMinutes: number;
-  displayName?: string;
-  timeZone?: string | null;
-}): Promise<{
-  ok: boolean;
-  reason?:
-    | 'invalid_milestone'
-    | 'milestone_not_reached'
-    | 'duplicate_claim'
-    | 'daily_cap_reached'
-    | 'daily_watch_cap_reached'
-    | 'anti_cheat_blocked';
-  milestoneMinutes?: number;
-  awardedPoints?: number;
-  entry?: PointsLedgerRecord;
-  summary: UserPointsSummary;
-}> {
-  const cfg = getPayoutRuntimeConfig();
-  const targetMin = Math.floor(Number(input.milestoneMinutes) || 0);
-  const validMilestone = cfg.dailyMissionMilestones.find((m) => m.minutes === targetMin);
-  if (!validMilestone) {
-    const summary = await getUserPointsSummaryFromDb(input.userId, input.timeZone);
-    return { ok: false, reason: 'invalid_milestone', summary };
-  }
-
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${input.userId}`,
-    ]);
-
-    const { timeZone, todayKey, periodStartAt, nextResetAt } = await resolveUserTimeZonePg(
-      client,
-      input.userId,
-      input.timeZone,
-      true
-    );
-
-    const secSigRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1`,
-      [input.userId]
-    );
-    const telRes = await client.query<{
-      verified_watch_seconds: number;
-      today_watch_seconds: number;
-      today_date_key: string;
-      risk_flag: string;
-    }>(
-      `SELECT verified_watch_seconds, today_watch_seconds, today_date_key, risk_flag
-       FROM watch_telemetry
-       WHERE user_id = $1
-       LIMIT 1`,
-      [input.userId]
-    );
-    const telRow = telRes.rows[0];
-    if (
-      hasBlockingAntiCheatRiskFlag(
-        secSigRes.rows[0]?.risk_flag,
-        telRow?.risk_flag
-      )
-    ) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'anti_cheat_blocked', summary };
-    }
-
-    const referenceId = `mission_${validMilestone.minutes}m:${input.userId}:${todayKey}`;
-    const milestonePrefix = `mission_${validMilestone.minutes}m:${input.userId}:%`;
-
-    const dupLedger = await client.query<{ id: string }>(
-      `SELECT id
-       FROM points_ledger
-       WHERE user_id = $1
-         AND (
-           reference_id = $2
-           OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-         )
-       LIMIT 1`,
-      [input.userId, referenceId, milestonePrefix, periodStartAt, nextResetAt]
-    );
-    if (dupLedger.rows.length > 0) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', summary };
-    }
-
-    const verifiedWatchSec = Math.max(0, Number(telRow?.verified_watch_seconds) || 0);
-    const effectiveTodayWatchSec =
-      telRow && telRow.today_date_key === todayKey
-        ? Math.max(0, Number(telRow.today_watch_seconds) || 0)
-        : 0;
-
-    if (effectiveTodayWatchSec < validMilestone.minutes * 60) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return {
-        ok: false,
-        reason: 'milestone_not_reached',
-        milestoneMinutes: validMilestone.minutes,
-        summary,
-      };
-    }
-
-    const stats = await getQuickPointsStatePg(
-      client,
-      input.userId,
-      periodStartAt,
-      nextResetAt
-    );
-    const levelInfo = resolveAccountLevelStatus(
-      stats.lifetimeEarnedForLevel,
-      verifiedWatchSec,
-      cfg
-    );
-    const scaledMilestone = levelInfo.dailyMissionMilestones.find(
-      (m) => m.minutes === validMilestone.minutes
-    );
-    const bonusAmount = Math.max(
-      1,
-      scaledMilestone?.bonusPoints ?? Math.round(validMilestone.bonusPoints * levelInfo.multiplier)
-    );
-
-    if (stats.todayEarned + bonusAmount > cfg.maxDailyEarnPoints) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'daily_cap_reached', summary };
-    }
-
-    if (stats.todayWatchPointsEarned + bonusAmount > cfg.maxDailyWatchPoints) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'daily_watch_cap_reached', summary };
-    }
-
-    const ledgerId = crypto.randomUUID();
-    const balanceAfter = stats.balance + bonusAmount;
-    const desc =
-      levelInfo.level > 1
-        ? `Bonus Milestone Nonton ${validMilestone.minutes} Menit · ${levelInfo.tierName} ${levelInfo.multiplier}x`
-        : `Bonus Milestone Nonton ${validMilestone.minutes} Menit`;
-    const milestoneMeta: PointsLedgerEventMeta = {
-      milestoneMinutes: validMilestone.minutes,
-      level: levelInfo.level,
-      tierName: levelInfo.tierName,
-      multiplier: levelInfo.multiplier,
-    };
-
-    const inserted = await client.query<{
-      id: string;
-      user_id: string;
-      type: string;
-      points: number;
-      description: string;
-      event_code: string;
-      event_meta: unknown;
-      reference_id: string;
-      balance_after: number | null;
-      created_at: Date;
-    }>(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'earn', $3, $4, 'watch_milestone', $5::jsonb, $6, $7, NOW())
-       ON CONFLICT (reference_id) DO NOTHING
-       RETURNING id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at`,
-      [
-        ledgerId,
-        input.userId,
-        bonusAmount,
-        desc.slice(0, 240),
-        JSON.stringify(milestoneMeta),
-        referenceId,
-        balanceAfter,
-      ]
-    );
-
-    if (inserted.rows.length === 0) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', summary };
-    }
-
-    const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-    await client.query('COMMIT');
-    return {
-      ok: true,
-      milestoneMinutes: validMilestone.minutes,
-      awardedPoints: bonusAmount,
-      entry: mapLedgerRow(inserted.rows[0]),
-      summary,
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure
-    }
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] claimWatchMilestoneInDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export async function claimEpisodeBonusInDb(input: {
-  userId: string;
-  provider: string;
-  dramaId: string;
-  episodeNumber: number;
-  title?: string;
-  sessionToken?: string;
-  displayName?: string;
-  timeZone?: string | null;
-}): Promise<{
-  ok: boolean;
-  reason?:
-    | 'invalid_episode'
-    | 'duplicate_claim'
-    | 'daily_episode_cap_reached'
-    | 'daily_cap_reached'
-    | 'watch_duration_insufficient'
-    | 'anti_cheat_blocked';
-  episodeNumber?: number;
-  awardedPoints?: number;
-  entry?: PointsLedgerRecord;
-  summary: UserPointsSummary;
-}> {
-  const cfg = getPayoutRuntimeConfig();
-  const cleanProvider =
-    String(input.provider || 'DramaBoxV2')
-      .trim()
-      .replace(/[^a-zA-Z0-9_-]/g, '')
-      .slice(0, 48) || 'DramaBoxV2';
-  const cleanDramaId = String(input.dramaId || '')
-    .trim()
-    .replace(/:/g, '_')
-    .slice(0, 120);
-  const epNum = Math.floor(Number(input.episodeNumber) || 0);
-  const cleanTitle = String(input.title || '').trim().slice(0, 120);
-  const cleanSessionToken = String(input.sessionToken || '').trim().slice(0, 80);
-
-  if (!cleanDramaId || !Number.isFinite(epNum) || epNum < 1) {
-    const summary = await getUserPointsSummaryFromDb(input.userId, input.timeZone);
-    return { ok: false, reason: 'invalid_episode', summary };
-  }
-
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${input.userId}`,
-    ]);
-
-    const { timeZone, periodStartAt, nextResetAt } = await resolveUserTimeZonePg(
-      client,
-      input.userId,
-      input.timeZone,
-      true
-    );
-
-    const secSigRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1`,
-      [input.userId]
-    );
-    const telRiskRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
-      [input.userId]
-    );
-    if (
-      hasBlockingAntiCheatRiskFlag(
-        secSigRes.rows[0]?.risk_flag,
-        telRiskRes.rows[0]?.risk_flag
-      )
-    ) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'anti_cheat_blocked', summary };
-    }
-
-    const dupEp = await client.query<{ user_id: string }>(
-      `SELECT user_id
-       FROM rewarded_episodes
-       WHERE user_id = $1 AND LOWER(provider) = LOWER($2) AND drama_id = $3 AND episode_number = $4
-       LIMIT 1`,
-      [input.userId, cleanProvider, cleanDramaId, epNum]
-    );
-    const referenceId = `watch:${input.userId}:${cleanProvider}:${cleanDramaId}:${epNum}`;
-    const dupLedger = await client.query<{ id: string }>(
-      `SELECT id FROM points_ledger WHERE reference_id = $1 LIMIT 1`,
-      [referenceId]
-    );
-    if (dupEp.rows.length > 0 || dupLedger.rows.length > 0) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', episodeNumber: epNum, summary };
-    }
-
-    const dailyEpRes = await client.query<{ cnt: string }>(
-      `SELECT COUNT(*)::text AS cnt
-       FROM rewarded_episodes
-       WHERE user_id = $1 AND created_at >= $2 AND created_at < $3`,
-      [input.userId, periodStartAt, nextResetAt]
-    );
-    const dailyEpCount = Math.max(0, Number(dailyEpRes.rows[0]?.cnt) || 0);
-    if (dailyEpCount >= cfg.maxDailyEpisodeBonusCount) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'daily_episode_cap_reached', episodeNumber: epNum, summary };
-    }
-
-    const mediaKey = `${cleanProvider}:${cleanDramaId}:ep${epNum}`;
-    const sessMatchRes = await client.query<{
-      session_token: string;
-      accumulated_sec: number;
-    }>(
-      `SELECT session_token, accumulated_sec
-       FROM watch_sessions
-       WHERE user_id = $1
-         AND (
-           ($2 <> '' AND session_token = $2)
-           OR (LOWER(provider) = LOWER($3) AND drama_id = $4 AND episode_number = $5)
-           OR LOWER(media_key) = LOWER($6)
-         )
-       ORDER BY accumulated_sec DESC
-       LIMIT 1`,
-      [input.userId, cleanSessionToken, cleanProvider, cleanDramaId, epNum, mediaKey]
-    );
-    const sessionRow = sessMatchRes.rows[0];
-    const verifiedSessionSec = Math.max(0, Number(sessionRow?.accumulated_sec) || 0);
-    if (verifiedSessionSec < cfg.episodeBonusMinWatchSeconds) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return {
-        ok: false,
-        reason: 'watch_duration_insufficient',
-        episodeNumber: epNum,
-        summary,
-      };
-    }
-
-    const stats = await getQuickPointsStatePg(
-      client,
-      input.userId,
-      periodStartAt,
-      nextResetAt
-    );
-    const bonusAmount = Math.max(1, Math.floor(cfg.episodeBonusPoints || 500));
-    if (stats.todayEarned + bonusAmount > cfg.maxDailyEarnPoints) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'daily_cap_reached', episodeNumber: epNum, summary };
-    }
-
-    const ledgerId = crypto.randomUUID();
-    const balanceAfter = stats.balance + bonusAmount;
-    const desc = cleanTitle
-      ? `Bonus Episode Baru: ${cleanTitle} Ep ${epNum}`
-      : `Bonus Episode Baru (${cleanProvider} Ep ${epNum})`;
-    const epMeta: PointsLedgerEventMeta = {
-      provider: cleanProvider,
-      dramaId: cleanDramaId,
-      episodeNumber: epNum,
-      ...(cleanTitle ? { title: cleanTitle } : {}),
-    };
-
-    const inserted = await client.query<{
-      id: string;
-      user_id: string;
-      type: string;
-      points: number;
-      description: string;
-      event_code: string;
-      event_meta: unknown;
-      reference_id: string;
-      balance_after: number | null;
-      created_at: Date;
-    }>(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'earn', $3, $4, 'watch_episode', $5::jsonb, $6, $7, NOW())
-       ON CONFLICT (reference_id) DO NOTHING
-       RETURNING id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at`,
-      [
-        ledgerId,
-        input.userId,
-        bonusAmount,
-        desc.slice(0, 240),
-        JSON.stringify(epMeta),
-        referenceId,
-        balanceAfter,
-      ]
-    );
-
-    if (inserted.rows.length === 0) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'duplicate_claim', episodeNumber: epNum, summary };
-    }
-
-    await client.query(
-      `INSERT INTO rewarded_episodes (user_id, provider, drama_id, episode_number, points_awarded, session_token, ledger_id, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-       ON CONFLICT (user_id, provider, drama_id, episode_number) DO NOTHING`,
-      [
-        input.userId,
-        cleanProvider,
-        cleanDramaId,
-        epNum,
-        bonusAmount,
-        sessionRow?.session_token || cleanSessionToken,
-        ledgerId,
-      ]
-    );
-
-    const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg, timeZone);
-    await client.query('COMMIT');
-    return {
-      ok: true,
-      episodeNumber: epNum,
-      awardedPoints: bonusAmount,
-      entry: mapLedgerRow(inserted.rows[0]),
-      summary,
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure
-    }
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] claimEpisodeBonusInDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export async function grantFirstLoginBonusIfEligibleInDb(input: {
-  userId: string;
-  displayName?: string;
-}): Promise<{
-  granted: boolean;
-  points: number;
-  dbConnected: boolean;
-  entry?: PointsLedgerRecord;
-}> {
-  const cleanUserId = String(input.userId || '').trim();
-  if (!cleanUserId) {
-    return { granted: false, points: 0, dbConnected: false };
-  }
-
-  const activePool = getPool();
-  if (!activePool || !(await ensureDatabaseReady()) || !dbAvailable) {
-    return { granted: false, points: 0, dbConnected: false };
-  }
-
-  const cfg = getPayoutRuntimeConfig();
-  const bonusPoints = Math.max(0, Math.floor(cfg.firstLoginBonusPoints || 0));
-  if (bonusPoints <= 0) {
-    return { granted: false, points: 0, dbConnected: true };
-  }
-
-  const referenceId = `welcome_login:${cleanUserId}`;
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${cleanUserId}`,
-    ]);
-
-    const secSigRes = await client.query<{ risk_flag: string }>(
-      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1`,
-      [cleanUserId]
-    );
-    if (hasBlockingAntiCheatRiskFlag(secSigRes.rows[0]?.risk_flag)) {
-      await client.query('COMMIT');
-      return { granted: false, points: 0, dbConnected: true };
-    }
-
-    const existing = await client.query<{ id: string }>(
-      `SELECT id FROM points_ledger WHERE reference_id = $1 LIMIT 1`,
-      [referenceId]
-    );
-    if (existing.rows.length > 0) {
-      await client.query('COMMIT');
-      return { granted: false, points: 0, dbConnected: true };
-    }
-
-    const balRes = await client.query<{ balance: string }>(
-      `SELECT (COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) - COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0))::text AS balance FROM points_ledger WHERE user_id = $1`,
-      [cleanUserId]
-    );
-    const currentBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
-    const balanceAfter = currentBalance + bonusPoints;
-    const ledgerId = crypto.randomUUID();
-    const description = `Bonus Login Pertama (+${bonusPoints.toLocaleString('id-ID')} Poin)`;
-    const welcomeMeta: PointsLedgerEventMeta = {};
-
-    const inserted = await client.query<{
-      id: string;
-      user_id: string;
-      type: string;
-      points: number;
-      description: string;
-      event_code: string;
-      event_meta: unknown;
-      reference_id: string;
-      balance_after: number | null;
-      created_at: Date;
-    }>(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'earn', $3, $4, 'welcome_login', $5::jsonb, $6, $7, NOW())
-       ON CONFLICT (reference_id) DO NOTHING
-       RETURNING id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at`,
-      [
-        ledgerId,
-        cleanUserId,
-        bonusPoints,
-        description,
-        JSON.stringify(welcomeMeta),
-        referenceId,
-        balanceAfter,
-      ]
-    );
-
-    await client.query('COMMIT');
-    if (inserted.rows.length === 0) {
-      return { granted: false, points: 0, dbConnected: true };
-    }
-    return {
-      granted: true,
-      points: bonusPoints,
-      dbConnected: true,
-      entry: mapLedgerRow(inserted.rows[0]),
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure
-    }
-    console.warn(
-      '[PostgreSQL] grantFirstLoginBonusIfEligibleInDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    return { granted: false, points: 0, dbConnected: false };
-  } finally {
-    client?.release();
-  }
-}
-
-export async function claimPointsInDb(input: {
-  userId: string;
-  amount: number;
-  description: string;
-  referenceId: string;
-  displayName?: string;
-}): Promise<{
-  ok: boolean;
-  reason?:
-    | 'duplicate_claim'
-    | 'cooldown_active'
-    | 'daily_cap_reached'
-    | 'invalid_amount'
-    | 'watch_duration_insufficient'
-    | 'anti_cheat_blocked';
-  cooldownSecondsRemaining?: number;
-  entry?: PointsLedgerRecord;
-  summary: UserPointsSummary;
-}> {
-  if (input.referenceId.startsWith('checkin:')) {
-    return claimDailyCheckinInDb({
-      userId: input.userId,
-      displayName: input.displayName,
-    });
-  }
-  const summary = await getUserPointsSummaryFromDb(input.userId);
-  return { ok: false, reason: 'invalid_amount', summary };
-}
-
-export async function createPayoutRequestInDb(input: {
-  userId: string;
-  pointsSpent: number;
-  method: PayoutMethod;
-  bankCode?: string;
-  network?: string;
-  destinationAccount: string;
-  accountHolderName: string;
-  idempotencyKey?: string;
-  displayName?: string;
-}): Promise<{
-  ok: boolean;
-  deduplicated?: boolean;
-  reason?: 'legacy_payout_removed' | 'below_minimum' | 'insufficient_balance' | 'invalid_amount' | 'invalid_method_details';
-  minRequiredPoints?: number;
-  payout?: PayoutRequestRecord;
-  summary: UserPointsSummary;
-}> {
-  const summary = await getUserPointsSummaryFromDb(input.userId);
-  return {
-    ok: false,
-    reason: 'legacy_payout_removed',
-    summary,
-  };
-}
-
-async function _deprecatedCreatePayoutRequestUnused(input: {
-  userId: string;
-  pointsSpent: number;
-  method: PayoutMethod;
-  bankCode?: string;
-  network?: string;
-  destinationAccount: string;
-  accountHolderName: string;
-  idempotencyKey?: string;
-  displayName?: string;
-}): Promise<{
-  ok: boolean;
-  deduplicated?: boolean;
-  reason?: 'below_minimum' | 'insufficient_balance' | 'invalid_amount' | 'invalid_method_details';
-  minRequiredPoints?: number;
-  payout?: PayoutRequestRecord;
-  summary: UserPointsSummary;
-}> {
-  const cfg = getPayoutRuntimeConfig();
-  const pointsSpent = Math.floor(input.pointsSpent);
-  if (!Number.isFinite(pointsSpent) || pointsSpent <= 0) {
-    const summary = await getUserPointsSummaryFromDb(input.userId);
-    return { ok: false, reason: 'invalid_amount', summary };
-  }
-
-  const currency = getCurrencyForMethod(input.method);
-  const minRequiredPoints = 0;
-  const { usdAmount, idrAmount, fxRateUsed } = computePointsConversion(
-    pointsSpent,
-    cfg
-  );
-
-  if (pointsSpent <= 0) {
-    const summary = await getUserPointsSummaryFromDb(input.userId);
-    return {
-      ok: false,
-      reason: 'below_minimum',
-      minRequiredPoints,
-      summary,
-    };
-  }
-
-  const cleanBankCode =
-    input.method === 'bank_transfer'
-      ? String(input.bankCode || '').trim().toUpperCase().slice(0, 24)
-      : '';
-  if (
-    input.method === 'bank_transfer' &&
-    !INDONESIAN_BANK_OPTIONS.some((b) => b.code === cleanBankCode)
-  ) {
-    const summary = await getUserPointsSummaryFromDb(input.userId);
-    return { ok: false, reason: 'invalid_method_details', summary };
-  }
-
-  const cleanNetwork = input.method.startsWith('usdt_')
-    ? String(
-        input.network ||
-          (input.method === 'usdt_trc20'
-            ? 'TRC20'
-            : input.method === 'usdt_bep20'
-            ? 'BEP20'
-            : input.method === 'usdt_erc20'
-            ? 'ERC20'
-            : 'Polygon')
-      )
-        .trim()
-        .slice(0, 24)
-    : '';
-
-  const methodMeta = getMethodMetadata(input.method, cleanBankCode);
-  const cleanDest = input.destinationAccount.trim().slice(0, 160);
-  const cleanHolder = input.accountHolderName.trim().slice(0, 100);
-  const cleanIdemKey = String(input.idempotencyKey || '')
-    .trim()
-    .replace(/[^a-zA-Z0-9:_-]/g, '')
-    .slice(0, 80);
-
-  const activePool = await requirePointsDbPool();
-  let client: PoolClient | null = null;
-  try {
-    client = await activePool.connect();
-    await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `points:${input.userId}`,
-    ]);
-
-    if (cleanIdemKey) {
-      const existingByIdem = await client.query<{
-        id: string;
-        user_id: string;
-        points_spent: number;
-        usd_amount: string;
-        idr_amount: string;
-        fx_rate_used: string;
-        currency: string;
-        method: string;
-        bank_code: string;
-        network: string;
-        destination_account: string;
-        account_holder_name: string;
-        status: string;
-        admin_note: string;
-        idempotency_key: string | null;
-        risk_flag: string;
-        suspicious_reason: string;
-        created_at: Date;
-        updated_at: Date;
-      }>(
-        `SELECT id, user_id, points_spent, usd_amount, idr_amount, fx_rate_used,
-                currency, method, bank_code, network, destination_account, account_holder_name,
-                status, admin_note, idempotency_key, risk_flag, suspicious_reason, created_at, updated_at
-         FROM payout_requests
-         WHERE user_id = $1 AND idempotency_key = $2
-         LIMIT 1`,
-        [input.userId, cleanIdemKey]
-      );
-      if (existingByIdem.rows[0]) {
-        const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg);
-        await client.query('COMMIT');
-        return {
-          ok: true,
-          deduplicated: true,
-          payout: mapPayoutRow(existingByIdem.rows[0], true),
-          summary,
-        };
-      }
-    }
-
-    const balRes = await client.query<{ balance: string }>(
-      `SELECT (
-         COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-         COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)
-       )::text AS balance
-       FROM points_ledger
-       WHERE user_id = $1`,
-      [input.userId]
-    );
-    const balance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
-    if (balance < pointsSpent) {
-      const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg);
-      await client.query('COMMIT');
-      return { ok: false, reason: 'insufficient_balance', summary };
-    }
-
-    // Multi-account destination & existing risk check
-    const sharedDestRes = await client.query<{ user_id: string }>(
-      `SELECT DISTINCT user_id
-       FROM payout_requests
-       WHERE LOWER(destination_account) = LOWER($1) AND user_id <> $2
-       LIMIT 5`,
-      [cleanDest, input.userId]
-    );
-    const signalRes = await client.query<{
-      sec_risk: string | null;
-      sec_reason: string | null;
-      tel_risk: string | null;
-      tel_reason: string | null;
-    }>(
-      `SELECT s.risk_flag AS sec_risk, s.suspicious_reason AS sec_reason,
-              t.risk_flag AS tel_risk, t.suspicious_reason AS tel_reason
-       FROM (SELECT $1::text AS uid) base
-       LEFT JOIN user_security_signals s ON s.user_id = base.uid
-       LEFT JOIN watch_telemetry t ON t.user_id = base.uid`,
-      [input.userId]
-    );
-
-    const sigRow = signalRes.rows[0];
-    const flags: string[] = getBlockingRiskFlagList(
-      sigRow?.sec_risk,
-      sigRow?.tel_risk
-    );
-    const reasons: string[] = [];
-    if (flags.length > 0) {
-      if (sigRow?.sec_reason && !sigRow.sec_reason.includes('IP subnet in 24h')) {
-        reasons.push(sigRow.sec_reason);
-      }
-      if (sigRow?.tel_reason && !reasons.includes(sigRow.tel_reason)) {
-        reasons.push(sigRow.tel_reason);
-      }
-    }
-
-    if (sharedDestRes.rows.length > 0) {
-      flags.push('shared_destination_account');
-      reasons.push(
-        `Destination account shared with ${sharedDestRes.rows.length} other account(s)`
-      );
-      await client.query(
-        `INSERT INTO user_security_signals (user_id, risk_flag, suspicious_reason, last_seen_at)
-         VALUES ($1, $2, $3, NOW())
-         ON CONFLICT (user_id) DO UPDATE SET
-           risk_flag = CASE WHEN user_security_signals.risk_flag = '' THEN EXCLUDED.risk_flag ELSE user_security_signals.risk_flag || ',shared_destination_account' END,
-           suspicious_reason = CASE WHEN user_security_signals.suspicious_reason = '' THEN EXCLUDED.suspicious_reason ELSE user_security_signals.suspicious_reason || '; ' || EXCLUDED.suspicious_reason END,
-           last_seen_at = NOW()`,
-        [
-          input.userId,
-          'shared_destination_account',
-          'Destination account previously used by another user',
-        ]
-      );
-      const otherUids = sharedDestRes.rows.map((r) => r.user_id);
-      await client.query(
-        `UPDATE referrals
-         SET status = 'rejected_fraud',
-             risk_flag = 'shared_payout_destination',
-             suspicious_reason = 'Referee and referrer share identical payout destination account',
-             updated_at = NOW()
-         WHERE (referee_uid = $1 AND referrer_uid = ANY($2::text[]))
-            OR (referrer_uid = $1 AND referee_uid = ANY($2::text[]))`,
-        [input.userId, otherUids]
-      );
-    }
-
-    const riskFlag = Array.from(new Set(flags)).join(',').slice(0, 120);
-    const suspiciousReason = Array.from(new Set(reasons)).join('; ').slice(0, 300);
-
-    const payoutId = crypto.randomUUID();
-    const ledgerId = crypto.randomUUID();
-    const refId = `payout:${payoutId}`;
-    const balanceAfter = Math.max(0, balance - pointsSpent);
-
-    const payoutRes = await client.query<{
-      id: string;
-      user_id: string;
-      points_spent: number;
-      usd_amount: string;
-      idr_amount: string;
-      fx_rate_used: string;
-      currency: string;
-      method: string;
-      bank_code: string;
-      network: string;
-      destination_account: string;
-      account_holder_name: string;
-      status: string;
-      admin_note: string;
-      idempotency_key: string | null;
-      risk_flag: string;
-      suspicious_reason: string;
-      created_at: Date;
-      updated_at: Date;
-    }>(
-      `INSERT INTO payout_requests (
-         id, user_id, points_spent, usd_amount, idr_amount, fx_rate_used,
-         currency, method, bank_code, network, destination_account, account_holder_name,
-         status, admin_note, idempotency_key, risk_flag, suspicious_reason, created_at, updated_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', '', NULLIF($13, ''), $14, $15, NOW(), NOW())
-       RETURNING id, user_id, points_spent, usd_amount, idr_amount, fx_rate_used,
-                 currency, method, bank_code, network, destination_account, account_holder_name,
-                 status, admin_note, idempotency_key, risk_flag, suspicious_reason, created_at, updated_at`,
-      [
-        payoutId,
-        input.userId,
-        pointsSpent,
-        usdAmount,
-        idrAmount,
-        fxRateUsed,
-        currency,
-        input.method,
-        cleanBankCode,
-        cleanNetwork,
-        cleanDest,
-        cleanHolder,
-        cleanIdemKey,
-        riskFlag,
-        suspiciousReason,
-      ]
-    );
-
-    const payoutLedgerMeta: PointsLedgerEventMeta = {
-      methodLabel: methodMeta.label,
-      currency,
-      payoutId: payoutId.slice(0, 8),
-    };
-    await client.query(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'redeem', $3, $4, 'payout_request', $5::jsonb, $6, $7, NOW())`,
-      [
-        ledgerId,
-        input.userId,
-        pointsSpent,
-        `Penarikan ${methodMeta.label} (${currency})`,
-        JSON.stringify(payoutLedgerMeta),
-        refId,
-        balanceAfter,
-      ]
-    );
-
-    const summary = await queryUserPointsSummaryOnClient(client, input.userId, cfg);
-    await client.query('COMMIT');
-    return {
-      ok: true,
-      payout: payoutRes.rows[0] ? mapPayoutRow(payoutRes.rows[0], true) : undefined,
-      summary,
-    };
-  } catch (err) {
-    try {
-      await client?.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure
-    }
-    if (err instanceof DatabaseUnavailableError) throw err;
-    console.warn(
-      '[PostgreSQL] createPayoutRequestInDb failed:',
-      sanitizeDbErrorMessage(err)
-    );
-    throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
-  } finally {
-    client?.release();
-  }
-}
-
-export interface AdminPayoutRequestView extends PayoutRequestRecord {
+export interface AdminGramClaimView extends GramClaimHistoryRecord {
   userName?: string;
   userEmail?: string;
   verifiedWatchSeconds: number;
@@ -7925,11 +5589,11 @@ export interface AdminPayoutRequestView extends PayoutRequestRecord {
   signalSuspiciousReason?: string;
 }
 
-export async function listAdminPayoutRequestsFromDb(options?: {
+export async function listAdminGramClaimsFromDb(options?: {
   status?: string;
   limit?: number;
   offset?: number;
-}): Promise<{ items: AdminPayoutRequestView[]; total: number }> {
+}): Promise<{ items: AdminGramClaimView[]; total: number }> {
   const safeStatus = String(options?.status || 'all').trim().toLowerCase();
   const hasFilter = VALID_PAYOUT_STATUSES.has(safeStatus);
   const safeLimit = Math.min(200, Math.max(1, Number(options?.limit) || 50));
@@ -7941,28 +5605,19 @@ export async function listAdminPayoutRequestsFromDb(options?: {
     client = await activePool.connect();
     const countRes = await client.query<{ cnt: string }>(
       hasFilter
-        ? `SELECT COUNT(*)::text AS cnt FROM payout_requests WHERE status = $1`
-        : `SELECT COUNT(*)::text AS cnt FROM payout_requests`,
+        ? `SELECT COUNT(*)::text AS cnt FROM gram_claims WHERE status = $1`
+        : `SELECT COUNT(*)::text AS cnt FROM gram_claims`,
       hasFilter ? [safeStatus] : []
     );
     const listRes = await client.query<{
       id: string;
       user_id: string;
-      points_spent: number;
-      usd_amount: string;
-      idr_amount: string;
-      fx_rate_used: string;
-      currency: string;
+      gram_micros: string | number;
       method: string;
-      bank_code: string;
-      network: string;
       destination_account: string;
       account_holder_name: string;
       status: string;
-      admin_note: string;
-      idempotency_key: string | null;
-      risk_flag: string;
-      suspicious_reason: string;
+      note: string;
       created_at: Date;
       updated_at: Date;
       user_name: string | null;
@@ -7974,7 +5629,7 @@ export async function listAdminPayoutRequestsFromDb(options?: {
       signal_suspicious_reason: string | null;
     }>(
       hasFilter
-        ? `SELECT p.*,
+        ? `SELECT c.*,
                   u.display_name AS user_name,
                   u.email AS user_email,
                   COALESCE(t.verified_watch_seconds, 0) AS verified_watch_seconds,
@@ -7982,14 +5637,14 @@ export async function listAdminPayoutRequestsFromDb(options?: {
                   COALESCE(t.concurrent_tab_strikes, 0) AS concurrent_tab_strikes,
                   COALESCE(NULLIF(s.risk_flag, ''), t.risk_flag, '') AS signal_risk_flag,
                   COALESCE(NULLIF(s.suspicious_reason, ''), t.suspicious_reason, '') AS signal_suspicious_reason
-           FROM payout_requests p
-           LEFT JOIN users u ON u.uid = p.user_id
-           LEFT JOIN watch_telemetry t ON t.user_id = p.user_id
-           LEFT JOIN user_security_signals s ON s.user_id = p.user_id
-           WHERE p.status = $1
-           ORDER BY p.created_at DESC
+           FROM gram_claims c
+           LEFT JOIN users u ON u.uid = c.user_id
+           LEFT JOIN watch_telemetry t ON t.user_id = c.user_id
+           LEFT JOIN user_security_signals s ON s.user_id = c.user_id
+           WHERE c.status = $1
+           ORDER BY c.created_at DESC
            LIMIT $2 OFFSET $3`
-        : `SELECT p.*,
+        : `SELECT c.*,
                   u.display_name AS user_name,
                   u.email AS user_email,
                   COALESCE(t.verified_watch_seconds, 0) AS verified_watch_seconds,
@@ -7997,11 +5652,11 @@ export async function listAdminPayoutRequestsFromDb(options?: {
                   COALESCE(t.concurrent_tab_strikes, 0) AS concurrent_tab_strikes,
                   COALESCE(NULLIF(s.risk_flag, ''), t.risk_flag, '') AS signal_risk_flag,
                   COALESCE(NULLIF(s.suspicious_reason, ''), t.suspicious_reason, '') AS signal_suspicious_reason
-           FROM payout_requests p
-           LEFT JOIN users u ON u.uid = p.user_id
-           LEFT JOIN watch_telemetry t ON t.user_id = p.user_id
-           LEFT JOIN user_security_signals s ON s.user_id = p.user_id
-           ORDER BY p.created_at DESC
+           FROM gram_claims c
+           LEFT JOIN users u ON u.uid = c.user_id
+           LEFT JOIN watch_telemetry t ON t.user_id = c.user_id
+           LEFT JOIN user_security_signals s ON s.user_id = c.user_id
+           ORDER BY c.created_at DESC
            LIMIT $1 OFFSET $2`,
       hasFilter ? [safeStatus, safeLimit, safeOffset] : [safeLimit, safeOffset]
     );
@@ -8009,21 +5664,20 @@ export async function listAdminPayoutRequestsFromDb(options?: {
     return {
       total: Number(countRes.rows[0]?.cnt) || listRes.rows.length,
       items: listRes.rows.map((r) => ({
-        ...mapPayoutRow(r, false),
+        ...mapGramClaimRow(r, false),
         userName: r.user_name || undefined,
         userEmail: r.user_email || undefined,
         verifiedWatchSeconds: Math.max(0, Number(r.verified_watch_seconds) || 0),
         fastDeltaStrikes: Math.max(0, Number(r.fast_delta_strikes) || 0),
         concurrentTabStrikes: Math.max(0, Number(r.concurrent_tab_strikes) || 0),
-        signalRiskFlag: r.signal_risk_flag || r.risk_flag || '',
-        signalSuspiciousReason:
-          r.signal_suspicious_reason || r.suspicious_reason || '',
+        signalRiskFlag: r.signal_risk_flag || '',
+        signalSuspiciousReason: r.signal_suspicious_reason || '',
       })),
     };
   } catch (err) {
     if (err instanceof DatabaseUnavailableError) throw err;
     console.warn(
-      '[PostgreSQL] listAdminPayoutRequestsFromDb failed:',
+      '[PostgreSQL] listAdminGramClaimsFromDb failed:',
       sanitizeDbErrorMessage(err)
     );
     throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
@@ -8039,14 +5693,14 @@ const FINAL_PAYOUT_STATUSES: ReadonlySet<string> = new Set([
   'failed',
 ]);
 
-export async function updateAdminPayoutStatusInDb(input: {
-  payoutId: string;
+export async function updateAdminGramClaimStatusInDb(input: {
+  claimId: string;
   status: 'processing' | 'approved' | 'paid' | 'completed' | 'rejected' | 'failed';
   adminNote?: string;
 }): Promise<{
   ok: boolean;
   reason?: 'not_found' | 'already_finalized' | 'invalid_transition';
-  payout?: PayoutRequestRecord;
+  payout?: GramClaimHistoryRecord;
   refunded?: boolean;
   idempotent?: boolean;
 }> {
@@ -8060,25 +5714,16 @@ export async function updateAdminPayoutStatusInDb(input: {
     const existingRes = await client.query<{
       id: string;
       user_id: string;
-      points_spent: number;
-      usd_amount: string;
-      idr_amount: string;
-      fx_rate_used: string;
-      currency: string;
+      gram_micros: string | number;
       method: string;
-      bank_code: string;
-      network: string;
       destination_account: string;
       account_holder_name: string;
       status: string;
-      admin_note: string;
-      idempotency_key: string | null;
-      risk_flag: string;
-      suspicious_reason: string;
+      note: string;
       created_at: Date;
       updated_at: Date;
-    }>(`SELECT * FROM payout_requests WHERE id = $1 FOR UPDATE`, [
-      input.payoutId,
+    }>(`SELECT * FROM gram_claims WHERE id = $1 FOR UPDATE`, [
+      input.claimId,
     ]);
 
     const row = existingRes.rows[0];
@@ -8092,7 +5737,7 @@ export async function updateAdminPayoutStatusInDb(input: {
       return {
         ok: false,
         reason: 'already_finalized',
-        payout: mapPayoutRow(row, false),
+        payout: mapGramClaimRow(row, false),
       };
     }
 
@@ -8100,7 +5745,7 @@ export async function updateAdminPayoutStatusInDb(input: {
       await client.query('COMMIT');
       return {
         ok: true,
-        payout: mapPayoutRow(row, false),
+        payout: mapGramClaimRow(row, false),
         refunded: false,
         idempotent: true,
       };
@@ -8111,7 +5756,7 @@ export async function updateAdminPayoutStatusInDb(input: {
       return {
         ok: false,
         reason: 'invalid_transition',
-        payout: mapPayoutRow(row, false),
+        payout: mapGramClaimRow(row, false),
       };
     }
 
@@ -8122,73 +5767,41 @@ export async function updateAdminPayoutStatusInDb(input: {
     const updatedRes = await client.query<{
       id: string;
       user_id: string;
-      points_spent: number;
-      usd_amount: string;
-      idr_amount: string;
-      fx_rate_used: string;
-      currency: string;
+      gram_micros: string | number;
       method: string;
-      bank_code: string;
-      network: string;
       destination_account: string;
       account_holder_name: string;
       status: string;
-      admin_note: string;
-      idempotency_key: string | null;
-      risk_flag: string;
-      suspicious_reason: string;
+      note: string;
       created_at: Date;
       updated_at: Date;
     }>(
-      `UPDATE payout_requests
+      `UPDATE gram_claims
        SET status = $2,
-           admin_note = CASE WHEN $3 <> '' THEN $3 ELSE admin_note END,
+           note = CASE WHEN $3 <> '' THEN $3 ELSE note END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [input.payoutId, input.status, cleanNote]
+      [input.claimId, input.status, cleanNote]
     );
 
     let refunded = false;
     if (input.status === 'rejected' || input.status === 'failed') {
-      const balRes = await client.query<{ balance: string }>(
-        `SELECT (
-           COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-           COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)
-         )::text AS balance
-         FROM points_ledger
-         WHERE user_id = $1`,
-        [row.user_id]
+      const gramRefundMicros = Math.max(1, Number(row.gram_micros) || 0);
+      const refundUser = await client.query(
+        `UPDATE users
+         SET gram_balance_micros = COALESCE(gram_balance_micros, 0) + $2,
+             updated_at = NOW()
+         WHERE uid = $1`,
+        [row.user_id, gramRefundMicros]
       );
-      const currentBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
-      const spendPts = Math.max(1, Number(row.points_spent) || 1);
-      const refundRef = `refund:payout:${row.id}`;
-      const refundStatus = input.status === 'failed' ? 'failed' : 'rejected';
-      const refundMeta: PointsLedgerEventMeta = {
-        payoutStatus: refundStatus,
-        payoutId: row.id.slice(0, 8),
-      };
-      const refundInsert = await client.query(
-        `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-         VALUES ($1, $2, 'earn', $3, $4, 'payout_refund', $5::jsonb, $6, $7, NOW())
-         ON CONFLICT (reference_id) DO NOTHING`,
-        [
-          crypto.randomUUID(),
-          row.user_id,
-          spendPts,
-          `Pengembalian Poin (${input.status === 'failed' ? 'Penarikan Gagal' : 'Ditolak'}) #${row.id.slice(0, 8)}`,
-          JSON.stringify(refundMeta),
-          refundRef,
-          currentBalance + spendPts,
-        ]
-      );
-      refunded = (refundInsert.rowCount ?? 0) > 0;
+      refunded = (refundUser.rowCount ?? 0) > 0;
     }
 
     await client.query('COMMIT');
     return {
       ok: true,
-      payout: updatedRes.rows[0] ? mapPayoutRow(updatedRes.rows[0], false) : undefined,
+      payout: updatedRes.rows[0] ? mapGramClaimRow(updatedRes.rows[0], false) : undefined,
       refunded,
     };
   } catch (err) {
@@ -8199,7 +5812,7 @@ export async function updateAdminPayoutStatusInDb(input: {
     }
     if (err instanceof DatabaseUnavailableError) throw err;
     console.warn(
-      '[PostgreSQL] updateAdminPayoutStatusInDb failed:',
+      '[PostgreSQL] updateAdminGramClaimStatusInDb failed:',
       sanitizeDbErrorMessage(err)
     );
     throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
@@ -8504,7 +6117,6 @@ export async function bindReferralForUserInDb(input: {
 }): Promise<{
   bound: boolean;
   status?: ReferralStatus;
-  bindBonusAwarded?: number;
   reason?:
     | 'invalid_code'
     | 'self_referral'
@@ -8573,16 +6185,12 @@ export async function bindReferralForUserInDb(input: {
     }
 
     const activityCheck = await client.query<{
-      ledger_cnt: string;
       watch_sec: number | null;
     }>(
-      `SELECT
-         (SELECT COUNT(*)::text FROM points_ledger WHERE user_id = $1) AS ledger_cnt,
-         (SELECT verified_watch_seconds FROM watch_telemetry WHERE user_id = $1) AS watch_sec`,
+      `SELECT verified_watch_seconds AS watch_sec FROM watch_telemetry WHERE user_id = $1`,
       [input.refereeUid]
     );
     if (
-      (Number(activityCheck.rows[0]?.ledger_cnt) || 0) > ANTI_CHEAT_DEFAULTS.newAccountMaxLedgerEntries ||
       (Number(activityCheck.rows[0]?.watch_sec) || 0) >= ANTI_CHEAT_DEFAULTS.newAccountMaxWatchSeconds
     ) {
       await client.query('COMMIT');
@@ -8637,14 +6245,13 @@ export async function bindReferralForUserInDb(input: {
            referee_ip_hash, referee_subnet_hash, referee_ua_hash, referee_device_hash,
            risk_flag, suspicious_reason, created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, 'rejected_fraud', $5, $6, $7, $8, $9, 'self_referral_signal_match', $10, NOW(), NOW())
+         VALUES ($1, $2, $3, $4, 'rejected_fraud', 0, $5, $6, $7, $8, 'self_referral_signal_match', $9, NOW(), NOW())
          ON CONFLICT (referee_uid) DO NOTHING`,
         [
           crypto.randomUUID(),
           referrerUid,
           input.refereeUid,
           cleanCode,
-          cfg.referralBonusPoints,
           input.ipHash.slice(0, 64),
           input.subnetHash.slice(0, 64),
           input.uaHash.slice(0, 64),
@@ -8683,20 +6290,19 @@ export async function bindReferralForUserInDb(input: {
       return { bound: false, reason: 'weekly_limit' };
     }
 
-    const bindInsert = await client.query(
+    await client.query(
       `INSERT INTO referrals (
          id, referrer_uid, referee_uid, referral_code, status, bonus_points,
          referee_ip_hash, referee_subnet_hash, referee_ua_hash, referee_device_hash,
          risk_flag, suspicious_reason, created_at, updated_at
        )
-       VALUES ($1, $2, $3, $4, 'pending_watch', $5, $6, $7, $8, $9, '', '', NOW(), NOW())
+       VALUES ($1, $2, $3, $4, 'pending_watch', 0, $5, $6, $7, $8, '', '', NOW(), NOW())
        ON CONFLICT (referee_uid) DO NOTHING`,
       [
         crypto.randomUUID(),
         referrerUid,
         input.refereeUid,
         cleanCode,
-        cfg.referralBonusPoints,
         input.ipHash.slice(0, 64),
         input.subnetHash.slice(0, 64),
         input.uaHash.slice(0, 64),
@@ -8704,44 +6310,8 @@ export async function bindReferralForUserInDb(input: {
       ]
     );
 
-    let bindBonusAwarded = 0;
-    const bindBonusPoints = Math.max(0, Math.floor(cfg.bindReferralBonusPoints || 0));
-    if ((bindInsert.rowCount ?? 0) > 0 && bindBonusPoints > 0) {
-      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-        `points:${input.refereeUid}`,
-      ]);
-      const balRes = await client.query<{ balance: string }>(
-        `SELECT (
-           COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-           COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)
-         )::text AS balance
-         FROM points_ledger
-         WHERE user_id = $1`,
-        [input.refereeUid]
-      );
-      const currentBalance = Math.max(0, Number(balRes.rows[0]?.balance) || 0);
-      const bindMeta: PointsLedgerEventMeta = { referralCode: cleanCode };
-      const bindLedgerRes = await client.query(
-        `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-         VALUES ($1, $2, 'earn', $3, $4, 'referral_bind', $5::jsonb, $6, $7, NOW())
-         ON CONFLICT (reference_id) DO NOTHING`,
-        [
-          crypto.randomUUID(),
-          input.refereeUid,
-          bindBonusPoints,
-          `Bonus Bind Referral (${cleanCode})`,
-          JSON.stringify(bindMeta),
-          `referral:bind:${input.refereeUid}`,
-          currentBalance + bindBonusPoints,
-        ]
-      );
-      if ((bindLedgerRes.rowCount ?? 0) > 0) {
-        bindBonusAwarded = bindBonusPoints;
-      }
-    }
-
     await client.query('COMMIT');
-    return { bound: true, status: 'pending_watch', bindBonusAwarded };
+    return { bound: true, status: 'pending_watch' };
   } catch (err) {
     try {
       await client?.query('ROLLBACK');
@@ -8759,231 +6329,7 @@ export async function bindReferralForUserInDb(input: {
   }
 }
 
-interface WatchMissionGrantResult {
-  awardedWatchPoints: number;
-  todayWatchPointsEarned: number;
-  pointsBalance: number | null;
-  levelInfo?: AccountLevelStatus;
-}
 
-async function getQuickPointsStatePg(
-  client: PoolClient,
-  userId: string,
-  periodStartAt: Date,
-  nextResetAt: Date
-): Promise<{
-  balance: number;
-  lifetimeEarnedForLevel: number;
-  todayEarned: number;
-  todayWatchPointsEarned: number;
-}> {
-  const res = await client.query<{
-    total_earned: string;
-    lifetime_earned_for_level: string;
-    total_redeemed: string;
-    today_earned: string;
-    today_watch_points: string;
-  }>(
-    `SELECT
-       COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0)::text AS total_earned,
-       COALESCE(SUM(CASE WHEN type = 'earn' AND reference_id NOT LIKE 'refund:payout:%' THEN points ELSE 0 END), 0)::text AS lifetime_earned_for_level,
-       COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)::text AS total_redeemed,
-       COALESCE(SUM(
-         CASE
-           WHEN type = 'earn'
-            AND reference_id NOT LIKE 'refund:payout:%'
-            AND reference_id NOT LIKE 'welcome_login:%'
-            AND created_at >= $2
-            AND created_at < $3
-           THEN points
-           ELSE 0
-         END
-       ), 0)::text AS today_earned,
-       COALESCE(SUM(
-         CASE
-           WHEN type = 'earn'
-            AND (reference_id LIKE 'watch_min:%' OR reference_id LIKE 'mission_%')
-            AND created_at >= $2
-            AND created_at < $3
-           THEN points
-           ELSE 0
-         END
-       ), 0)::text AS today_watch_points
-     FROM points_ledger
-     WHERE user_id = $1`,
-    [userId, periodStartAt, nextResetAt]
-  );
-  const row = res.rows[0];
-  const totalEarned = Math.max(0, Number(row?.total_earned) || 0);
-  const lifetimeEarnedForLevel = Math.max(
-    0,
-    Number(row?.lifetime_earned_for_level ?? row?.total_earned) || 0
-  );
-  const totalRedeemed = Math.max(0, Number(row?.total_redeemed) || 0);
-  return {
-    balance: Math.max(0, totalEarned - totalRedeemed),
-    lifetimeEarnedForLevel,
-    todayEarned: Math.max(0, Number(row?.today_earned) || 0),
-    todayWatchPointsEarned: Math.max(0, Number(row?.today_watch_points) || 0),
-  };
-}
-
-async function grantWatchMissionPointsPg(
-  client: PoolClient,
-  userId: string,
-  todayKey: string,
-  periodStartAt: Date,
-  nextResetAt: Date,
-  todayWatchSeconds: number,
-  verifiedWatchSeconds: number,
-  cfg: PayoutRuntimeConfig,
-  shouldAward: boolean
-): Promise<WatchMissionGrantResult> {
-  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-    `points:${userId}`,
-  ]);
-
-  const initial = await getQuickPointsStatePg(client, userId, periodStartAt, nextResetAt);
-  const initialLevel = resolveAccountLevelStatus(
-    initial.lifetimeEarnedForLevel,
-    verifiedWatchSeconds,
-    cfg
-  );
-  if (!shouldAward) {
-    return {
-      awardedWatchPoints: 0,
-      todayWatchPointsEarned: initial.todayWatchPointsEarned,
-      pointsBalance: initial.balance,
-      levelInfo: initialLevel,
-    };
-  }
-
-  const maxMissionSec = Math.max(60, cfg.dailyMissionMaxWatchSeconds);
-  const cappedSeconds = Math.min(todayWatchSeconds, maxMissionSec);
-  const completedMinutes = Math.floor(cappedSeconds / 60);
-  if (completedMinutes <= 0) {
-    return {
-      awardedWatchPoints: 0,
-      todayWatchPointsEarned: initial.todayWatchPointsEarned,
-      pointsBalance: initial.balance,
-      levelInfo: initialLevel,
-    };
-  }
-
-  const existingRes = await client.query<{ reference_id: string; created_at?: Date }>(
-    `SELECT reference_id, created_at
-     FROM points_ledger
-     WHERE user_id = $1
-       AND (
-         reference_id LIKE $2
-         OR (reference_id LIKE $3 AND created_at >= $4 AND created_at < $5)
-       )`,
-    [userId, `watch_min:${userId}:${todayKey}:%`, `watch_min:${userId}:%`, periodStartAt, nextResetAt]
-  );
-  const existingRefs = new Set<string>();
-  const periodStartMs = periodStartAt.getTime();
-  const nextResetMs = nextResetAt.getTime();
-  for (const r of existingRes.rows) {
-    existingRefs.add(r.reference_id);
-    const createdMs = r.created_at instanceof Date ? r.created_at.getTime() : NaN;
-    if (Number.isFinite(createdMs) && createdMs >= periodStartMs && createdMs < nextResetMs) {
-      const mMatch = /:m(\d+)$/.exec(r.reference_id);
-      if (mMatch) {
-        existingRefs.add(`watch_min:${userId}:${todayKey}:m${mMatch[1]}`);
-      }
-    }
-  }
-
-  let remainingDaily = Math.max(0, cfg.maxDailyEarnPoints - initial.todayEarned);
-  let remainingDailyWatch = Math.max(
-    0,
-    cfg.maxDailyWatchPoints - initial.todayWatchPointsEarned
-  );
-  let awardedWatchPoints = 0;
-  let runningBalance = initial.balance;
-  let runningLifetimeEarned = initial.lifetimeEarnedForLevel;
-
-  const maxMinutes = Math.floor(maxMissionSec / 60);
-  const candidateMeta: Array<{
-    refId: string;
-    basePoints: number;
-    desc: string;
-    minute: number;
-  }> = [];
-
-  for (let m = 1; m <= Math.min(completedMinutes, maxMinutes); m += 1) {
-    candidateMeta.push({
-      refId: `watch_min:${userId}:${todayKey}:m${m}`,
-      basePoints: cfg.watchMinutePoints,
-      desc: `Misi Nonton Aktif (Menit ${m}/${maxMinutes})`,
-      minute: m,
-    });
-  }
-
-  for (const cand of candidateMeta) {
-    if (existingRefs.has(cand.refId)) continue;
-    const currentLevel = resolveAccountLevelStatus(
-      runningLifetimeEarned,
-      verifiedWatchSeconds,
-      cfg
-    );
-    const pointsToAward = Math.max(1, Math.round(cand.basePoints * currentLevel.multiplier));
-    if (
-      pointsToAward <= 0 ||
-      pointsToAward > remainingDaily ||
-      pointsToAward > remainingDailyWatch
-    ) {
-      continue;
-    }
-    const nextBalance = runningBalance + pointsToAward;
-    const descWithLevel =
-      currentLevel.level > 1
-        ? `${cand.desc} · ${currentLevel.tierName} ${currentLevel.multiplier}x`
-        : cand.desc;
-    const watchMinMeta: PointsLedgerEventMeta = {
-      minute: cand.minute,
-      maxMinutes,
-      level: currentLevel.level,
-      tierName: currentLevel.tierName,
-      multiplier: currentLevel.multiplier,
-    };
-    const ins = await client.query(
-      `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-       VALUES ($1, $2, 'earn', $3, $4, 'watch_minute', $5::jsonb, $6, $7, NOW())
-       ON CONFLICT (reference_id) DO NOTHING`,
-      [
-        crypto.randomUUID(),
-        userId,
-        pointsToAward,
-        descWithLevel,
-        JSON.stringify(watchMinMeta),
-        cand.refId,
-        nextBalance,
-      ]
-    );
-    if ((ins.rowCount ?? 0) > 0) {
-      existingRefs.add(cand.refId);
-      remainingDaily -= pointsToAward;
-      remainingDailyWatch -= pointsToAward;
-      awardedWatchPoints += pointsToAward;
-      runningBalance = nextBalance;
-      runningLifetimeEarned += pointsToAward;
-    }
-  }
-
-  const finalLevel = resolveAccountLevelStatus(
-    runningLifetimeEarned,
-    verifiedWatchSeconds,
-    cfg
-  );
-
-  return {
-    awardedWatchPoints,
-    todayWatchPointsEarned: initial.todayWatchPointsEarned + awardedWatchPoints,
-    pointsBalance: runningBalance,
-    levelInfo: finalLevel,
-  };
-}
 
 export async function startWatchSessionInDb(input: {
   userId: string;
@@ -9097,16 +6443,8 @@ export async function recordWatchHeartbeatInDb(input: {
   sessionWatchSeconds?: number;
   verifiedWatchSeconds: number;
   todayWatchSeconds: number;
-  awardedWatchPoints: number;
-  todayWatchPointsEarned: number;
-  dailyMissionMaxWatchSeconds: number;
-  pointsBalance: number | null;
-  levelInfo?: AccountLevelStatus;
-  referralQualified: boolean;
   referralSpinAwarded?: boolean;
-  referralOngoingBonusAwarded?: number;
   referralReferrerUid?: string;
-  referralOngoingStep?: number;
   riskFlag: string;
   antiCheatBlocked?: boolean;
   reason?:
@@ -9138,17 +6476,11 @@ export async function recordWatchHeartbeatInDb(input: {
       addedSeconds: 0,
       verifiedWatchSeconds: 0,
       todayWatchSeconds: 0,
-      awardedWatchPoints: 0,
-      todayWatchPointsEarned: 0,
-      dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-      pointsBalance: null,
-      referralQualified: false,
       riskFlag: '',
       reason: 'invalid_session',
     };
   }
 
-  // Ensure security signal is updated
   await recordUserSecuritySignalInDb({
     userId: input.userId,
     ipHash: input.ipHash,
@@ -9194,18 +6526,12 @@ export async function recordWatchHeartbeatInDb(input: {
       !sessRow.is_active ||
       (sessRow.expires_at instanceof Date && sessRow.expires_at.getTime() <= nowMs)
     ) {
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: false,
         addedSeconds: 0,
         verifiedWatchSeconds: 0,
         todayWatchSeconds: 0,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag: '',
         reason: 'invalid_session',
       };
@@ -9213,7 +6539,6 @@ export async function recordWatchHeartbeatInDb(input: {
 
     const sessionAccumSec = Math.max(0, Number(sessRow.accumulated_sec) || 0);
     if (hasSeq && incomingSeq <= Math.max(0, Number(sessRow.last_seq) || 0)) {
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: false,
@@ -9221,11 +6546,6 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds: 0,
         todayWatchSeconds: 0,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag: 'replay_attempt',
         reason: 'replay_blocked',
       };
@@ -9273,7 +6593,6 @@ export async function recordWatchHeartbeatInDb(input: {
     const lastMediaKey = row?.active_stream_media_key || '';
     const lastVideoSec = row ? Number(row.last_video_time_sec) || 0 : 0;
 
-    // 1. Concurrent stream lock across different browser tabs/sessions
     if (
       lastSessionId &&
       lastSessionId !== cleanSessionId &&
@@ -9296,7 +6615,6 @@ export async function recordWatchHeartbeatInDb(input: {
          WHERE user_id = $1`,
         [input.userId, concurrentStrikes, riskFlag.slice(0, 120), suspiciousReason.slice(0, 300)]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: false,
@@ -9304,17 +6622,11 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'concurrent_stream_detected',
       };
     }
 
-    // 2. Buffering, paused, or backgrounded tab -> release active lock & reset anchor without incrementing
     if (input.isBuffering || !input.isPlaying || !input.tabVisible) {
       await client.query(
         `INSERT INTO watch_telemetry (
@@ -9344,7 +6656,6 @@ export async function recordWatchHeartbeatInDb(input: {
           suspiciousReason,
         ]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: true,
@@ -9352,17 +6663,11 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: input.isBuffering ? 'buffering' : 'paused_or_hidden',
       };
     }
 
-    // 3. Playback speed guard (0.75x - 1.15x normal speed required) -> reset anchor
     if (
       safeRate > ANTI_CHEAT_DEFAULTS.maxPlaybackRate ||
       safeRate < ANTI_CHEAT_DEFAULTS.minPlaybackRate
@@ -9392,7 +6697,6 @@ export async function recordWatchHeartbeatInDb(input: {
           suspiciousReason,
         ]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: true,
@@ -9400,17 +6704,11 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'invalid_playback_speed',
       };
     }
 
-    // 4. First heartbeat for session, media switch, or post-pause resume -> establish baseline
     if (
       !row ||
       lastSessionId !== cleanSessionId ||
@@ -9454,7 +6752,6 @@ export async function recordWatchHeartbeatInDb(input: {
          WHERE session_token = $1`,
         [cleanSessionId, safeVideoTime]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: true,
@@ -9462,20 +6759,12 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'session_started',
       };
     }
 
-    // 5. Timestamp delta check (reject faster than real time)
     if (wallElapsedMs < ANTI_CHEAT_DEFAULTS.minHeartbeatIntervalSec * 1000 - 400) {
-      // Only penalize rapid automated bursts (< 8s); moderate network RTT jitter (8s-11.6s)
-      // is cleanly rejected without permanently flagging the user's account.
       if (wallElapsedMs < 8_000) {
         fastStrikes += 1;
         if (
@@ -9494,7 +6783,6 @@ export async function recordWatchHeartbeatInDb(input: {
           [input.userId, fastStrikes, riskFlag.slice(0, 120), suspiciousReason.slice(0, 300)]
         );
       }
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: false,
@@ -9502,11 +6790,6 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'heartbeat_too_fast',
       };
@@ -9526,7 +6809,6 @@ export async function recordWatchHeartbeatInDb(input: {
          WHERE session_token = $1`,
         [cleanSessionId, safeVideoTime]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: true,
@@ -9534,17 +6816,11 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'video_not_advancing',
       };
     }
 
-    // 6. Seek / forward-skip jump guard: re-anchor without awarding skipped seconds
     const maxAllowedVideoDelta = Math.max(
       10,
       wallElapsedSec * ANTI_CHEAT_DEFAULTS.maxSeekRatio + 6
@@ -9562,7 +6838,6 @@ export async function recordWatchHeartbeatInDb(input: {
          WHERE session_token = $1`,
         [cleanSessionId, safeVideoTime]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: true,
@@ -9570,11 +6845,6 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'seek_jump_ignored',
       };
@@ -9587,7 +6857,6 @@ export async function recordWatchHeartbeatInDb(input: {
          WHERE user_id = $1`,
         [input.userId, safeVideoTime]
       );
-      const ptsState = await getQuickPointsStatePg(client, input.userId, periodStartAt, nextResetAt);
       await client.query('COMMIT');
       return {
         ok: true,
@@ -9595,11 +6864,6 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: ptsState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: ptsState.balance,
-        referralQualified: false,
         riskFlag,
         reason: 'daily_watch_cap_reached',
       };
@@ -9616,12 +6880,6 @@ export async function recordWatchHeartbeatInDb(input: {
     const hasRiskFlag = blockingRiskFlags.length > 0;
 
     if (hasRiskFlag) {
-      const blockedState = await getQuickPointsStatePg(
-        client,
-        input.userId,
-        periodStartAt,
-        nextResetAt
-      );
       await client.query(
         `UPDATE watch_telemetry
          SET active_stream_session_id = $2,
@@ -9639,11 +6897,6 @@ export async function recordWatchHeartbeatInDb(input: {
         sessionWatchSeconds: sessionAccumSec,
         verifiedWatchSeconds,
         todayWatchSeconds,
-        awardedWatchPoints: 0,
-        todayWatchPointsEarned: blockedState.todayWatchPointsEarned,
-        dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-        pointsBalance: blockedState.balance,
-        referralQualified: false,
         riskFlag: blockingRiskFlags.join(','),
         antiCheatBlocked: true,
         reason: 'anti_cheat_blocked',
@@ -9707,20 +6960,6 @@ export async function recordWatchHeartbeatInDb(input: {
       [cleanSessionId, nextSessionSec, safeVideoTime]
     );
 
-    // 7. Grant daily watch-minute + milestone mission points (max 1h/day)
-    const missionGrant = await grantWatchMissionPointsPg(
-      client,
-      input.userId,
-      todayKey,
-      periodStartAt,
-      nextResetAt,
-      todayWatchSeconds,
-      verifiedWatchSeconds,
-      cfg,
-      addedSeconds > 0
-    );
-
-    // Sync cumulative verified watch_seconds onto referrals record (authoritative server counter)
     if (addedSeconds > 0 && !hasRiskFlag) {
       await client.query(
         `UPDATE referrals
@@ -9731,12 +6970,9 @@ export async function recordWatchHeartbeatInDb(input: {
       );
     }
 
-    // 8a. Valid Referral Spin grant: minimum 15 minutes (900s) verified watch -> +1 Spin (once per referral)
+    // Valid Referral Spin grant: minimum 15 minutes (900s) verified watch -> +1 Spin (once per referral)
     let referralSpinAwarded = false;
-    let referralQualified = false;
-    let referralOngoingBonusAwarded = 0;
     let referralReferrerUid: string | undefined;
-    let referralOngoingStep: number | undefined;
 
     if (
       !hasRiskFlag &&
@@ -9779,7 +7015,7 @@ export async function recordWatchHeartbeatInDb(input: {
           weeklySpinCnt < cfg.maxWeeklyReferrals
         ) {
           await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-            `points:${spinRef.referrer_uid}`,
+            `spin:${spinRef.referrer_uid}`,
           ]);
           const spinLogIns = await client.query(
             `INSERT INTO referral_spin_logs (id, referral_id, referrer_uid, referee_uid, watch_seconds_at_grant, spins_granted, created_at)
@@ -9799,6 +7035,8 @@ export async function recordWatchHeartbeatInDb(input: {
               `UPDATE referrals
                SET spin_reward_granted = TRUE,
                    spin_reward_granted_at = NOW(),
+                   status = 'qualified',
+                   qualified_at = COALESCE(qualified_at, NOW()),
                    watch_seconds = GREATEST(COALESCE(watch_seconds, 0), $2),
                    updated_at = NOW()
                WHERE id = $1`,
@@ -9818,204 +7056,6 @@ export async function recordWatchHeartbeatInDb(input: {
       }
     }
 
-    // 8b. Auto-qualify referral if verifiedWatchSeconds >= 3600 (1 hour) -> +5,000 pts
-    if (verifiedWatchSeconds >= cfg.referralQualifySeconds) {
-      const refRes = await client.query<{
-        id: string;
-        referrer_uid: string;
-        bonus_points: number;
-      }>(
-        `SELECT id, referrer_uid, bonus_points
-         FROM referrals
-         WHERE referee_uid = $1 AND status = 'pending_watch'
-         FOR UPDATE`,
-        [input.userId]
-      );
-      const pendingRef = refRes.rows[0];
-      if (pendingRef) {
-        const quotaRes = await client.query<{
-          daily_cnt: string;
-          weekly_cnt: string;
-        }>(
-          `SELECT
-             COUNT(*) FILTER (WHERE qualified_at >= $2 AND qualified_at < $3)::text AS daily_cnt,
-             COUNT(*) FILTER (WHERE qualified_at >= NOW() - INTERVAL '7 days')::text AS weekly_cnt
-           FROM referrals
-           WHERE referrer_uid = $1 AND status = 'qualified'`,
-          [pendingRef.referrer_uid, periodStartAt, nextResetAt]
-        );
-        const dailyCnt = Number(quotaRes.rows[0]?.daily_cnt) || 0;
-        const weeklyCnt = Number(quotaRes.rows[0]?.weekly_cnt) || 0;
-
-        if (hasRiskFlag) {
-          await client.query(
-            `UPDATE referrals
-             SET status = 'rejected_fraud',
-                 risk_flag = $2,
-                 suspicious_reason = 'Referee flagged by anti-cheat during 1-hour verification',
-                 updated_at = NOW()
-             WHERE id = $1`,
-            [pendingRef.id, blockingRiskFlags.join(',').slice(0, 120) || 'anti_cheat_flag']
-          );
-        } else if (
-          dailyCnt < cfg.maxDailyReferrals &&
-          weeklyCnt < cfg.maxWeeklyReferrals
-        ) {
-          await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-            `points:${pendingRef.referrer_uid}`,
-          ]);
-          await client.query(
-            `UPDATE referrals
-             SET status = 'qualified', qualified_at = NOW(), updated_at = NOW()
-             WHERE id = $1`,
-            [pendingRef.id]
-          );
-          const refBalRes = await client.query<{ balance: string }>(
-            `SELECT (
-               COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-               COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)
-             )::text AS balance
-             FROM points_ledger
-             WHERE user_id = $1`,
-            [pendingRef.referrer_uid]
-          );
-          const refBal = Math.max(0, Number(refBalRes.rows[0]?.balance) || 0);
-          const bonus = Math.max(1, Number(pendingRef.bonus_points) || cfg.referralBonusPoints);
-          const refQualifyMeta: PointsLedgerEventMeta = {};
-          const insertBonus = await client.query(
-            `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-             VALUES ($1, $2, 'earn', $3, $4, 'referral_qualify', $5::jsonb, $6, $7, NOW())
-             ON CONFLICT (reference_id) DO NOTHING`,
-            [
-              crypto.randomUUID(),
-              pendingRef.referrer_uid,
-              bonus,
-              'Bonus Referral Valid (Tontonan 1+ Jam Terverifikasi)',
-              JSON.stringify(refQualifyMeta),
-              `referral:qualify:${input.userId}`,
-              refBal + bonus,
-            ]
-          );
-          referralQualified = (insertBonus.rowCount ?? 0) > 0;
-          if (referralQualified) {
-            referralReferrerUid = pendingRef.referrer_uid;
-          }
-        }
-      }
-
-      // 8b. Ongoing qualified referral watch reward: +500 pts per extra 1 hour verified watch (up to 10 steps)
-      const stepSeconds = Math.max(60, Math.floor(cfg.referralOngoingStepSeconds || 3_600));
-      const stepBonus = Math.max(1, Math.floor(cfg.referralOngoingBonusPoints || 500));
-      const maxSteps = Math.max(0, Math.floor(cfg.referralOngoingMaxSteps || 0));
-      if (
-        addedSeconds > 0 &&
-        !hasRiskFlag &&
-        maxSteps > 0 &&
-        verifiedWatchSeconds >= cfg.referralQualifySeconds + stepSeconds
-      ) {
-        const qualRefRes = await client.query<{
-          id: string;
-          referrer_uid: string;
-          ongoing_bonus_points: number;
-          ongoing_steps_awarded: number;
-        }>(
-          `SELECT id, referrer_uid, ongoing_bonus_points, ongoing_steps_awarded
-           FROM referrals
-           WHERE referee_uid = $1 AND status = 'qualified'
-           FOR UPDATE`,
-          [input.userId]
-        );
-        const qualRef = qualRefRes.rows[0];
-        if (qualRef) {
-          const prevSteps = Math.max(0, Number(qualRef.ongoing_steps_awarded) || 0);
-          const targetSteps = Math.min(
-            maxSteps,
-            Math.floor((verifiedWatchSeconds - cfg.referralQualifySeconds) / stepSeconds)
-          );
-          if (targetSteps > prevSteps) {
-            const referrerRiskRes = await client.query<{
-              sec_risk: string | null;
-              tel_risk: string | null;
-            }>(
-              `SELECT s.risk_flag AS sec_risk, t.risk_flag AS tel_risk
-               FROM (SELECT $1::text AS uid) base
-               LEFT JOIN user_security_signals s ON s.user_id = base.uid
-               LEFT JOIN watch_telemetry t ON t.user_id = base.uid`,
-              [qualRef.referrer_uid]
-            );
-            const referrerRisk = hasBlockingAntiCheatRiskFlag(
-              referrerRiskRes.rows[0]?.sec_risk,
-              referrerRiskRes.rows[0]?.tel_risk
-            );
-            if (!referrerRisk) {
-              await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-                `points:${qualRef.referrer_uid}`,
-              ]);
-              const refBalRes = await client.query<{ balance: string }>(
-                `SELECT (
-                   COALESCE(SUM(CASE WHEN type = 'earn' THEN points ELSE 0 END), 0) -
-                   COALESCE(SUM(CASE WHEN type = 'redeem' THEN points ELSE 0 END), 0)
-                 )::text AS balance
-                 FROM points_ledger
-                 WHERE user_id = $1`,
-                [qualRef.referrer_uid]
-              );
-              let refBal = Math.max(0, Number(refBalRes.rows[0]?.balance) || 0);
-              let totalOngoingPts = Math.max(0, Number(qualRef.ongoing_bonus_points) || 0);
-              let highestStep = prevSteps;
-              const stepMinutes = Math.max(1, Math.round(stepSeconds / 60));
-
-              for (let step = prevSteps + 1; step <= targetSteps; step += 1) {
-                const ongoingMeta: PointsLedgerEventMeta = {
-                  ongoingStep: step,
-                  stepMinutes,
-                  totalStepsMax: maxSteps,
-                };
-                const totalWatchMin = Math.round(
-                  (cfg.referralQualifySeconds + step * stepSeconds) / 60
-                );
-                const insOngoing = await client.query(
-                  `INSERT INTO points_ledger (id, user_id, type, points, description, event_code, event_meta, reference_id, balance_after, created_at)
-                   VALUES ($1, $2, 'earn', $3, $4, 'referral_ongoing', $5::jsonb, $6, $7, NOW())
-                   ON CONFLICT (reference_id) DO NOTHING`,
-                  [
-                    crypto.randomUUID(),
-                    qualRef.referrer_uid,
-                    stepBonus,
-                    `Bonus Lanjutan Referral Valid (Tahap ${step}/${maxSteps} · ${totalWatchMin} Mnt)`,
-                    JSON.stringify(ongoingMeta),
-                    `referral:ongoing:${input.userId}:s${step}`,
-                    refBal + stepBonus,
-                  ]
-                );
-                if ((insOngoing.rowCount ?? 0) > 0) {
-                  refBal += stepBonus;
-                  referralOngoingBonusAwarded += stepBonus;
-                  totalOngoingPts += stepBonus;
-                  highestStep = step;
-                }
-              }
-
-              if (highestStep > prevSteps) {
-                await client.query(
-                  `UPDATE referrals
-                   SET ongoing_steps_awarded = $2,
-                       ongoing_bonus_points = $3,
-                       updated_at = NOW()
-                   WHERE id = $1`,
-                  [qualRef.id, highestStep, totalOngoingPts]
-                );
-                if (referralOngoingBonusAwarded > 0) {
-                  referralReferrerUid = qualRef.referrer_uid;
-                  referralOngoingStep = highestStep;
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
     await client.query('COMMIT');
     return {
       ok: true,
@@ -10023,16 +7063,8 @@ export async function recordWatchHeartbeatInDb(input: {
       sessionWatchSeconds: nextSessionSec,
       verifiedWatchSeconds,
       todayWatchSeconds,
-      awardedWatchPoints: missionGrant.awardedWatchPoints,
-      todayWatchPointsEarned: missionGrant.todayWatchPointsEarned,
-      dailyMissionMaxWatchSeconds: cfg.dailyMissionMaxWatchSeconds,
-      pointsBalance: missionGrant.pointsBalance,
-      levelInfo: missionGrant.levelInfo,
-      referralQualified,
       referralSpinAwarded,
-      referralOngoingBonusAwarded,
       ...(referralReferrerUid ? { referralReferrerUid } : {}),
-      ...(referralOngoingStep ? { referralOngoingStep } : {}),
       riskFlag,
       reason: 'counted',
     };
@@ -10094,9 +7126,6 @@ export async function getUserReferralSummaryFromDb(
       id: string;
       referee_uid: string;
       status: string;
-      bonus_points: number;
-      ongoing_bonus_points: number | null;
-      ongoing_steps_awarded: number | null;
       watch_seconds: number | null;
       spin_reward_granted: boolean | null;
       spin_reward_granted_at: Date | null;
@@ -10106,9 +7135,7 @@ export async function getUserReferralSummaryFromDb(
       referee_name: string | null;
       verified_watch_seconds: number | null;
     }>(
-      `SELECT r.id, r.referee_uid, r.status, r.bonus_points,
-              COALESCE(r.ongoing_bonus_points, 0) AS ongoing_bonus_points,
-              COALESCE(r.ongoing_steps_awarded, 0) AS ongoing_steps_awarded,
+      `SELECT r.id, r.referee_uid, r.status,
               COALESCE(r.watch_seconds, 0) AS watch_seconds,
               COALESCE(r.spin_reward_granted, FALSE) AS spin_reward_granted,
               r.spin_reward_granted_at,
@@ -10125,34 +7152,24 @@ export async function getUserReferralSummaryFromDb(
     );
 
     const items: UserReferralItemView[] = refsRes.rows.map((r) => {
-      const status = (['pending_watch', 'qualified', 'rejected_fraud'].includes(r.status)
-        ? r.status
-        : 'pending_watch') as ReferralStatus;
-      const ongoingStepsAwarded = Math.max(0, Number(r.ongoing_steps_awarded) || 0);
-      const ongoingBonusEarned = Math.max(0, Number(r.ongoing_bonus_points) || 0);
       const verifiedSec = Math.max(
         0,
         Number(r.verified_watch_seconds) || 0,
         Number(r.watch_seconds) || 0
       );
       const spinRewardGranted = Boolean(r.spin_reward_granted);
-      const nextOngoingTargetSeconds =
-        status === 'qualified' && ongoingStepsAwarded < cfg.referralOngoingMaxSteps
-          ? cfg.referralQualifySeconds +
-            (ongoingStepsAwarded + 1) * cfg.referralOngoingStepSeconds
-          : null;
+      const status: ReferralStatus =
+        r.status === 'rejected_fraud'
+          ? 'rejected_fraud'
+          : spinRewardGranted || r.status === 'qualified'
+          ? 'qualified'
+          : 'pending_watch';
       return {
         id: r.id,
         maskedReferee: maskDisplayNameForFeed(r.referee_name || r.referee_uid),
         status,
-        bonusPoints: Math.max(0, Number(r.bonus_points) || cfg.referralBonusPoints),
-        ongoingBonusEarned,
-        ongoingStepsAwarded,
-        ongoingMaxSteps: cfg.referralOngoingMaxSteps,
-        nextOngoingTargetSeconds,
         verifiedWatchSeconds: verifiedSec,
         watchSeconds: verifiedSec,
-        requiredWatchSeconds: cfg.referralQualifySeconds,
         spinQualifySeconds: cfg.referralSpinQualifySeconds,
         spinRewardGranted,
         spinQualifiedAt:
@@ -10182,31 +7199,13 @@ export async function getUserReferralSummaryFromDb(
       [userId]
     );
     const selfRefRow = selfReferredRes.rows[0] || null;
-    const bindLedgerRes = selfRefRow
-      ? await client.query<{ id: string }>(
-          `SELECT id FROM points_ledger WHERE reference_id = $1 LIMIT 1`,
-          [`referral:bind:${userId}`]
-        )
-      : { rows: [] };
 
     const tRow = selfTel.rows[0];
-    const qualifiedItems = items.filter((i) => i.status === 'qualified');
     const validSpinItems = items.filter((i) => i.spinRewardGranted);
-    const mainBonusEarned = qualifiedItems.reduce((acc, i) => acc + i.bonusPoints, 0);
-    const ongoingBonusEarned = qualifiedItems.reduce(
-      (acc, i) => acc + i.ongoingBonusEarned,
-      0
-    );
     return {
       referralCode,
       referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
       referralSpinRewardTickets: cfg.referralSpinRewardTickets,
-      referralQualifySeconds: cfg.referralQualifySeconds,
-      referralBonusPoints: cfg.referralBonusPoints,
-      bindReferralBonusPoints: cfg.bindReferralBonusPoints,
-      referralOngoingStepSeconds: cfg.referralOngoingStepSeconds,
-      referralOngoingBonusPoints: cfg.referralOngoingBonusPoints,
-      referralOngoingMaxSteps: cfg.referralOngoingMaxSteps,
       hasReferrer: Boolean(selfRefRow),
       referredBy: selfRefRow
         ? {
@@ -10214,7 +7213,6 @@ export async function getUserReferralSummaryFromDb(
               ? selfRefRow.status
               : 'pending_watch') as ReferralStatus,
             referralCode: String(selfRefRow.referral_code || ''),
-            bindBonusAwarded: bindLedgerRes.rows.length > 0,
             createdAt:
               selfRefRow.created_at instanceof Date
                 ? selfRefRow.created_at.toISOString()
@@ -10232,11 +7230,7 @@ export async function getUserReferralSummaryFromDb(
         totalInvited: items.length,
         pendingCount: items.filter((i) => i.status === 'pending_watch').length,
         validSpinCount: validSpinItems.length,
-        qualifiedCount: qualifiedItems.length,
         rejectedCount: items.filter((i) => i.status === 'rejected_fraud').length,
-        mainBonusEarned,
-        ongoingBonusEarned,
-        totalBonusEarned: mainBonusEarned + ongoingBonusEarned,
         totalSpinsEarned: validSpinItems.reduce((acc, i) => acc + i.spinsAwarded, 0),
       },
       referrals: items,

@@ -833,11 +833,11 @@ function resolveBadgeProvider(rawProvider: string): {
     providerKey: null,
     theme: {
       label: cleanLabel,
-      mono: letters || 'KD',
-      bg: '#EF4444',
+      mono: letters || 'LD',
+      bg: '#8B5CF6',
       text: '#FFFFFF',
-      border: 'border-white/20',
-      badgeBg: 'bg-[#09090B]/90',
+      border: 'border-violet-400/35',
+      badgeBg: 'bg-[#080412]/90',
       badgeText: 'text-white',
     },
   };

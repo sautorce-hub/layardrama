@@ -25,7 +25,7 @@ class RootErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#090706] text-[#FAFAFA] flex items-center justify-center p-6 text-center">
+        <div className="min-h-screen bg-[#080412] text-[#FAFAFA] flex items-center justify-center p-6 text-center">
           <div className="max-w-md space-y-4">
             <h1 className="text-xl font-bold">LayarDrama</h1>
             <p className="text-sm text-[#A1A1AA]">
@@ -34,7 +34,7 @@ class RootErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-5 py-2.5 rounded-full bg-[#EF4444] text-white text-sm font-semibold"
+              className="px-5 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-semibold shadow-lg shadow-violet-950/50"
             >
               Reload
             </button>

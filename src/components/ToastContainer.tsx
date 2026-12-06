@@ -14,50 +14,6 @@ interface ToastContainerProps {
   onDismiss: (id: string) => void;
 }
 
-function GoldCoinEmblem() {
-  return (
-    <div className="relative w-10 h-10 shrink-0 flex items-center justify-center">
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 rounded-full"
-        style={{
-          background:
-            'radial-gradient(circle, rgba(251,191,36,0.28) 0%, transparent 72%)',
-        }}
-      />
-      <svg viewBox="0 0 40 40" className="relative w-9 h-9" aria-hidden="true">
-        <defs>
-          <linearGradient id="hudCoinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#FEF3C7" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#B45309" />
-          </linearGradient>
-        </defs>
-        <circle cx="20" cy="20" r="17" fill="url(#hudCoinGrad)" />
-        <circle
-          cx="20"
-          cy="20"
-          r="13.5"
-          fill="none"
-          stroke="rgba(255,251,235,0.65)"
-          strokeWidth="1"
-        />
-        <path
-          d="M20 11.5L22.3 16.9L28.1 17.4L23.7 21.2L25 26.9L20 23.8L15 26.9L16.3 21.2L11.9 17.4L17.7 16.9L20 11.5Z"
-          fill="#FFFBEB"
-        />
-      </svg>
-    </div>
-  );
-}
-
-function parseFallbackPoints(message: string): number | null {
-  const match = message.match(/\+([\d.,]+)/);
-  if (!match) return null;
-  const numeric = Number(match[1].replace(/[.,]/g, ''));
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : null;
-}
-
 export const ToastContainer: React.FC<ToastContainerProps> = ({
   toasts,
   onDismiss,
@@ -70,53 +26,43 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
       aria-live="polite"
     >
       {toasts.map((toast) => {
-        const inferredPoints =
-          typeof toast.points === 'number' && toast.points > 0
-            ? toast.points
-            : toast.tone === 'gold'
-            ? parseFallbackPoints(toast.message)
-            : null;
         const variant =
           toast.variant ||
-          (toast.tone === 'error'
-            ? 'error'
-            : inferredPoints
-            ? 'points'
-            : 'default');
+          (toast.tone === 'error' ? 'error' : 'default');
         const durationMs = toast.durationMs ?? 3800;
 
         const frameToneClass =
-          variant === 'points'
-            ? 'border-amber-400/35'
+          toast.tone === 'purple'
+            ? 'border-violet-400/40'
             : variant === 'signin'
             ? 'border-emerald-400/35'
             : variant === 'blocked' || variant === 'error'
             ? 'border-red-500/40'
-            : 'border-white/15';
+            : 'border-violet-500/25';
 
         const radialGlow =
-          variant === 'points'
-            ? 'radial-gradient(circle at 10% 15%, rgba(251,191,36,0.16), transparent 62%)'
+          toast.tone === 'purple'
+            ? 'radial-gradient(circle at 10% 15%, rgba(168,85,247,0.22), transparent 62%)'
             : variant === 'signin'
             ? 'radial-gradient(circle at 10% 15%, rgba(16,185,129,0.16), transparent 62%)'
             : variant === 'blocked' || variant === 'error'
             ? 'radial-gradient(circle at 10% 15%, rgba(239,68,68,0.16), transparent 62%)'
-            : 'radial-gradient(circle at 10% 15%, rgba(255,255,255,0.07), transparent 62%)';
+            : 'radial-gradient(circle at 10% 15%, rgba(139,92,246,0.12), transparent 62%)';
 
         const sweepBarColor =
-          variant === 'points'
-            ? 'bg-gradient-to-r from-amber-300 to-amber-500'
+          toast.tone === 'purple'
+            ? 'bg-gradient-to-r from-violet-400 to-fuchsia-500'
             : variant === 'signin'
             ? 'bg-gradient-to-r from-emerald-300 to-emerald-500'
             : variant === 'blocked' || variant === 'error'
             ? 'bg-gradient-to-r from-red-400 to-red-600'
-            : 'bg-white/35';
+            : 'bg-violet-400/45';
 
         return (
           <div
             key={toast.id}
             role="status"
-            className={`toast-hud-enter pointer-events-auto relative overflow-hidden rounded-2xl bg-[#111015]/96 backdrop-blur-2xl shadow-[0_18px_48px_rgba(0,0,0,0.82)] border ${frameToneClass}`}
+            className={`toast-hud-enter pointer-events-auto relative overflow-hidden rounded-2xl bg-[#120B24]/96 backdrop-blur-2xl shadow-[0_18px_48px_rgba(8,4,18,0.88)] border ${frameToneClass}`}
           >
             <div
               aria-hidden="true"
@@ -125,9 +71,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
             />
 
             <div className="relative flex items-center gap-3 px-4 py-3">
-              {variant === 'points' ? (
-                <GoldCoinEmblem />
-              ) : variant === 'signin' ? (
+              {variant === 'signin' ? (
                 <div className="relative w-10 h-10 shrink-0">
                   {toast.photoURL ? (
                     <img
@@ -139,15 +83,15 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                   ) : (
                     <div
                       className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-extrabold text-white border border-emerald-400/50"
-                      style={{ backgroundColor: toast.avatarColor || '#10B981' }}
+                      style={{ backgroundColor: toast.avatarColor || '#8B5CF6' }}
                     >
-                      {toast.avatarInitials || 'KD'}
+                      {toast.avatarInitials || 'LD'}
                     </div>
                   )}
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 bg-[#111015] rounded-full absolute -bottom-0.5 -right-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 bg-[#120B24] rounded-full absolute -bottom-0.5 -right-0.5" />
                 </div>
               ) : variant === 'signout' ? (
-                <div className="w-10 h-10 rounded-xl bg-white/8 border border-white/12 flex items-center justify-center shrink-0 text-[#E4E4E7]">
+                <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-400/25 flex items-center justify-center shrink-0 text-violet-100">
                   <LogOut className="w-4 h-4" />
                 </div>
               ) : variant === 'blocked' ? (
@@ -159,44 +103,13 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                   <AlertTriangle className="w-4 h-4" />
                 </div>
               ) : (
-                <div className="w-9 h-9 rounded-xl bg-white/8 border border-white/10 flex items-center justify-center shrink-0 text-[#D4D4D8]">
+                <div className="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center shrink-0 text-violet-300">
                   <Sparkles className="w-4 h-4" />
                 </div>
               )}
 
               <div className="min-w-0 flex-1">
-                {variant === 'points' && inferredPoints ? (
-                  <>
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-amber-200/90">
-                      <span className="truncate">
-                        {toast.title || 'Poin Masuk'}
-                      </span>
-                      {toast.category && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate text-[#A1A1AA]">
-                            {toast.category}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex items-baseline gap-2">
-                      <span className="text-base font-extrabold tracking-tight text-white tabular-nums">
-                        +{inferredPoints.toLocaleString()} PTS
-                      </span>
-                      {typeof toast.balance === 'number' && toast.balance >= 0 && (
-                        <span className="text-[11px] text-[#A1A1AA] tabular-nums truncate">
-                          · {toast.balance.toLocaleString()}
-                        </span>
-                      )}
-                    </div>
-                    {toast.subtitle && (
-                      <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
-                        {toast.subtitle}
-                      </p>
-                    )}
-                  </>
-                ) : variant === 'signin' ? (
+                {variant === 'signin' ? (
                   <>
                     <p className="text-[11px] font-semibold text-emerald-300 truncate">
                       {toast.title || 'Masuk Akun Berhasil'}
@@ -205,7 +118,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                       {toast.userName || toast.message}
                     </p>
                     {(toast.subtitle || toast.userEmail) && (
-                      <p className="text-[11px] text-[#A1A1AA] truncate">
+                      <p className="text-[11px] text-violet-200/75 truncate">
                         {toast.subtitle || toast.userEmail}
                       </p>
                     )}
@@ -216,7 +129,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                       {toast.title || toast.message}
                     </p>
                     {toast.subtitle && (
-                      <p className="text-[11px] text-[#A1A1AA] leading-snug mt-0.5">
+                      <p className="text-[11px] text-violet-200/75 leading-snug mt-0.5">
                         {toast.subtitle}
                       </p>
                     )}
@@ -237,7 +150,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                     <p
                       className={`leading-snug ${
                         toast.title
-                          ? 'text-[11px] text-[#D4D4D8] mt-0.5'
+                          ? 'text-[11px] text-violet-100/85 mt-0.5'
                           : 'text-xs font-medium text-[#FAFAFA]'
                       }`}
                     >
@@ -255,7 +168,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                       toast.onAction?.();
                       onDismiss(toast.id);
                     }}
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/18 text-[11px] font-semibold text-white transition-colors whitespace-nowrap"
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/35 text-[11px] font-semibold text-white transition-colors whitespace-nowrap"
                   >
                     {toast.actionLabel}
                   </button>
@@ -264,7 +177,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
                   type="button"
                   onClick={() => onDismiss(toast.id)}
                   aria-label="Dismiss notification"
-                  className="min-w-[34px] min-h-[34px] rounded-lg hover:bg-white/10 text-[#A1A1AA] hover:text-white flex items-center justify-center transition-colors"
+                  className="min-w-[34px] min-h-[34px] rounded-lg hover:bg-white/10 text-violet-200/70 hover:text-white flex items-center justify-center transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

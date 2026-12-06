@@ -133,7 +133,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
         </a>
 
         {/* Vertical Portrait Poster Container (Strict 2:3 Ratio, Crisp object-cover) */}
-        <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-[#121216] border border-[var(--cd-border)] transition-all duration-200 ease-out md:group-hover:scale-[1.02] group-hover:border-[var(--cd-accent)] group-hover:shadow-xl pointer-events-none">
+        <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-[#120B24] border border-[var(--cd-border)] transition-all duration-200 ease-out md:group-hover:scale-[1.02] group-hover:border-[var(--cd-accent)] group-hover:shadow-xl pointer-events-none">
           {posterSrc && !imgFailed ? (
             <img
               src={posterSrc}
@@ -162,7 +162,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
               className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#1F1417] via-[#141418] to-[#09090B] flex flex-col items-center justify-center p-4 text-center">
+            <div className="w-full h-full bg-gradient-to-br from-[#241342] via-[#120B24] to-[#080412] flex flex-col items-center justify-center p-4 text-center">
               <Film className="w-7 h-7 cd-accent-text opacity-65 mb-2" />
               <span className="text-xs font-semibold text-white line-clamp-3">
                 {drama.title}
@@ -187,18 +187,18 @@ export const DramaCard: React.FC<DramaCardProps> = ({
             {!isContinue && (
               <>
                 {effectiveTrendBadge === 'HOT' ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gradient-to-r from-[#EF4444] to-[#F59E0B] text-white text-[10px] font-bold whitespace-nowrap shadow-md">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-[10px] font-bold whitespace-nowrap shadow-md">
                     <Flame className="w-2.5 h-2.5 fill-current" />
                     {t.card.hotToday}
                   </span>
                 ) : effectiveTrendBadge === 'TRENDING' ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EF4444]/90 border border-white/20 text-white text-[10px] font-bold whitespace-nowrap shadow-md">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-600/90 border border-violet-300/25 text-white text-[10px] font-bold whitespace-nowrap shadow-md">
                     <TrendingUp className="w-2.5 h-2.5" />
                     {t.card.trending}
                   </span>
                 ) : badgeStyle === 'VIP' ||
                   (badgeStyle === 'none' && drama.isVip) ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D4AF37] text-[#09090B] text-[10px] font-bold whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-[10px] font-bold whitespace-nowrap shadow">
                     <Crown className="w-2.5 h-2.5" />
                     VIP
                   </span>
@@ -257,8 +257,8 @@ export const DramaCard: React.FC<DramaCardProps> = ({
                 }
                 className={`p-1.5 rounded-lg border backdrop-blur-md transition-all ${
                   isLiked
-                    ? 'bg-red-500 border-red-400 text-white opacity-100'
-                    : 'bg-black/65 border-white/15 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:border-red-400'
+                    ? 'bg-fuchsia-600 border-fuchsia-400 text-white opacity-100'
+                    : 'bg-black/65 border-white/15 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:border-fuchsia-400'
                 }`}
               >
                 <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
@@ -329,7 +329,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
             <div className="absolute inset-x-0 bottom-0 p-2">
               <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
                 <div
-                  className="h-full bg-[#D4AF37] rounded-full"
+                  className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-full"
                   style={{ width: `${continueProgress ?? 30}%` }}
                 />
               </div>
@@ -345,7 +345,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
 
           {isContinue ? (
             <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium tabular-nums truncate">
-              <span className="text-[#D4AF37] truncate">
+              <span className="text-violet-300 truncate">
                 {isSingleMovie
                   ? formatShortClock(continueCurrentTime) || `${Math.round(continueProgress ?? 0)}%`
                   : `${t.sections.resumeEp} ${continueEpisode}${
@@ -366,7 +366,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
               {Math.max(effectiveTotalViews, effectiveDailyViews) > 0 ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-[#D4AF37] font-medium truncate">
+                  <span className="text-violet-300 font-medium truncate">
                     {formatViewsShort(
                       Math.max(effectiveTotalViews, effectiveDailyViews)
                     )}{' '}

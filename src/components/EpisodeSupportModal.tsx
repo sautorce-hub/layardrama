@@ -209,7 +209,7 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
       <div
         data-hud-control="true"
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#111116] border-t sm:border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.88)] overflow-hidden"
+        className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#120B24] border-t sm:border border-violet-500/25 shadow-[0_24px_70px_rgba(0,0,0,0.88)] overflow-hidden"
       >
         {/* Subtle LayarDrama top accent hairline & warm radial glow */}
         <div
@@ -230,7 +230,7 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
         <div className="relative z-10 p-5 sm:p-6 space-y-5">
           {/* Header Row: Poster + Title + Unboxed Metadata + Close */}
           <div className="flex items-start gap-3.5">
-            <div className="w-14 aspect-[2/3] rounded-xl overflow-hidden bg-[#18181D] ring-1 ring-white/15 shadow-lg shrink-0">
+            <div className="w-14 aspect-[2/3] rounded-xl overflow-hidden bg-[#1A1033] ring-1 ring-violet-400/20 shadow-lg shrink-0">
               {drama.cover && !thumbBroken ? (
                 <img
                   src={drama.cover}
@@ -240,7 +240,7 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
                   className="w-full h-full object-cover object-top"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#23161B] to-[#121218]">
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#2B154C] to-[#120B24]">
                   <Clapperboard className="w-5 h-5 text-[var(--cd-accent-text)] opacity-80" />
                 </div>
               )}

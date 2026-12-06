@@ -17,7 +17,6 @@ import {
   LayoutDashboard,
   Layers,
   Clapperboard,
-  Coins,
   ChevronDown,
   Tag,
   Gift,
@@ -26,7 +25,7 @@ import { LayarDramaLogo } from './LayarDramaLogo';
 import { PWAInstallButton } from './PWAInstallBanner';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { useDramaContext } from '../context/DramaContext';
-import { DEFAULT_SITE_ORIGIN, getLanguageIntlLocale } from '../i18n/helpers';
+import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
 import { KEYWORD_SUBMENU_PAGES } from '../utils/programmaticSeo';
 import type {
   AccentThemeId,
@@ -55,9 +54,9 @@ interface DesktopSidebarProps {
 }
 
 const ACCENT_PRESETS: { id: AccentThemeId; name: string; color: string }[] = [
-  { id: 'crimson', name: 'Crimson Noir', color: '#EF4444' },
-  { id: 'gold', name: 'Espresso Gold', color: '#D4AF37' },
-  { id: 'rose', name: 'Royal Rose', color: '#E11D48' },
+  { id: 'violet', name: 'Neon Violet', color: '#8B5CF6' },
+  { id: 'fuchsia', name: 'Royal Fuchsia', color: '#D946EF' },
+  { id: 'indigo', name: 'Deep Indigo', color: '#6366F1' },
   { id: 'emerald', name: 'Emerald Jade', color: '#10B981' },
 ];
 
@@ -80,8 +79,6 @@ function getNavTabPath(tab: NavTab): string {
     case 'mylist':
     case 'dashboard':
       return '/account';
-    case 'rewards':
-      return '/rewards';
     case 'tg':
       return '/tg';
     default:
@@ -101,9 +98,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onSelectTab,
   onOpenProviderHub,
 }) => {
-  const { t, language, user, myListItems, pointsBalance } = useDramaContext();
+  const { t, language, myListItems } = useDramaContext();
   const [subMenuExpanded, setSubMenuExpanded] = useState(true);
-  const rewardsLabel = t.rewards.navLabel;
 
   const primaryItems: Array<{
     id: NavTab;
@@ -149,16 +145,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       badge: myListItems.length > 0 ? myListItems.length : undefined,
     },
     {
-      id: 'rewards',
-      label: rewardsLabel,
-      icon: <Coins className="w-4 h-4 shrink-0 text-[#D4AF37]" />,
-      badge:
-        user && typeof pointsBalance === 'number' ? pointsBalance : undefined,
-    },
-    {
       id: 'tg',
       label: t.nav.tgMiniApp,
-      icon: <Gift className="w-4 h-4 shrink-0 text-sky-400" />,
+      icon: <Gift className="w-4 h-4 shrink-0 text-fuchsia-400" />,
     },
     {
       id: 'dashboard',
@@ -225,11 +214,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           }`}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <Layers className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+            <Layers className="w-4 h-4 shrink-0 text-violet-400" />
             <span className="hidden lg:inline truncate">{t.nav.providers}</span>
           </span>
           {selectedProvider !== 'All' && (
-            <span className="hidden lg:inline text-[10px] font-semibold text-[#D4AF37] truncate max-w-[68px]">
+            <span className="hidden lg:inline text-[10px] font-semibold text-violet-300 truncate max-w-[68px]">
               {selectedProvider}
             </span>
           )}
@@ -244,7 +233,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA] hover:text-white transition-colors"
           >
             <span className="inline-flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Tag className="w-3.5 h-3.5 text-violet-400" />
               <span>{language === 'id' ? 'Sub-Menu Kategori' : 'Category Sub-Menu'}</span>
             </span>
             <ChevronDown
@@ -372,7 +361,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     user,
     authLoading,
     streak,
-    pointsBalance,
     openAuthModal,
     myListItems,
     accentTheme,
@@ -428,14 +416,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     {
       id: 'providers',
       label: t.nav.providers,
-      icon: <Layers className="w-4 h-4 text-[#D4AF37]" />,
+      icon: <Layers className="w-4 h-4 text-violet-400" />,
     },
     { id: 'mylist', label: t.nav.watchlist },
-    {
-      id: 'rewards',
-      label: t.rewards.navLabel,
-      icon: <Coins className="w-4 h-4 text-[#D4AF37]" />,
-    },
     { id: 'dashboard', label: t.nav.dashboard },
     {
       id: 'movies',
@@ -445,9 +428,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   const mobileGridTabs = mobileDrawerTabs.filter(
-    (tab) => tab.id !== 'rewards' && tab.id !== 'movies'
+    (tab) => tab.id !== 'movies'
   );
-  const mobileRewardsTab = mobileDrawerTabs.find((tab) => tab.id === 'rewards');
   const mobileMoviesTab = mobileDrawerTabs.find((tab) => tab.id === 'movies');
 
   return (
@@ -518,7 +500,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label="Sub-Menu Kategori Drama"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--cd-surface)] border border-[var(--cd-border)] hover:border-[var(--cd-accent)] text-xs font-semibold text-[#FAFAFA] transition-colors whitespace-nowrap"
             >
-              <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Tag className="w-3.5 h-3.5 text-violet-400" />
               <span>Sub-Menu</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-[#A1A1AA] transition-transform ${
@@ -529,9 +511,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             {subMenuOpen && (
               <nav
                 aria-label="Sub-Menu Kategori Drama"
-                className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-[#141418]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 z-50 space-y-1"
+                className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/30 shadow-2xl p-2.5 z-50 space-y-1"
               >
-                <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300">
                   {language === 'id' ? 'Sub-Menu Kategori Drama' : 'Drama Category Sub-Menu'}
                 </p>
                 <div className="max-h-[65vh] overflow-y-auto space-y-0.5">
@@ -580,8 +562,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             {themeMenuOpen && (
-              <div className="fixed inset-x-3 top-[3.75rem] sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-56 rounded-2xl bg-[#141418]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-3 z-50 space-y-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+              <div className="fixed inset-x-3 top-[3.75rem] sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-56 rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/30 shadow-2xl p-3 z-50 space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-violet-200/80">
                   {t.engagement.themeTitle}
                 </p>
                 <div className="space-y-1">
@@ -594,7 +576,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onClick={() => setAccentTheme(preset.id)}
                         className={`w-full px-2.5 py-2 rounded-xl text-left text-xs flex items-center justify-between transition-colors ${
                           active
-                            ? 'bg-white/10 text-white font-semibold'
+                            ? 'bg-violet-500/20 text-white font-semibold'
                             : 'text-[#D4D4D8] hover:bg-white/5'
                         }`}
                       >
@@ -621,7 +603,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                       highContrast
                         ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                        : 'bg-[#18181D] border-white/10 text-[#D4D4D8]'
+                        : 'bg-[#1A1033] border-violet-500/25 text-[#D4D4D8]'
                     }`}
                   >
                     {highContrast
@@ -655,50 +637,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </button>
 
-          {/* Direct Poin & Referral Shortcut (Compact on mobile, expanded on desktop) */}
-          <a
-            href={`${DEFAULT_SITE_ORIGIN}/rewards`}
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              onSelectTab('rewards');
-            }}
-            aria-label={t.rewards.navLabel}
-            title={t.rewards.navTitle}
-            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-full border text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'rewards'
-                ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090B] shadow'
-                : 'bg-[#D4AF37]/15 border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#FDE68A]'
-            }`}
-          >
-            <Coins
-              className={`w-3.5 h-3.5 shrink-0 ${
-                activeTab === 'rewards' ? 'text-[#09090B]' : 'text-[#D4AF37]'
-              }`}
-            />
-            <span className="tabular-nums max-w-[76px] sm:max-w-none truncate">
-              {user && typeof pointsBalance === 'number' ? (
-                <>
-                  {pointsBalance.toLocaleString(getLanguageIntlLocale(language))}{' '}
-                  <span className="hidden sm:inline">
-                    {t.rewards.shortUnit}
-                  </span>
-                </>
-              ) : authLoading && !user ? (
-                <span className="inline-block w-14 sm:w-20 h-3 rounded skeleton-espresso align-middle" />
-              ) : (
-                <>
-                  <span className="sm:hidden">
-                    {t.rewards.shortUnit}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {t.rewards.navLabel}
-                  </span>
-                </>
-              )}
-            </span>
-          </a>
-
           {/* Quick-access Telegram Mini App Spin Gram */}
           <a
             href={`${DEFAULT_SITE_ORIGIN}/tg`}
@@ -711,8 +649,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             title={t.nav.tgMiniApp}
             className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'tg'
-                ? 'bg-sky-500 border-sky-400 text-white shadow'
-                : 'bg-sky-500/15 border-sky-400/35 hover:border-sky-400 text-sky-200'
+                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 border-fuchsia-400 text-white shadow'
+                : 'bg-violet-500/15 border-violet-400/40 hover:border-fuchsia-400 text-violet-200'
             }`}
           >
             <Gift className="w-3.5 h-3.5 shrink-0" />
@@ -896,7 +834,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Mobile Drawer Keyword Sub-Menu Grid */}
           <div className="pt-2 border-t border-white/10 space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
               {language === 'id' ? 'Sub-Menu Kategori Drama' : 'Drama Sub-Menu Categories'}
             </p>
             <div className="grid grid-cols-2 gap-1.5">
@@ -925,38 +863,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Dedicated Poin & Referral Shortcut Row */}
-          {mobileRewardsTab && (
-            <a
-              href={`${DEFAULT_SITE_ORIGIN}/rewards`}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onSelectTab('rewards');
-                setMobileMenuOpen(false);
-              }}
-              className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 border transition-colors ${
-                activeTab === 'rewards'
-                  ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090B]'
-                  : 'bg-[#D4AF37]/12 border-[#D4AF37]/35 text-[#FDE68A]'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Coins
-                  className={`w-4 h-4 shrink-0 ${
-                    activeTab === 'rewards' ? 'text-[#09090B]' : 'text-[#D4AF37]'
-                  }`}
-                />
-                <span>{mobileRewardsTab.label}</span>
-              </span>
-              {user && typeof pointsBalance === 'number' && (
-                <span className="tabular-nums font-extrabold">
-                  {pointsBalance.toLocaleString(getLanguageIntlLocale(language))} {t.rewards.shortUnit}
-                </span>
-              )}
-            </a>
-          )}
-
           {/* Telegram Mini App Spin Gram Shortcut */}
           <a
             href={`${DEFAULT_SITE_ORIGIN}/tg`}
@@ -968,12 +874,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             }}
             className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 border transition-colors ${
               activeTab === 'tg'
-                ? 'bg-sky-500 border-sky-400 text-white'
-                : 'bg-sky-500/12 border-sky-400/35 text-sky-200'
+                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 border-fuchsia-400 text-white'
+                : 'bg-violet-500/15 border-violet-400/35 text-violet-200'
             }`}
           >
             <span className="inline-flex items-center gap-2">
-              <Gift className="w-4 h-4 shrink-0 text-sky-400" />
+              <Gift className="w-4 h-4 shrink-0 text-fuchsia-400" />
               <span>{t.nav.tgMiniApp}</span>
             </span>
             <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">

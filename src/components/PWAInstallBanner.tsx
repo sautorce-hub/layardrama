@@ -33,7 +33,7 @@ function useTriggerPwaInstall(onAction?: () => void) {
   const triggerInstall = useCallback(async () => {
     const outcome = await pwa.install();
     if (outcome === 'accepted') {
-      pushToast(t.pwa.installTitle, 'gold');
+      pushToast(t.pwa.installTitle, 'purple');
       onAction?.();
       return;
     }
@@ -43,17 +43,15 @@ function useTriggerPwaInstall(onAction?: () => void) {
       return;
     }
 
-    // Re-check window.__deferredPwaPrompt once in case it arrived just before click
     if (pwa.checkPromptAvailable()) {
       const retryOutcome = await pwa.install();
       if (retryOutcome === 'accepted') {
-        pushToast(t.pwa.installTitle, 'gold');
+        pushToast(t.pwa.installTitle, 'purple');
       }
       onAction?.();
       return;
     }
 
-    // Non-blocking toast only — never show backdrop blur, modal overlay, or tutorial box
     pushToast(
       PROMPT_NOT_READY_MESSAGES[language] ?? PROMPT_NOT_READY_MESSAGES.en,
       'neutral'
@@ -81,21 +79,21 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
       <aside
         role="region"
         aria-label={t.pwa.installTitle}
-        className="pointer-events-auto w-full max-w-md rounded-2xl bg-[#141418] border border-white/15 shadow-2xl shadow-black/80 px-3 py-2.5 flex items-center gap-2.5"
+        className="pointer-events-auto w-full max-w-md rounded-2xl bg-[#120B24] border border-violet-500/30 shadow-2xl shadow-black/80 px-3 py-2.5 flex items-center gap-2.5"
       >
         <img
           src="/pwa-ld-192.png"
           alt="LayarDrama"
           width={36}
           height={36}
-          className="w-9 h-9 rounded-xl object-cover shrink-0 ring-1 ring-red-400/35 bg-[#D90B1C]"
+          className="w-9 h-9 rounded-xl object-cover shrink-0 ring-1 ring-violet-400/45 bg-[#1A1033]"
         />
 
         <div className="flex-1 min-w-0">
           <p className="text-xs sm:text-sm font-bold text-white truncate">
             LayarDrama
           </p>
-          <p className="text-[11px] text-[#A1A1AA] truncate">
+          <p className="text-[11px] text-violet-200/75 truncate">
             {t.pwa.installDesc}
           </p>
         </div>
@@ -104,7 +102,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
           <button
             type="button"
             onClick={() => void triggerInstall()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#090706] text-xs font-bold whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white text-xs font-bold whitespace-nowrap transition-all"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
             <span>{t.pwa.installBtn}</span>
@@ -114,7 +112,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
             type="button"
             onClick={dismissBanner}
             aria-label={t.pwa.close}
-            className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-white/10 transition-colors shrink-0"
+            className="p-1.5 rounded-lg text-violet-200/75 hover:text-white hover:bg-white/10 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -131,10 +129,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const { isInstallable, isInstalled, t, triggerInstall } =
     useTriggerPwaInstall(onAction);
 
-  // Never show anything if already running as an installed standalone PWA
   if (isInstalled) return null;
 
-  // Keep top header uncluttered: only show header button when native browser install prompt is ready
   if (variant === 'header' && !isInstallable) {
     return null;
   }
@@ -144,9 +140,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={() => void triggerInstall()}
-        className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 text-[#FDE68A] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+        className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-violet-500/15 border border-violet-400/40 hover:bg-violet-500/25 text-violet-200 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
       >
-        <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+        <Download className="w-3.5 h-3.5 text-violet-300" />
         <span>{t.pwa.installBtn}</span>
       </button>
     );
@@ -157,9 +153,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={() => void triggerInstall()}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 text-[#FDE68A] text-xs font-semibold transition-colors"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-500/15 border border-violet-400/35 hover:bg-violet-500/25 text-violet-200 text-xs font-semibold transition-colors"
       >
-        <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+        <Download className="w-3.5 h-3.5 text-violet-300" />
         <span>{t.pwa.installBtn}</span>
       </button>
     );
@@ -169,9 +165,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     <button
       type="button"
       onClick={() => void triggerInstall()}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 hover:border-[#D4AF37]/45 text-xs font-medium text-[#D4D4D8] hover:text-white whitespace-nowrap transition-colors"
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-violet-500/25 hover:border-violet-400/55 text-xs font-medium text-violet-100 hover:text-white whitespace-nowrap transition-colors"
     >
-      <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+      <Download className="w-3.5 h-3.5 text-violet-300" />
       <span>{t.pwa.installBtn}</span>
     </button>
   );

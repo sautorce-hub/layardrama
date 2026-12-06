@@ -110,7 +110,7 @@ export type LanguageCode =
   | 'tl';
 export type LanguagePreference = 'auto' | LanguageCode;
 
-export type AccentThemeId = 'crimson' | 'gold' | 'rose' | 'emerald';
+export type AccentThemeId = 'violet' | 'fuchsia' | 'indigo' | 'emerald';
 
 export type NavTab =
   | 'home'
@@ -124,7 +124,6 @@ export type NavTab =
   | 'dubbing'
   | 'mylist'
   | 'dashboard'
-  | 'rewards'
   | 'tg';
 
 export interface HomeCatalogResponse {
@@ -418,7 +417,6 @@ export interface DramaProviderAdapter {
 
 export type ToastVariant =
   | 'default'
-  | 'points'
   | 'signin'
   | 'signout'
   | 'blocked'
@@ -428,8 +426,6 @@ export interface ToastMeta {
   variant?: ToastVariant;
   title?: string;
   subtitle?: string;
-  points?: number;
-  balance?: number | null;
   category?: string;
   userName?: string;
   userEmail?: string;
@@ -444,29 +440,8 @@ export interface ToastMeta {
 export interface ToastItem extends ToastMeta {
   id: string;
   message: string;
-  tone: 'gold' | 'error' | 'neutral';
+  tone: 'purple' | 'error' | 'neutral';
 }
-
-export type SpotlightPopupState =
-  | {
-      kind: 'welcome_bonus';
-      points: number;
-      bindBonusPoints?: number;
-      totalBalance?: number | null;
-      authMethod: 'email' | 'google' | 'telegram';
-      displayName: string;
-      email: string;
-      photoURL?: string | null;
-      avatarInitials: string;
-      avatarColor: string;
-    }
-  | {
-      kind: 'account_blocked';
-      reason?: string;
-      source?: 'login' | 'watch' | 'claim' | 'share' | 'referral';
-      userEmail?: string;
-      displayName?: string;
-    };
 
 export type LegalModalTopic =
   | 'about'
@@ -475,27 +450,21 @@ export type LegalModalTopic =
   | 'dmca'
   | 'contact';
 
-export type SpinRewardType = 'gram' | 'spin' | 'points' | 'retry';
+export type SpinRewardType = 'gram' | 'spin' | 'retry';
 
 export interface SpinSegmentItem {
   id: string;
   label: string;
   rewardType?: SpinRewardType;
   gramMicros: number;
-  pointsReward?: number;
+  gramAmount?: number;
+  spinsAwarded?: number;
   spinsReward?: number;
   weight: number;
   color: string;
+  accentColor?: string;
   accent?: string;
-}
-
-export interface TgSpinExchangeRecord {
-  id: string;
-  userId: string;
-  spinsPurchased: number;
-  pointsSpent: number;
-  ratePerSpin: number;
-  createdAt: string;
+  isWin?: boolean;
 }
 
 export interface TgSpinHistoryRecord {
@@ -506,7 +475,6 @@ export interface TgSpinHistoryRecord {
   rewardType?: SpinRewardType;
   gramMicros: number;
   gramAmount: number;
-  pointsAwarded?: number;
   spinsAwarded?: number;
   isWin: boolean;
   createdAt: string;
@@ -553,15 +521,14 @@ export interface TgWalletSummary {
   referralCode: string;
   hasReferrer?: boolean;
   referredByCode?: string | null;
-  pointsBalance: number;
   spinTickets: number;
   gramBalanceMicros: number;
   gramBalance: number;
-  spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
   minGramWithdraw?: number;
   referralSpinQualifySeconds: number;
+  todayWatchSeconds?: number;
   referralStats: {
     totalInvited: number;
     validSpinCount: number;
@@ -569,16 +536,10 @@ export interface TgWalletSummary {
     totalSpinsEarned: number;
   };
   referrals: MiniAppReferralItem[];
-  dailyCheckinClaimedToday: boolean;
-  dailySocialShareClaimedToday: boolean;
-  checkinStreakDay: number;
-  todayWatchSeconds?: number;
-  dailyMissionMaxWatchSeconds?: number;
   dbConnected: boolean;
   storageMode: 'postgresql' | 'preview_fallback';
   botUsername: string;
   segments: SpinSegmentItem[];
-  exchanges: TgSpinExchangeRecord[];
   spinHistory: TgSpinHistoryRecord[];
   gramClaims: TgGramClaimRecord[];
 }
@@ -588,7 +549,6 @@ export interface TgRuntimeConfig {
   telegramChannelUsername?: string;
   telegramChannelUrl?: string;
   webAppUrl: string;
-  spinCostPoints: number;
   minClaimGramMicros: number;
   minClaimGram: number;
   minGramWithdraw?: number;
