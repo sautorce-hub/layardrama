@@ -45,6 +45,7 @@ import {
   filterCatalogFromDb,
   getDramaStatsFromDb,
   getJakartaDateKey,
+  getAdUnlockStatusForActor,
   getEpisodeAdBlockStartServer,
   getMostWatchedVideosFromDb,
   getPayoutRuntimeConfig,
@@ -53,7 +54,6 @@ import {
   getTopDailyStatsFromDb,
   getTrendingStatsMapFromDb,
   getUniqueGmailLoginCountFromDb,
-  getUnlockedAdBlocksForActor,
   getUserFromDb,
   getUserReferralSummaryFromDb,
   hasBlockingAntiCheatRiskFlag,
@@ -7542,19 +7542,19 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       }
       const epNum = Math.max(1, Math.floor(Number(req.query.ep) || 1));
       const { actorKey, actorToken } = resolveAdGateActor(req, res);
-      const unlockedBlocks = await getUnlockedAdBlocksForActor(actorKey, mediaKey);
-      const blockStart = getEpisodeAdBlockStartServer(epNum);
-      const blockEnd = blockStart > 0 ? blockStart + 4 : 1;
-      const allowed = blockStart === 0 || unlockedBlocks.includes(blockStart);
+      const status = await getAdUnlockStatusForActor(actorKey, mediaKey, epNum);
 
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         ok: true,
         mediaKey,
-        unlockedBlocks,
-        blockStart,
-        blockEnd,
-        allowed,
+        unlockedBlocks: status.unlockedBlocks,
+        blockStart: status.blockStart,
+        blockEnd: status.blockEnd,
+        adsCompleted: status.adsCompleted,
+        allowed: status.allowed,
+        adUrls: status.adUrls,
+        lastAdUrl: status.lastAdUrl,
         ...(actorToken ? { actorToken } : {}),
       });
     } catch (err) {
@@ -7585,14 +7585,31 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const mediaKey = cleanText(req.body?.mediaKey).slice(0, 160);
       const episodeNumber = Math.floor(Number(req.body?.episodeNumber) || 0);
       const adUrl = cleanText(req.body?.adUrl);
+      const rawStep = req.body?.adStep;
+      const adStep =
+        rawStep === undefined || rawStep === null ? 0 : Math.floor(Number(rawStep));
 
       if (!mediaKey || episodeNumber < 1) {
         res.status(400).json({ ok: false, error: 'Invalid mediaKey or episodeNumber' });
         return;
       }
-      if (episodeNumber >= 2 && !AD_URL_WHITELIST.has(adUrl)) {
-        res.status(400).json({ ok: false, error: 'Unrecognized sponsor ad URL' });
-        return;
+      if (episodeNumber >= 2) {
+        if (adStep !== 1 && adStep !== 2) {
+          res.status(400).json({
+            ok: false,
+            reason: 'invalid_ad_step',
+            error: 'adStep must be 1 or 2',
+          });
+          return;
+        }
+        if (!AD_URL_WHITELIST.has(adUrl)) {
+          res.status(400).json({
+            ok: false,
+            reason: 'invalid_ad_url',
+            error: 'Unrecognized sponsor ad URL',
+          });
+          return;
+        }
       }
 
       const committed = await recordAdBlockUnlock({
@@ -7600,14 +7617,30 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         mediaKey,
         episodeNumber,
         adUrl,
+        adStep,
         ipHash: secHashes.ipHash,
       });
 
       res.setHeader('Cache-Control', 'no-store');
       if (!committed.ok) {
+        const errorMessageMap: Record<string, string> = {
+          invalid_ad_url: 'Invalid sponsor ad URL',
+          invalid_ad_step: 'Invalid ad step (expected 1 or 2)',
+          step1_required: 'Ad 1 must be verified before Ad 2',
+          duplicate_ad_url: 'Ad 2 must use a different sponsor URL than Ad 1',
+          invalid_input: 'Invalid request payload',
+        };
         res.status(400).json({
           ok: false,
-          error: committed.reason === 'invalid_ad_url' ? 'Invalid sponsor ad URL' : 'Unlock failed',
+          reason: committed.reason,
+          error: (committed.reason && errorMessageMap[committed.reason]) || 'Unlock failed',
+          blockStart: committed.blockStart,
+          blockEnd: committed.blockEnd,
+          adsCompleted: committed.adsCompleted,
+          allowed: false,
+          adUrls: committed.adUrls,
+          lastAdUrl: committed.lastAdUrl,
+          unlockedBlocks: committed.unlockedBlocks,
         });
         return;
       }
@@ -7616,6 +7649,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         mediaKey,
         blockStart: committed.blockStart,
         blockEnd: committed.blockEnd,
+        adsCompleted: committed.adsCompleted,
+        allowed: committed.allowed,
+        adUrls: committed.adUrls,
+        lastAdUrl: committed.lastAdUrl,
         unlockedBlocks: committed.unlockedBlocks,
         ...(actorToken ? { actorToken } : {}),
       });

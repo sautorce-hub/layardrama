@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Clapperboard, Clock, ExternalLink, Loader2, Play, Sparkles, Unlock, X } from 'lucide-react';
+import {
+  Check,
+  Clapperboard,
+  Clock,
+  ExternalLink,
+  Loader2,
+  Play,
+  Sparkles,
+  Unlock,
+  X,
+} from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
 import { formatCanonicalTime } from '../i18n/helpers';
 import { getEpisodeAdBlockRange, MANDATORY_AD_URLS } from '../utils/adMonetization';
@@ -11,9 +21,10 @@ interface EpisodeSupportModalProps {
   targetEpisode: number;
   totalEpisodes?: number;
   adUrl: string;
+  adStep?: 1 | 2;
   unlocking?: boolean;
   unlockError?: string | null;
-  onConfirmContinue: (adUrl: string) => void | Promise<void>;
+  onConfirmContinue: (adUrl: string, adStep: 1 | 2) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -23,10 +34,16 @@ interface SupportModalCopy {
   headingPrefix: (start: number, end: number) => string;
   episodeLabel: string;
   ofEpisodes: (total: number) => string;
-  message: (start: number, end: number) => string;
+  stepProgress: (step: 1 | 2) => string;
+  stepDotLabel: (step: 1 | 2) => string;
+  messageStep1: (start: number, end: number) => string;
+  messageStep2: (start: number, end: number) => string;
+  requirementHintStep1: string;
+  requirementHintStep2: string;
   subNote: string;
-  continueBtn: (start: number, end: number) => string;
-  unlockingBtn: string;
+  continueBtnStep1: string;
+  continueBtnStep2: (start: number, end: number) => string;
+  verifyingStep: (step: 1 | 2) => string;
   cancelBtn: string;
   closeLabel: string;
 }
@@ -38,12 +55,21 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `Buka Episode ${start}–${end}`,
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
-    message: (start, end) =>
-      `Klik iklan sponsor di bawah ini sekali saja untuk membuka 5 episode beruntun gratis (Episode ${start} hingga ${end}) tanpa gangguan.`,
+    stepProgress: (step) => `Iklan ${step} dari 2`,
+    stepDotLabel: (step) => `Iklan ${step}`,
+    messageStep1: (start, end) =>
+      `Buka 2 iklan sponsor berurutan untuk membuka 5 episode gratis (Episode ${start} hingga ${end}). Mulai dengan Iklan 1 terlebih dahulu.`,
+    messageStep2: (start, end) =>
+      `Satu langkah lagi! Buka Iklan 2 untuk langsung menonton Episode ${start} hingga ${end} tanpa gangguan.`,
+    requirementHintStep1:
+      'Kamu harus membuka 2 iklan untuk membuka 5 episode ini.',
+    requirementHintStep2:
+      'Kamu harus membuka 2 iklan untuk membuka 5 episode ini. Iklan 1 selesai, lanjut ke Iklan 2.',
     subNote:
-      'Iklan terbuka di tab baru melalui klik langsung. Setelah diklik, video langsung diputar dan 5 episode aktif tersimpan aman.',
-    continueBtn: (start, end) => `Klik Iklan & Buka Ep ${start}–${end}`,
-    unlockingBtn: 'Memverifikasi & Membuka 5 Episode...',
+      'Iklan terbuka di tab baru melalui klik langsung dan progres tersimpan aman di server.',
+    continueBtnStep1: 'Buka Iklan 1 & Lanjut',
+    continueBtnStep2: (start, end) => `Buka Iklan 2 & Tonton Ep ${start}–${end}`,
+    verifyingStep: (step) => `Memverifikasi Iklan ${step}...`,
     cancelBtn: 'Tutup',
     closeLabel: 'Tutup',
   },
@@ -53,12 +79,21 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `Unlock Episodes ${start}–${end}`,
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
-    message: (start, end) =>
-      `Click the sponsor ad once below to unlock 5 consecutive episodes for free (Episodes ${start} to ${end}).`,
+    stepProgress: (step) => `Ad ${step} of 2`,
+    stepDotLabel: (step) => `Ad ${step}`,
+    messageStep1: (start, end) =>
+      `Open 2 sponsor ads in sequence to unlock 5 consecutive episodes for free (Episodes ${start} to ${end}). Start with Ad 1 first.`,
+    messageStep2: (start, end) =>
+      `One step left! Open Ad 2 now to unlock and watch Episodes ${start} to ${end}.`,
+    requirementHintStep1:
+      'You must open 2 ads to unlock these 5 episodes.',
+    requirementHintStep2:
+      'You must open 2 ads to unlock these 5 episodes. Ad 1 completed, continue to Ad 2.',
     subNote:
-      'The ad opens safely in a new tab on your click, then playback resumes immediately with 5 episodes unlocked.',
-    continueBtn: (start, end) => `Open Ad & Watch Ep ${start}–${end}`,
-    unlockingBtn: 'Verifying & Unlocking 5 Episodes...',
+      'Each ad opens safely in a new tab on your click, and your progress is saved on the server.',
+    continueBtnStep1: 'Open Ad 1 & Continue',
+    continueBtnStep2: (start, end) => `Open Ad 2 & Watch Ep ${start}–${end}`,
+    verifyingStep: (step) => `Verifying Ad ${step}...`,
     cancelBtn: 'Cancel',
     closeLabel: 'Close',
   },
@@ -68,12 +103,21 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `Buka Episod ${start}–${end}`,
     episodeLabel: 'Episod',
     ofEpisodes: (total) => `${total} Eps`,
-    message: (start, end) =>
-      `Klik iklan penaja sekali di bawah untuk membuka 5 episod berturut-turut secara percuma (Episod ${start} hingga ${end}).`,
+    stepProgress: (step) => `Iklan ${step} daripada 2`,
+    stepDotLabel: (step) => `Iklan ${step}`,
+    messageStep1: (start, end) =>
+      `Buka 2 iklan penaja berturut-turut untuk membuka 5 episod percuma (Episod ${start} hingga ${end}). Mulakan dengan Iklan 1.`,
+    messageStep2: (start, end) =>
+      `Satu langkah lagi! Buka Iklan 2 untuk terus menonton Episod ${start} hingga ${end}.`,
+    requirementHintStep1:
+      'Anda mesti membuka 2 iklan untuk membuka 5 episod ini.',
+    requirementHintStep2:
+      'Anda mesti membuka 2 iklan untuk membuka 5 episod ini. Iklan 1 selesai, teruskan ke Iklan 2.',
     subNote:
-      'Iklan dibuka pada tab baharu melalui klik anda dan video terus dimainkan.',
-    continueBtn: (start, end) => `Buka Iklan & Tonton Ep ${start}–${end}`,
-    unlockingBtn: 'Mengesahkan & Membuka 5 Episod...',
+      'Iklan dibuka pada tab baharu melalui klik anda dan kemajuan disimpan di pelayan.',
+    continueBtnStep1: 'Buka Iklan 1 & Teruskan',
+    continueBtnStep2: (start, end) => `Buka Iklan 2 & Tonton Ep ${start}–${end}`,
+    verifyingStep: (step) => `Mengesahkan Iklan ${step}...`,
     cancelBtn: 'Batal',
     closeLabel: 'Tutup',
   },
@@ -83,11 +127,18 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `解锁第 ${start}–${end} 集`,
     episodeLabel: '第',
     ofEpisodes: (total) => `共 ${total} 集`,
-    message: (start, end) =>
-      `点击下方赞助广告一次，即可免费连续解锁 5 集（第 ${start} 至 ${end} 集）。`,
-    subNote: '点击后将在新标签页打开广告，当前剧集将立即继续播放。',
-    continueBtn: (start, end) => `点击广告并观看第 ${start}–${end} 集`,
-    unlockingBtn: '正在验证并解锁 5 集...',
+    stepProgress: (step) => `第 ${step} 个广告（共 2 个）`,
+    stepDotLabel: (step) => `广告 ${step}`,
+    messageStep1: (start, end) =>
+      `依次打开 2 个赞助广告，即可免费连续解锁 5 集（第 ${start} 至 ${end} 集）。请先打开第 1 个广告。`,
+    messageStep2: (start, end) =>
+      `还差最后一步！打开第 2 个广告即可立即观看第 ${start} 至 ${end} 集。`,
+    requirementHintStep1: '您必须打开 2 个广告才能解锁这 5 集。',
+    requirementHintStep2: '您必须打开 2 个广告才能解锁这 5 集。广告 1 已完成，请继续广告 2。',
+    subNote: '点击后将在新标签页安全打开广告，进度会同步保存至服务器。',
+    continueBtnStep1: '打开广告 1 并继续',
+    continueBtnStep2: (start, end) => `打开广告 2 并观看第 ${start}–${end} 集`,
+    verifyingStep: (step) => `正在验证广告 ${step}...`,
     cancelBtn: '取消',
     closeLabel: '关闭',
   },
@@ -97,12 +148,20 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `Mở khóa Tập ${start}–${end}`,
     episodeLabel: 'Tập',
     ofEpisodes: (total) => `${total} Tập`,
-    message: (start, end) =>
-      `Nhấn một lần vào liên kết tài trợ bên dưới để mở khóa miễn phí 5 tập liên tiếp (Tập ${start} đến ${end}).`,
+    stepProgress: (step) => `Quảng cáo ${step} trên 2`,
+    stepDotLabel: (step) => `QC ${step}`,
+    messageStep1: (start, end) =>
+      `Mở lần lượt 2 quảng cáo tài trợ để mở khóa miễn phí 5 tập liên tiếp (Tập ${start} đến ${end}). Bắt đầu với Quảng cáo 1.`,
+    messageStep2: (start, end) =>
+      `Chỉ còn 1 bước nữa! Mở Quảng cáo 2 để xem ngay Tập ${start} đến ${end}.`,
+    requirementHintStep1: 'Bạn phải mở 2 quảng cáo để mở khóa 5 tập này.',
+    requirementHintStep2:
+      'Bạn phải mở 2 quảng cáo để mở khóa 5 tập này. Quảng cáo 1 đã xong, tiếp tục sang Quảng cáo 2.',
     subNote:
-      'Trang quảng cáo mở ở tab mới khi bạn nhấn và video sẽ phát ngay lập tức.',
-    continueBtn: (start, end) => `Mở Quảng Cáo & Xem Tập ${start}–${end}`,
-    unlockingBtn: 'Đang xác minh & mở khóa 5 tập...',
+      'Quảng cáo mở ở tab mới khi bạn nhấn và tiến trình được lưu an toàn trên máy chủ.',
+    continueBtnStep1: 'Mở Quảng Cáo 1 & Tiếp Tục',
+    continueBtnStep2: (start, end) => `Mở Quảng Cáo 2 & Xem Tập ${start}–${end}`,
+    verifyingStep: (step) => `Đang xác minh Quảng cáo ${step}...`,
     cancelBtn: 'Hủy',
     closeLabel: 'Đóng',
   },
@@ -112,12 +171,21 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `Desbloquear Episodios ${start}–${end}`,
     episodeLabel: 'Episodio',
     ofEpisodes: (total) => `${total} Eps`,
-    message: (start, end) =>
-      `Haz clic una vez en el anuncio patrocinado para desbloquear gratis 5 episodios seguidos (Episodios ${start} al ${end}).`,
+    stepProgress: (step) => `Anuncio ${step} de 2`,
+    stepDotLabel: (step) => `Anuncio ${step}`,
+    messageStep1: (start, end) =>
+      `Abre 2 anuncios patrocinados seguidos para desbloquear gratis 5 episodios (Episodios ${start} al ${end}). Comienza con el Anuncio 1.`,
+    messageStep2: (start, end) =>
+      `¡Un paso más! Abre el Anuncio 2 para ver de inmediato los Episodios ${start} al ${end}.`,
+    requirementHintStep1:
+      'Debes abrir 2 anuncios para desbloquear estos 5 episodios.',
+    requirementHintStep2:
+      'Debes abrir 2 anuncios para desbloquear estos 5 episodios. Anuncio 1 listo, continúa con el Anuncio 2.',
     subNote:
-      'El anuncio se abre en una nueva pestaña y el video se reanudará inmediatamente.',
-    continueBtn: (start, end) => `Abrir Anuncio y Ver Ep ${start}–${end}`,
-    unlockingBtn: 'Verificando y desbloqueando 5 episodios...',
+      'Cada anuncio se abre en una nueva pestaña y tu progreso se guarda en el servidor.',
+    continueBtnStep1: 'Abrir Anuncio 1 y Continuar',
+    continueBtnStep2: (start, end) => `Abrir Anuncio 2 y Ver Ep ${start}–${end}`,
+    verifyingStep: (step) => `Verificando Anuncio ${step}...`,
     cancelBtn: 'Cancelar',
     closeLabel: 'Cerrar',
   },
@@ -127,12 +195,20 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `${start}–${end}화 잠금 해제`,
     episodeLabel: '에피소드',
     ofEpisodes: (total) => `총 ${total}화`,
-    message: (start, end) =>
-      `아래 스폰서 광고를 한 번 클릭하면 연속 5화(${start}화~${end}화)가 무료로 열립니다.`,
+    stepProgress: (step) => `광고 ${step} / 2`,
+    stepDotLabel: (step) => `광고 ${step}`,
+    messageStep1: (start, end) =>
+      `연속 5화(${start}화~${end}화)를 무료로 열려면 스폰서 광고 2개를 순서대로 여세요. 먼저 광고 1을 클릭하세요.`,
+    messageStep2: (start, end) =>
+      `마지막 단계입니다! 광고 2를 열어 ${start}화~${end}화를 바로 시청하세요.`,
+    requirementHintStep1: '이 5화를 잠금 해제하려면 광고 2개를 열어야 합니다.',
+    requirementHintStep2:
+      '이 5화를 잠금 해제하려면 광고 2개를 열어야 합니다. 광고 1 완료, 광고 2로 계속하세요.',
     subNote:
-      '클릭 시 새 탭에서 광고가 열리며 선택한 에피소드가 즉시 재생됩니다.',
-    continueBtn: (start, end) => `광고 열고 ${start}–${end}화 시청`,
-    unlockingBtn: '5화 잠금 해제 확인 중...',
+      '클릭 시 새 탭에서 광고가 열리며 진행 상태가 서버에 안전하게 저장됩니다.',
+    continueBtnStep1: '광고 1 열고 계속',
+    continueBtnStep2: (start, end) => `광고 2 열고 ${start}–${end}화 시청`,
+    verifyingStep: (step) => `광고 ${step} 확인 중...`,
     cancelBtn: '취소',
     closeLabel: '닫기',
   },
@@ -142,12 +218,20 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `第${start}–${end}話をアンロック`,
     episodeLabel: 'エピソード',
     ofEpisodes: (total) => `全${total}話`,
-    message: (start, end) =>
-      `下のスポンサー広告を1回クリックすると、連続5話（第${start}〜${end}話）が無料で視聴できます。`,
+    stepProgress: (step) => `広告 ${step} / 2`,
+    stepDotLabel: (step) => `広告 ${step}`,
+    messageStep1: (start, end) =>
+      `連続5話（第${start}〜${end}話）を無料で視聴するには、スポンサー広告を順番に2つ開いてください。まず広告1から始めます。`,
+    messageStep2: (start, end) =>
+      `あと1つです！広告2を開いて第${start}〜${end}話をすぐに再生しましょう。`,
+    requirementHintStep1: 'この5話を解放するには広告を2つ開く必要があります。',
+    requirementHintStep2:
+      'この5話を解放するには広告を2つ開く必要があります。広告1が完了しました。広告2へ進んでください。',
     subNote:
-      'クリックすると新しいタブで広告が開き、すぐに動画が再生されます。',
-    continueBtn: (start, end) => `広告を開いて第${start}–${end}話を再生`,
-    unlockingBtn: '5話アンロックを確認中...',
+      'クリックすると新しいタブで広告が開き、進行状況はサーバーに保存されます。',
+    continueBtnStep1: '広告1を開いて続行',
+    continueBtnStep2: (start, end) => `広告2を開いて第${start}–${end}話を視聴`,
+    verifyingStep: (step) => `広告${step}を確認中...`,
     cancelBtn: 'キャンセル',
     closeLabel: '閉じる',
   },
@@ -157,12 +241,20 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `ปลดล็อกตอนที่ ${start}–${end}`,
     episodeLabel: 'ตอนที่',
     ofEpisodes: (total) => `${total} ตอน`,
-    message: (start, end) =>
-      `คลิกโฆษณาผู้สนับสนุนด้านล่างเพียงครั้งเดียวเพื่อปลดล็อกฟรี 5 ตอนต่อเนื่อง (ตอนที่ ${start} ถึง ${end})`,
+    stepProgress: (step) => `โฆษณา ${step} จาก 2`,
+    stepDotLabel: (step) => `โฆษณา ${step}`,
+    messageStep1: (start, end) =>
+      `เปิดโฆษณาผู้สนับสนุนตามลำดับ 2 รายการเพื่อปลดล็อกฟรี 5 ตอน (ตอนที่ ${start} ถึง ${end}) เริ่มจากโฆษณา 1`,
+    messageStep2: (start, end) =>
+      `อีกเพียงขั้นตอนเดียว! เปิดโฆษณา 2 เพื่อดูตอนที่ ${start} ถึง ${end} ได้ทันที`,
+    requirementHintStep1: 'คุณต้องเปิดโฆษณา 2 รายการเพื่อปลดล็อก 5 ตอนนี้',
+    requirementHintStep2:
+      'คุณต้องเปิดโฆษณา 2 รายการเพื่อปลดล็อก 5 ตอนนี้ โฆษณา 1 เสร็จแล้ว ไปต่อที่โฆษณา 2',
     subNote:
-      'โฆษณาจะเปิดในแท็บใหม่เมื่อคุณคลิก และวิดีโอจะเล่นต่อทันที',
-    continueBtn: (start, end) => `เปิดโฆษณาและดูตอน ${start}–${end}`,
-    unlockingBtn: 'กำลังตรวจสอบและปลดล็อก 5 ตอน...',
+      'โฆษณาจะเปิดในแท็บใหม่เมื่อคุณคลิก และความคืบหน้าจะถูกบันทึกบนเซิร์ฟเวอร์',
+    continueBtnStep1: 'เปิดโฆษณา 1 แล้วไปต่อ',
+    continueBtnStep2: (start, end) => `เปิดโฆษณา 2 และดูตอน ${start}–${end}`,
+    verifyingStep: (step) => `กำลังตรวจสอบโฆษณา ${step}...`,
     cancelBtn: 'ยกเลิก',
     closeLabel: 'ปิด',
   },
@@ -172,12 +264,21 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     headingPrefix: (start, end) => `Buksan ang Episode ${start}–${end}`,
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
-    message: (start, end) =>
-      `I-click nang isang beses ang sponsor ad sa ibaba para mabuksan nang libre ang 5 magkakasunod na episode (Ep ${start} hanggang ${end}).`,
+    stepProgress: (step) => `Ad ${step} ng 2`,
+    stepDotLabel: (step) => `Ad ${step}`,
+    messageStep1: (start, end) =>
+      `Buksan ang 2 sponsor ad nang sunod-sunod para mabuksan nang libre ang 5 episode (Ep ${start} hanggang ${end}). Magsimula sa Ad 1.`,
+    messageStep2: (start, end) =>
+      `Isang hakbang na lang! Buksan ang Ad 2 para mapanood agad ang Episode ${start} hanggang ${end}.`,
+    requirementHintStep1:
+      'Kailangan mong magbukas ng 2 ad para mabuksan ang 5 episode na ito.',
+    requirementHintStep2:
+      'Kailangan mong magbukas ng 2 ad para mabuksan ang 5 episode na ito. Tapos na ang Ad 1, magpatuloy sa Ad 2.',
     subNote:
-      'Magbubukas ang ad sa bagong tab kapag na-click at agad na magpe-play ang episode dito.',
-    continueBtn: (start, end) => `Buksan ang Ad at Panoorin Ep ${start}–${end}`,
-    unlockingBtn: 'Binubuksan ang 5 Episode...',
+      'Magbubukas ang bawat ad sa bagong tab kapag na-click at naka-save sa server ang iyong progreso.',
+    continueBtnStep1: 'Buksan ang Ad 1 at Magpatuloy',
+    continueBtnStep2: (start, end) => `Buksan ang Ad 2 at Panoorin Ep ${start}–${end}`,
+    verifyingStep: (step) => `Sinusuri ang Ad ${step}...`,
     cancelBtn: 'Kanselahin',
     closeLabel: 'Isara',
   },
@@ -189,6 +290,7 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
   targetEpisode,
   totalEpisodes = 0,
   adUrl,
+  adStep = 1,
   unlocking = false,
   unlockError = null,
   onConfirmContinue,
@@ -221,6 +323,14 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
   const { start, end } = getEpisodeAdBlockRange(targetEpisode, effectiveTotal);
   const resolvedAdUrl = adUrl || MANDATORY_AD_URLS[0];
   const canonicalClock = formatCanonicalTime(Date.now(), language);
+  const activeStep: 1 | 2 = adStep === 2 ? 2 : 1;
+  const stepTitle =
+    activeStep === 1 ? copy.continueBtnStep1 : copy.continueBtnStep2(start, end);
+  const stepMessage =
+    activeStep === 1 ? copy.messageStep1(start, end) : copy.messageStep2(start, end);
+  const requirementText =
+    activeStep === 1 ? copy.requirementHintStep1 : copy.requirementHintStep2;
+  const progressPercent = activeStep === 1 ? 50 : 100;
 
   return (
     <div
@@ -240,7 +350,6 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#1A0E33] via-[#120B24] to-[#0B0618] border-t sm:border border-violet-500/35 shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden"
       >
-        {/* Top violet-gold accent hairline & radial glow */}
         <div
           aria-hidden="true"
           className="h-[2px] w-full bg-gradient-to-r from-violet-500 via-amber-300 to-fuchsia-500 opacity-90"
@@ -250,7 +359,6 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
           className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.28)_0%,transparent_72%)]"
         />
 
-        {/* Mobile bottom-sheet drag handle */}
         <div
           aria-hidden="true"
           className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mt-3"
@@ -314,7 +422,7 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
                 className="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-snug tabular-nums"
                 style={{ textWrap: 'balance' }}
               >
-                {copy.headingPrefix(start, end)}
+                {stepTitle}
               </h2>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0B0618] border border-violet-500/25 text-[10px] font-semibold text-violet-200/80 tabular-nums">
                 <Clock className="w-3 h-3 text-amber-300" />
@@ -326,9 +434,19 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
               id="kd-episode-support-desc"
               className="text-sm text-violet-100/90 leading-relaxed"
             >
-              {copy.message(start, end)}
+              {stepMessage}
             </p>
-            <p className="text-xs text-violet-200/70 leading-relaxed">
+            <p
+              data-ad-requirement-note="true"
+              className={`text-xs font-medium leading-relaxed rounded-xl px-3 py-2 border ${
+                activeStep === 2
+                  ? 'text-emerald-200 bg-emerald-500/10 border-emerald-400/30'
+                  : 'text-amber-100/90 bg-amber-500/10 border-amber-400/25'
+              }`}
+            >
+              {requirementText}
+            </p>
+            <p className="text-[11px] text-violet-200/65 leading-relaxed">
               {copy.subNote}
             </p>
 
@@ -339,31 +457,98 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
             )}
           </div>
 
+          {/* Step Progress Indicator (Dots + Progress Bar) right above CTA */}
+          <div
+            data-ad-progress="true"
+            data-ad-step={activeStep}
+            className="rounded-2xl bg-[#0D071D]/90 border border-violet-500/25 px-3.5 py-3 space-y-2.5 select-none"
+          >
+            <div className="flex items-center justify-between text-xs font-bold tabular-nums">
+              <span className="text-amber-200" data-ad-step-badge="true">
+                {copy.stepProgress(activeStep)}
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold transition-colors ${
+                      activeStep === 2
+                        ? 'bg-emerald-500 text-[#06110B] shadow-[0_0_12px_rgba(16,185,129,0.5)]'
+                        : 'bg-amber-400 text-[#1A0E33] ring-2 ring-amber-300/40'
+                    }`}
+                  >
+                    {activeStep === 2 ? <Check className="w-3 h-3 stroke-[3]" /> : '1'}
+                  </span>
+                  <span
+                    className={
+                      activeStep === 2 ? 'text-emerald-300 text-[11px]' : 'text-white text-[11px]'
+                    }
+                  >
+                    {copy.stepDotLabel(1)}
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold transition-colors ${
+                      activeStep === 2
+                        ? 'bg-amber-400 text-[#1A0E33] ring-2 ring-amber-300/40'
+                        : 'bg-white/10 text-violet-200/60 border border-violet-400/25'
+                    }`}
+                  >
+                    2
+                  </span>
+                  <span
+                    className={
+                      activeStep === 2 ? 'text-white text-[11px]' : 'text-violet-200/60 text-[11px]'
+                    }
+                  >
+                    {copy.stepDotLabel(2)}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={2}
+              aria-valuenow={activeStep}
+              aria-label={copy.stepProgress(activeStep)}
+              className="h-2 w-full rounded-full bg-white/10 overflow-hidden"
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+
           {/* Primary Native Anchor Ad CTA (Zero window.open) & Cancel */}
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-2.5 pt-0.5">
             <a
               href={resolvedAdUrl}
               target="_blank"
               rel="noopener noreferrer"
               data-support-continue="true"
+              data-ad-step={activeStep}
               onClick={(e) => {
                 if (unlocking) {
                   e.preventDefault();
                   return;
                 }
-                void onConfirmContinue(resolvedAdUrl);
+                void onConfirmContinue(resolvedAdUrl, activeStep);
               }}
               className="w-full min-h-[48px] px-6 py-3 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white font-extrabold text-sm shadow-[0_12px_32px_rgba(168,85,247,0.4)] hover:brightness-110 active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
             >
               {unlocking ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  <span>{copy.unlockingBtn}</span>
+                  <span>{copy.verifyingStep(activeStep)}</span>
                 </>
               ) : (
                 <>
                   <Unlock className="w-4 h-4 shrink-0" />
-                  <span>{copy.continueBtn(start, end)}</span>
+                  <span>{stepTitle}</span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-90 shrink-0" />
                 </>
               )}

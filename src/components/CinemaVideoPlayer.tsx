@@ -60,7 +60,9 @@ import {
 import {
   fetchServerAdUnlockStatus,
   getEpisodeAdBlockRange,
+  getEpisodeAdBlockStart,
   getNextAdUrl,
+  getNextAdUrlForBlockStep,
   shouldGateEpisodePlayback,
   unlockServerAdEpisodeBlock,
 } from '../utils/adMonetization';
@@ -345,15 +347,30 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
   const [supportModalTargetEp, setSupportModalTargetEp] = useState<number | null>(null);
   const adMediaKey = drama ? `${drama.provider}:${drama.bookId}` : '';
   const [unlockedAdBlocks, setUnlockedAdBlocks] = useState<number[]>([]);
+  const [blockAdProgressMap, setBlockAdProgressMap] = useState<
+    Record<number, { adsCompleted: 0 | 1 | 2; adUrls: string[] }>
+  >({});
+  const [lastCompletedAdUrl, setLastCompletedAdUrl] = useState<string>('');
   const [adGateStatusLoadedKey, setAdGateStatusLoadedKey] = useState<string>('');
   const [supportModalAdUrl, setSupportModalAdUrl] = useState<string>(() => getNextAdUrl());
+  const [supportModalAdStep, setSupportModalAdStep] = useState<1 | 2>(1);
   const [unlockingAdBlock, setUnlockingAdBlock] = useState(false);
   const [unlockAdError, setUnlockAdError] = useState<string | null>(null);
+  const currentEpisodeBlockStart = getEpisodeAdBlockStart(episodeNumber);
+  const currentEpisodeAdsCompleted: 0 | 1 | 2 =
+    currentEpisodeBlockStart >= 2
+      ? (blockAdProgressMap[currentEpisodeBlockStart]?.adsCompleted ?? 0)
+      : 0;
+  const currentEpisodeAdStep: 1 | 2 = currentEpisodeAdsCompleted >= 1 ? 2 : 1;
   const isCurrentEpisodeAdGated = Boolean(
     drama &&
       episodeNumber >= 2 &&
       adGateStatusLoadedKey === adMediaKey &&
-      shouldGateEpisodePlayback(episodeNumber, unlockedAdBlocks)
+      shouldGateEpisodePlayback(
+        episodeNumber,
+        unlockedAdBlocks,
+        currentEpisodeAdsCompleted
+      )
   );
   const isCurrentEpisodeGatePending = Boolean(
     drama && episodeNumber >= 2 && adGateStatusLoadedKey !== adMediaKey
@@ -1216,22 +1233,76 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     }
   };
 
+  const applyServerAdStatus = (status: Awaited<ReturnType<typeof fetchServerAdUnlockStatus>>) => {
+    setUnlockedAdBlocks(status.unlockedBlocks);
+    setAdGateStatusLoadedKey(status.mediaKey);
+    if (status.lastAdUrl) {
+      setLastCompletedAdUrl(status.lastAdUrl);
+    }
+    if (status.blockStart >= 2) {
+      setBlockAdProgressMap((prev) => ({
+        ...prev,
+        [status.blockStart]: {
+          adsCompleted: status.adsCompleted,
+          adUrls: status.adUrls,
+        },
+      }));
+      if (status.blockStart === getEpisodeAdBlockStart(episodeNumber)) {
+        const serverStep: 1 | 2 = status.adsCompleted >= 1 ? 2 : 1;
+        setSupportModalAdStep((cur) => (cur !== serverStep ? serverStep : cur));
+        setSupportModalAdUrl((curUrl) => {
+          if (curUrl && !status.adUrls.includes(curUrl)) return curUrl;
+          return getNextAdUrlForBlockStep({
+            currentBlockAdUrls: status.adUrls,
+            previousBlockLastUrl: status.lastAdUrl,
+          });
+        });
+      }
+    }
+  };
+
+  const openSupportModalForEpisode = (
+    targetEp: number,
+    overrideStatus?: Awaited<ReturnType<typeof fetchServerAdUnlockStatus>>
+  ) => {
+    const bStart = getEpisodeAdBlockStart(targetEp);
+    const cached = blockAdProgressMap[bStart];
+    const completed = overrideStatus
+      ? overrideStatus.adsCompleted
+      : (cached?.adsCompleted ?? 0);
+    const usedInBlock = overrideStatus
+      ? overrideStatus.adUrls
+      : (cached?.adUrls ?? []);
+    const prevLast = overrideStatus?.lastAdUrl || lastCompletedAdUrl;
+    const step: 1 | 2 = completed >= 1 ? 2 : 1;
+    setUnlockAdError(null);
+    setSupportModalAdStep(step);
+    setSupportModalAdUrl(
+      getNextAdUrlForBlockStep({
+        currentBlockAdUrls: usedInBlock,
+        previousBlockLastUrl: prevLast,
+      })
+    );
+    setSupportModalTargetEp(targetEp);
+  };
+
   useEffect(() => {
     if (!adMediaKey) {
       setUnlockedAdBlocks([]);
+      setBlockAdProgressMap({});
+      setLastCompletedAdUrl('');
       setAdGateStatusLoadedKey('');
       return;
     }
     let cancelled = false;
     void fetchServerAdUnlockStatus(adMediaKey, episodeNumber).then((status) => {
       if (cancelled) return;
-      setUnlockedAdBlocks(status.unlockedBlocks);
-      setAdGateStatusLoadedKey(adMediaKey);
+      applyServerAdStatus(status);
     });
     return () => {
       cancelled = true;
     };
-  }, [adMediaKey]);
+  }, [adMediaKey, episodeNumber]);
 
   useEffect(() => {
     if (!drama) return;
@@ -1241,10 +1312,9 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         v.pause();
         setIsPlaying(false);
       }
-      setUnlockAdError(null);
       setSupportModalTargetEp((prev) => {
         if (prev === episodeNumber) return prev;
-        setSupportModalAdUrl(getNextAdUrl());
+        openSupportModalForEpisode(episodeNumber);
         return episodeNumber;
       });
     }
@@ -1783,7 +1853,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     onChangeEpisode(targetEp);
   };
 
-  const attemptEpisodeChange = (
+  const attemptEpisodeChange = async (
     targetEp: number,
     _options?: { fromAutoNext?: boolean }
   ) => {
@@ -1798,36 +1868,74 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         setIsPlaying(false);
       }
       setOpenMenu(null);
-      setUnlockAdError(null);
-      setSupportModalAdUrl(getNextAdUrl());
-      setSupportModalTargetEp(targetEp);
+      openSupportModalForEpisode(targetEp);
+      if (adMediaKey) {
+        const fresh = await fetchServerAdUnlockStatus(adMediaKey, targetEp);
+        applyServerAdStatus(fresh);
+        if (fresh.allowed && !shouldGateEpisodePlayback(targetEp, fresh.unlockedBlocks, fresh.adsCompleted)) {
+          setSupportModalTargetEp(null);
+          commitEpisodeChange(targetEp);
+          return;
+        }
+        openSupportModalForEpisode(targetEp, fresh);
+      }
       return;
     }
     commitEpisodeChange(targetEp);
   };
 
-  const confirmSupportEpisodeChange = async (clickedAdUrl: string) => {
+  const confirmSupportEpisodeChange = async (clickedAdUrl: string, clickedStep: 1 | 2) => {
     if (!drama || supportModalTargetEp === null || unlockingAdBlock) return;
     const targetEp = supportModalTargetEp;
+    const activeStep: 1 | 2 = clickedStep === 2 ? 2 : 1;
+    const submittedUrl = clickedAdUrl || supportModalAdUrl;
     setUnlockingAdBlock(true);
     setUnlockAdError(null);
     const res = await unlockServerAdEpisodeBlock({
       mediaKey: adMediaKey,
       episodeNumber: targetEp,
-      adUrl: clickedAdUrl || supportModalAdUrl,
+      adUrl: submittedUrl,
+      adStep: activeStep,
     });
     setUnlockingAdBlock(false);
     if (!res.ok) {
       setUnlockAdError(
         res.error ||
           (language === 'id'
-            ? 'Gagal memverifikasi pembukaan 5 episode. Silakan klik iklan lagi.'
-            : 'Failed to verify 5-episode unlock. Please click the ad again.')
+            ? `Gagal memverifikasi Iklan ${activeStep}. Silakan klik iklan lagi.`
+            : `Failed to verify Ad ${activeStep}. Please click the ad again.`)
       );
       return;
     }
+
+    if (res.lastAdUrl || submittedUrl) {
+      setLastCompletedAdUrl(res.lastAdUrl || submittedUrl);
+    }
+    if (res.blockStart >= 2) {
+      setBlockAdProgressMap((prev) => ({
+        ...prev,
+        [res.blockStart]: {
+          adsCompleted: res.adsCompleted,
+          adUrls: res.adUrls,
+        },
+      }));
+    }
     setUnlockedAdBlocks(res.unlockedBlocks);
     setAdGateStatusLoadedKey(adMediaKey);
+
+    // Step 1 verified -> advance to Step 2 with a distinct mandatory ad URL
+    if (!res.allowed || res.adsCompleted < 2) {
+      setSupportModalAdStep(2);
+      setSupportModalAdUrl(
+        getNextAdUrlForBlockStep({
+          currentBlockAdUrls: res.adUrls.length > 0 ? res.adUrls : [submittedUrl],
+          previousBlockLastUrl: res.lastAdUrl || submittedUrl,
+        })
+      );
+      return;
+    }
+
+    setSupportModalAdStep(1);
     setSupportModalTargetEp(null);
     setShowEpisodeDrawer(false);
     if (targetEp !== episodeNumber) {
@@ -3321,39 +3429,81 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
             </div>
           )}
 
-          {isCurrentEpisodeAdGated && supportModalTargetEp === null && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              className="absolute inset-0 z-30 bg-[#080412]/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none"
-            >
-              <p className="text-sm sm:text-base font-bold text-white max-w-xs">
-                {language === 'id'
-                  ? `Episode ${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).start}–${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).end} Terkunci`
-                  : `Episodes ${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).start}–${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).end} Locked`}
-              </p>
-              <p className="text-xs text-violet-200/75 mt-1.5 max-w-xs">
-                {language === 'id'
-                  ? 'Klik iklan sponsor sekali untuk membuka 5 episode gratis.'
-                  : 'Click the sponsor ad once to unlock 5 consecutive episodes for free.'}
-              </p>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setUnlockAdError(null);
-                  setSupportModalAdUrl(getNextAdUrl());
-                  setSupportModalTargetEp(episodeNumber);
-                }}
-                className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white text-xs font-extrabold shadow-lg"
+          {isCurrentEpisodeAdGated && supportModalTargetEp === null && (() => {
+            const lockedRange = getEpisodeAdBlockRange(episodeNumber, totalEpisodes);
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onTouchEnd={(e) => e.stopPropagation()}
+                className="absolute inset-0 z-30 bg-[#080412]/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>
-                  {language === 'id' ? 'Buka 5 Episode Gratis' : 'Unlock 5 Free Episodes'}
-                </span>
-              </button>
-            </div>
-          )}
+                <p className="text-sm sm:text-base font-bold text-white max-w-xs">
+                  {language === 'id'
+                    ? `Episode ${lockedRange.start}–${lockedRange.end} Terkunci`
+                    : `Episodes ${lockedRange.start}–${lockedRange.end} Locked`}
+                </p>
+                <p className="text-xs text-violet-200/80 mt-1.5 max-w-xs leading-relaxed">
+                  {language === 'id'
+                    ? currentEpisodeAdStep === 2
+                      ? 'Kamu harus membuka 2 iklan untuk membuka 5 episode ini. Iklan 1 selesai, lanjut ke Iklan 2.'
+                      : 'Kamu harus membuka 2 iklan untuk membuka 5 episode ini.'
+                    : currentEpisodeAdStep === 2
+                      ? 'You must open 2 ads to unlock these 5 episodes. Ad 1 completed, continue to Ad 2.'
+                      : 'You must open 2 ads to unlock these 5 episodes.'}
+                </p>
+
+                <div className="mt-3 flex items-center gap-2 text-[11px] font-bold text-amber-200 tabular-nums">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      currentEpisodeAdStep === 2 ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                  />
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      currentEpisodeAdStep === 2 ? 'bg-amber-400' : 'bg-white/25'
+                    }`}
+                  />
+                  <span>
+                    {language === 'id'
+                      ? `Iklan ${currentEpisodeAdStep} dari 2`
+                      : `Ad ${currentEpisodeAdStep} of 2`}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openSupportModalForEpisode(episodeNumber);
+                    if (adMediaKey) {
+                      void fetchServerAdUnlockStatus(adMediaKey, episodeNumber).then(
+                        (fresh) => {
+                          applyServerAdStatus(fresh);
+                          if (!fresh.allowed) {
+                            openSupportModalForEpisode(episodeNumber, fresh);
+                          } else {
+                            setSupportModalTargetEp(null);
+                          }
+                        }
+                      );
+                    }
+                  }}
+                  className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white text-xs font-extrabold shadow-lg"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>
+                    {language === 'id'
+                      ? currentEpisodeAdStep === 1
+                        ? 'Buka Iklan 1 & Lanjut'
+                        : `Buka Iklan 2 & Tonton Ep ${lockedRange.start}–${lockedRange.end}`
+                      : currentEpisodeAdStep === 1
+                        ? 'Open Ad 1 & Continue'
+                        : `Open Ad 2 & Watch Ep ${lockedRange.start}–${lockedRange.end}`}
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
 
           {/* Netflix-Style Center Overlay Transport Controls: Rewind 10s, Play/Pause, Forward 10s */}
           {!isFloatingMiniActive &&
@@ -5407,6 +5557,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         targetEpisode={supportModalTargetEp ?? episodeNumber + 1}
         totalEpisodes={totalEpisodes}
         adUrl={supportModalAdUrl}
+        adStep={supportModalAdStep}
         unlocking={unlockingAdBlock}
         unlockError={unlockAdError}
         onConfirmContinue={confirmSupportEpisodeChange}
