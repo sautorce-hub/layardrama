@@ -126,12 +126,15 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
   };
 }
 
-export type PublicSpinSegmentConfig = Omit<SpinSegmentConfig, 'weight'>;
+export type PublicSpinSegmentConfig = Omit<SpinSegmentConfig, 'weight' | 'winRateLabel'>;
 
 export function toPublicSpinSegments(
   segments: readonly SpinSegmentConfig[] = SPIN_SEGMENTS
 ): PublicSpinSegmentConfig[] {
-  return segments.map(({ weight: _omitWeight, ...rest }) => rest);
+  return segments.map((seg) => {
+    const { weight: _omitWeight, winRateLabel: _omitWinRateLabel, ...rest } = seg;
+    return rest;
+  });
 }
 
 export const REFERRAL_MILESTONE_TARGET = 3;

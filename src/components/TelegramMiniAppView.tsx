@@ -117,10 +117,23 @@ const DEFAULT_SEGMENTS: SpinSegmentItem[] = [
   { id: 'retry', label: 'Coba Lagi', rewardType: 'retry', gramMicros: 0, gramAmount: 0, spinsAwarded: 0, color: '#150D26', accentColor: '#94A3B8', isWin: false },
   { id: 'gram_05', label: '0.5 GRAM', rewardType: 'gram', gramMicros: 500000, gramAmount: 0.5, spinsAwarded: 0, color: '#3B0764', accentColor: '#FDE047', isWin: true },
   { id: 'gram_1', label: '1 GRAM', rewardType: 'gram', gramMicros: 1000000, gramAmount: 1, spinsAwarded: 0, color: '#4C1D95', accentColor: '#FBBF24', isWin: true },
-  { id: 'gram_3', label: '3 GRAM', rewardType: 'gram', gramMicros: 3000000, gramAmount: 3, spinsAwarded: 0, color: '#713F12', accentColor: '#FACC15', isWin: true, jackpotTier: 'jackpot_3', badgeText: 'JACKPOT 3G', winRateLabel: '1 dari 500.000 spin' },
-  { id: 'gram_10', label: '10 GRAM', rewardType: 'gram', gramMicros: 10000000, gramAmount: 10, spinsAwarded: 0, color: '#92400E', accentColor: '#FEF08A', isWin: true, jackpotTier: 'jackpot_10', badgeText: 'JACKPOT', winRateLabel: '1 dari 1.000.000 spin' },
-  { id: 'gram_100', label: '100 GRAM', rewardType: 'gram', gramMicros: 100000000, gramAmount: 100, spinsAwarded: 0, color: '#991B1B', accentColor: '#FFD700', isWin: true, jackpotTier: 'mega_jackpot_100', badgeText: 'MEGA JACKPOT', winRateLabel: '1 dari 1.000.000.000 spin' },
+  { id: 'gram_3', label: '3 GRAM', rewardType: 'gram', gramMicros: 3000000, gramAmount: 3, spinsAwarded: 0, color: '#713F12', accentColor: '#FACC15', isWin: true, jackpotTier: 'jackpot_3', badgeText: 'JACKPOT 3G' },
+  { id: 'gram_10', label: '10 GRAM', rewardType: 'gram', gramMicros: 10000000, gramAmount: 10, spinsAwarded: 0, color: '#92400E', accentColor: '#FEF08A', isWin: true, jackpotTier: 'jackpot_10', badgeText: 'JACKPOT' },
+  { id: 'gram_100', label: '100 GRAM', rewardType: 'gram', gramMicros: 100000000, gramAmount: 100, spinsAwarded: 0, color: '#991B1B', accentColor: '#FFD700', isWin: true, jackpotTier: 'mega_jackpot_100', badgeText: 'MEGA JACKPOT' },
 ];
+
+const JACKPOT_LUCK_HINT: Record<LanguageCode, string> = {
+  id: 'Hadiah jackpot sangat langka — putar dan semoga beruntung!',
+  en: 'Jackpot prizes are ultra-rare — spin and good luck!',
+  cn: '头奖奖品极为稀有——转动转盘，祝你好运！',
+  vi: 'Giải thưởng jackpot cực kỳ hiếm — hãy quay và chúc bạn may mắn!',
+  es: 'Los premios del jackpot son muy raros: ¡gira y buena suerte!',
+  ko: '잭팟 보상은 매우 희귀합니다 — 룰렛을 돌려 행운을 잡으세요!',
+  ja: 'ジャックポット賞品は超レアです — 回して幸運をつかみましょう！',
+  th: 'รางวัลแจ็กพอตหายากมาก — หมุนวงล้อแล้วขอให้โชคดี!',
+  ms: 'Hadiah jackpot amat jarang ditemui — putar dan semoga berjaya!',
+  tl: 'Napakabihira ng mga jackpot na premyo — paikutin at good luck!',
+};
 
 // Clockwise outer perimeter positions for 11 segments around center PUTAR (-1):
 // Top row (4): [10, 0, 1, 2], Middle row: [9, -1 (col-span-2), 3], Bottom row (5): [8, 7, 6, 5, 4]
@@ -2549,43 +2562,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 </div>
               )}
 
-              {/* Daftar Hadiah Jackpot & Peluang Menang (WR) */}
-              <div className="w-full rounded-xl bg-[#0B0517]/90 border border-amber-400/30 p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
-                    <Crown className="w-3.5 h-3.5 text-amber-300" />
-                    <span>{isId ? 'Peluang Jackpot & Hadiah Utama' : 'Jackpot Win Rates'}</span>
-                  </p>
-                  <span className="text-[10px] font-semibold text-violet-200/70">
-                    {isId ? '11 Segmen Roda' : '11 Wheel Segments'}
-                  </span>
-                </div>
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 border border-amber-400/25 px-2.5 py-1.5">
-                    <span className="font-bold text-yellow-200">3 GRAM</span>
-                    <span className="text-amber-100/90 tabular-nums">
-                      {isId ? '3 GRAM • 1 dari 500.000 spin' : '3 GRAM • 1 in 500,000 spins'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/15 border border-yellow-300/35 px-2.5 py-1.5">
-                    <span className="font-extrabold text-amber-200">10 GRAM • JACKPOT</span>
-                    <span className="text-yellow-100 tabular-nums">
-                      {isId ? '10 GRAM • 1 dari 1.000.000 spin' : '10 GRAM • 1 in 1,000,000 spins'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-gradient-to-r from-red-600/25 via-amber-500/20 to-yellow-500/20 border border-amber-300/60 px-2.5 py-1.5">
-                    <span className="font-black text-amber-200">100 GRAM • MEGA JACKPOT</span>
-                    <span className="text-white font-semibold tabular-nums">
-                      {isId ? '100 GRAM • 1 dari 1.000.000.000 spin (MEGA JACKPOT)' : '100 GRAM • 1 in 1,000,000,000 spins (MEGA JACKPOT)'}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-violet-200/65 pt-0.5 leading-relaxed">
-                    {isId
-                      ? 'Hadiah reguler (0.01 – 1 GRAM, Putar +1, Coba Lagi) membagi sisa peluang 99,9996999% secara proporsional (1 GRAM ≈ 1 dari 100 spin).'
-                      : 'Regular rewards (0.01 – 1 GRAM, Spin +1, Try Again) share the remaining 99.9996999% proportionally (1 GRAM ≈ 1 in 100 spins).'}
-                  </p>
-                </div>
-              </div>
+              <p className="text-[11px] text-amber-200/80 text-center leading-relaxed">
+                {JACKPOT_LUCK_HINT[language] || JACKPOT_LUCK_HINT.id}
+              </p>
             </section>
 
             {/* Right: 3 Strict Spin Ticket Sources */}

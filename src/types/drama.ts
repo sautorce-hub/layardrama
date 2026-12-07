@@ -467,7 +467,6 @@ export interface SpinSegmentItem {
   isWin?: boolean;
   jackpotTier?: 'jackpot_3' | 'jackpot_10' | 'mega_jackpot_100';
   badgeText?: string;
-  winRateLabel?: string;
 }
 
 export interface TgSpinHistoryRecord {

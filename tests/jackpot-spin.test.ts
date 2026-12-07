@@ -270,11 +270,15 @@ test('J1. Mocked billion-basis rolls select exact segments: 0 -> 100 GRAM, 500 -
   const roll50000 = pickSpinSegmentServerSide(SPIN_SEGMENTS, { rollOverride: 50000 });
   assert.equal(['gram_001', 'free_spin_1', 'gram_002', 'gram_003', 'gram_005', 'retry', 'gram_05', 'gram_1'].includes(roll50000.segment.id), true);
 
-  // Public segments still omit weight
+  // Public segments still omit weight and winRateLabel
   const publicSegs = toPublicSpinSegments(SPIN_SEGMENTS);
   assert.equal(publicSegs.length, 11);
   for (const seg of publicSegs) {
     assert.equal('weight' in seg, false);
+    assert.equal('winRateLabel' in seg, false);
+    assert.equal('winRate' in seg, false);
+    assert.equal('chance' in seg, false);
+    assert.equal('probability' in seg, false);
   }
 });
 
@@ -428,7 +432,7 @@ test('J4. 100 GRAM MEGA JACKPOT enforces global 30-day cap and per-user lifetime
   }
 });
 
-test('J5. TelegramMiniAppView UI displays 11 segments, updated 100 GRAM copy, WR labels, and Jackpot/Mega Jackpot celebration modals', () => {
+test('J5. TelegramMiniAppView UI displays 11 segments, updated 100 GRAM copy, hides all win-rate/probability text, and shows luck hint + celebration modals', () => {
   const tgView = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/TelegramMiniAppView.tsx'),
     'utf8'
@@ -439,10 +443,19 @@ test('J5. TelegramMiniAppView UI displays 11 segments, updated 100 GRAM copy, WR
   assert.equal(tgView.includes("id: 'gram_100'"), true);
   assert.equal(tgView.includes('hingga 100 GRAM'), true);
   assert.equal(tgView.includes('hingga 1 Token GRAM'), false);
-  assert.equal(tgView.includes('3 GRAM • 1 dari 500.000 spin'), true);
-  assert.equal(tgView.includes('10 GRAM • 1 dari 1.000.000 spin'), true);
-  assert.equal(tgView.includes('100 GRAM • 1 dari 1.000.000.000 spin (MEGA JACKPOT)'), true);
-  assert.equal(tgView.includes('99,9996999%'), true);
+  assert.equal(tgView.includes('Hadiah jackpot sangat langka — putar dan semoga beruntung!'), true);
+  assert.equal(tgView.includes('Jackpot prizes are ultra-rare — spin and good luck!'), true);
+  assert.equal(tgView.includes('Jackpot Win Rates'), false);
+  assert.equal(tgView.includes('11 Wheel Segments'), false);
+  assert.equal(tgView.includes('1 dari 500.000 spin'), false);
+  assert.equal(tgView.includes('1 dari 1.000.000 spin'), false);
+  assert.equal(tgView.includes('1 dari 1.000.000.000 spin'), false);
+  assert.equal(tgView.includes('1 in 500,000 spins'), false);
+  assert.equal(tgView.includes('1 in 1,000,000 spins'), false);
+  assert.equal(tgView.includes('1 in 1,000,000,000 spins'), false);
+  assert.equal(tgView.includes('99,9996999%'), false);
+  assert.equal(tgView.includes('99.9996999%'), false);
+  assert.equal(tgView.includes('winRateLabel'), false);
   assert.equal(tgView.includes('JACKPOT 10 GRAM!'), true);
   assert.equal(tgView.includes('MEGA JACKPOT 100 GRAM!'), true);
   assert.equal(tgView.includes('jackpot-confetti-piece'), true);

@@ -104,6 +104,10 @@ test('T1. /api/tg/* Spin endpoints reject regular web sessions and accept verifi
     assert.ok(Array.isArray(cfgJson.segments) && cfgJson.segments.length === 11);
     for (const seg of cfgJson.segments) {
       assert.equal('weight' in seg, false, 'Public spin segments must not expose weight');
+      assert.equal('winRateLabel' in seg, false, 'Public spin segments must not expose winRateLabel');
+      assert.equal('winRate' in seg, false, 'Public spin segments must not expose winRate');
+      assert.equal('chance' in seg, false, 'Public spin segments must not expose chance');
+      assert.equal('probability' in seg, false, 'Public spin segments must not expose probability');
     }
 
     // 2. Regular web session token (tgMiniApp not set) is rejected with 403 on all Spin/GRAM endpoints
