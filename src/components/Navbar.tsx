@@ -27,7 +27,14 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 import { useDramaContext } from '../context/DramaContext';
 import { isTelegramMiniAppContext } from '../config/auth';
 import { DEFAULT_SITE_ORIGIN, getLocalizedSubMenuLabel } from '../i18n/helpers';
-import { KEYWORD_SUBMENU_PAGES } from '../utils/programmaticSeo';
+import {
+  KEYWORD_SUBMENU_PAGES,
+  PRIMARY_SUBMENU_SLUG_SET,
+} from '../utils/programmaticSeo';
+
+const primarySubMenuPages = KEYWORD_SUBMENU_PAGES.filter((item) =>
+  PRIMARY_SUBMENU_SLUG_SET.has(item.slug)
+);
 import type {
   AccentThemeId,
   LanguageCode,
@@ -249,8 +256,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             />
           </button>
           {subMenuExpanded && (
-            <nav aria-label={t.subMenu.categoryTitle} className="mt-1 space-y-0.5">
-              {KEYWORD_SUBMENU_PAGES.map((item) => {
+            <nav aria-label={t.subMenu.categoryTitle} className="mt-1.5 space-y-1">
+              {primarySubMenuPages.map((item) => {
                 const targetPath = `/sub-menu/${item.slug}`;
                 const isSubActive = activeSeoPath === targetPath;
                 return (
@@ -267,10 +274,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                       );
                     }}
                     aria-current={isSubActive ? 'page' : undefined}
-                    className={`block px-3 py-1.5 rounded-lg text-[11px] leading-snug transition-colors truncate ${
+                    className={`ld-submenu-link block px-3 py-2 rounded-xl text-[12.5px] transition-colors truncate ${
                       isSubActive
                         ? 'bg-[var(--cd-accent-soft)] border border-[var(--cd-accent)]/50 cd-accent-text font-semibold'
-                        : 'text-[#A1A1AA] hover:text-white hover:bg-white/5'
+                        : 'text-[#C4C2D2] hover:text-white hover:bg-white/5 border border-transparent'
                     }`}
                   >
                     {getLocalizedSubMenuLabel(item.slug, t, item.label)}
@@ -318,10 +325,10 @@ export const SubMenuStrip: React.FC<{ activeSeoPath?: string }> = ({
   return (
     <nav
       aria-label={t.subMenu.popularStripAria}
-      className="xl:hidden border-b border-white/[0.06] bg-[var(--cd-bg)]/90 px-3 sm:px-6 py-2"
+      className="xl:hidden border-b border-white/[0.06] bg-[var(--cd-bg)]/95 px-3 sm:px-6 py-2"
     >
-      <div className="max-w-[1440px] mx-auto flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-        {KEYWORD_SUBMENU_PAGES.map((item) => {
+      <div className="max-w-[1440px] mx-auto flex items-center gap-2 overflow-x-auto scrollbar-none">
+        {primarySubMenuPages.map((item) => {
           const targetPath = `/sub-menu/${item.slug}`;
           const isActive = activeSeoPath === targetPath;
           return (
@@ -338,10 +345,10 @@ export const SubMenuStrip: React.FC<{ activeSeoPath?: string }> = ({
                 );
               }}
               aria-current={isActive ? 'page' : undefined}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
+              className={`ld-submenu-link px-3 py-1.5 rounded-lg text-[12.5px] sm:text-[13px] whitespace-nowrap shrink-0 border transition-colors ${
                 isActive
                   ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)]/50 cd-accent-text font-semibold'
-                  : 'bg-white/[0.03] border-white/10 text-[#D4D4D8] hover:text-white hover:border-white/25'
+                  : 'bg-white/[0.03] border-white/10 text-[#D4D4E0] hover:text-white hover:bg-white/[0.07] hover:border-white/25'
               }`}
             >
               {getLocalizedSubMenuLabel(item.slug, t, item.label)}
@@ -461,9 +468,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Center Zone (Desktop xl+): Direct Top Sub-Menu Links */}
         <nav
           aria-label={t.subMenu.featuredAria}
-          className="hidden xl:flex items-center gap-1 min-w-0"
+          className="hidden xl:flex items-center gap-1.5 min-w-0"
         >
-          {KEYWORD_SUBMENU_PAGES.slice(0, 4).map((item) => {
+          {primarySubMenuPages.slice(0, 4).map((item) => {
             const targetPath = `/sub-menu/${item.slug}`;
             const isActive = activeSeoPath === targetPath;
             return (
@@ -480,10 +487,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   );
                 }}
                 aria-current={isActive ? 'page' : undefined}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`ld-submenu-link px-3 py-1.5 rounded-lg text-[13px] whitespace-nowrap transition-colors ${
                   isActive
                     ? 'bg-[var(--cd-accent-soft)] border border-[var(--cd-accent)]/50 cd-accent-text font-semibold'
-                    : 'text-[#D4D4D8] hover:text-white hover:bg-white/5'
+                    : 'text-[#D4D4E0] hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
                 {getLocalizedSubMenuLabel(item.slug, t, item.label)}
@@ -504,7 +511,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               aria-expanded={subMenuOpen}
               aria-label={t.subMenu.dramaCategoryTitle}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--cd-surface)] border border-[var(--cd-border)] hover:border-[var(--cd-accent)] text-xs font-semibold text-[#FAFAFA] transition-colors whitespace-nowrap"
+              className="ld-submenu-link inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--cd-surface)] border border-[var(--cd-border)] hover:border-[var(--cd-accent)] text-[13px] font-semibold text-[#FAFAFA] transition-colors whitespace-nowrap"
             >
               <Tag className="w-3.5 h-3.5 text-violet-400" />
               <span>{t.subMenu.buttonLabel}</span>
@@ -517,14 +524,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             {subMenuOpen && (
               <nav
                 aria-label={t.subMenu.dramaCategoryTitle}
-                className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/30 shadow-2xl p-2.5 z-50 space-y-1"
+                className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-[#120B24]/98 backdrop-blur-xl border border-violet-500/30 shadow-2xl p-2 z-50 space-y-1"
               >
-                <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300">
+                <p className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-violet-300">
                   {t.subMenu.dramaCategoryTitle}
                 </p>
-                <div className="max-h-[65vh] overflow-y-auto space-y-0.5">
-                  {KEYWORD_SUBMENU_PAGES.map((item) => {
+                <div className="space-y-0.5">
+                  {primarySubMenuPages.map((item) => {
                     const targetPath = `/sub-menu/${item.slug}`;
+                    const isSubActive = activeSeoPath === targetPath;
                     return (
                       <a
                         key={item.slug}
@@ -539,7 +547,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                             })
                           );
                         }}
-                        className="block px-2.5 py-1.5 rounded-xl text-xs text-[#E4E4E7] hover:text-white hover:bg-white/10 transition-colors"
+                        aria-current={isSubActive ? 'page' : undefined}
+                        className={`ld-submenu-link block px-3 py-2 rounded-xl text-[13px] transition-colors ${
+                          isSubActive
+                            ? 'bg-[var(--cd-accent-soft)] border border-[var(--cd-accent)]/45 cd-accent-text font-semibold'
+                            : 'text-[#E4E4E7] hover:text-white hover:bg-white/10'
+                        }`}
                       >
                         {getLocalizedSubMenuLabel(item.slug, t, item.label)}
                       </a>
@@ -841,13 +854,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Mobile Drawer Keyword Sub-Menu Grid */}
-          <div className="pt-2 border-t border-white/10 space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
+          <div className="pt-2.5 border-t border-white/10 space-y-2.5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-violet-300">
               {t.subMenu.dramaCategoryTitle}
             </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {KEYWORD_SUBMENU_PAGES.map((item) => {
+            <div className="grid grid-cols-2 gap-2">
+              {primarySubMenuPages.map((item) => {
                 const targetPath = `/sub-menu/${item.slug}`;
+                const isSubActive = activeSeoPath === targetPath;
                 return (
                   <a
                     key={item.slug}
@@ -862,9 +876,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                         })
                       );
                     }}
-                    className="min-h-[36px] px-2.5 py-1.5 rounded-xl text-[11px] font-medium flex items-center bg-white/[0.03] border border-white/5 text-[#E4E4E7] hover:text-white hover:bg-white/[0.07] transition-colors"
+                    aria-current={isSubActive ? 'page' : undefined}
+                    className={`ld-submenu-link min-h-[42px] px-3 py-2 rounded-xl text-[12.5px] flex items-center border transition-colors ${
+                      isSubActive
+                        ? 'bg-[var(--cd-accent-soft)] border-[var(--cd-accent)]/45 cd-accent-text font-semibold'
+                        : 'bg-white/[0.03] border-white/10 text-[#E4E4E7] hover:text-white hover:bg-white/[0.07]'
+                    }`}
                   >
-                    <span className="truncate">
+                    <span className="line-clamp-2">
                       {getLocalizedSubMenuLabel(item.slug, t, item.label)}
                     </span>
                   </a>

@@ -241,7 +241,7 @@ export const AuthProfileModal: React.FC = () => {
                     : t.auth.profileTitle
                   : t.auth.signInTitle}
               </h2>
-              <p className="text-[11px] text-violet-200/75">
+              <p className="text-xs text-violet-200/85 leading-snug">
                 {user
                   ? confirmSignOut
                     ? user.email

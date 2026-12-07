@@ -74,7 +74,7 @@ export const ProviderDirectoryView: React.FC<ProviderDirectoryViewProps> = ({
               {PROVIDER_DIRECTORY_ITEMS.length}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-[#A1A1AA]">
+          <p className="ld-description text-[13px] sm:text-sm text-[#C4C2D2]">
             {t.providers.hubSubtitle}
           </p>
         </div>
@@ -171,7 +171,7 @@ export const ProviderDirectoryView: React.FC<ProviderDirectoryViewProps> = ({
                     <h2 className="text-sm font-bold text-white group-hover:cd-accent-text truncate transition-colors">
                       {prov.name}
                     </h2>
-                    <p className="text-xs text-[#A1A1AA] truncate mt-0.5">
+                    <p className="text-[12.5px] text-[#C4C2D2] truncate mt-0.5 leading-snug">
                       {prov.tagline}
                     </p>
                   </div>

@@ -4347,7 +4347,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
                   {drama.title}
                 </h3>
                 {drama.description && (
-                  <p className="text-xs sm:text-sm text-[#A1A1AA] line-clamp-2 max-w-3xl leading-relaxed">
+                  <p className="ld-description text-[13px] sm:text-sm text-[#D4D4E0] line-clamp-2 max-w-3xl">
                     {drama.description}
                   </p>
                 )}

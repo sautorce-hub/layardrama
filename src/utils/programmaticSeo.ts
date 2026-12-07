@@ -621,6 +621,20 @@ export const KEYWORD_SUBMENU_SLUG_SET = new Set<string>(
   KEYWORD_SUBMENU_PAGES.map((p) => p.slug)
 );
 
+export const PRIMARY_SUBMENU_SLUGS = [
+  'drama-china-terbaru',
+  'drama-korea-terbaru',
+  'drama-romantis-pendek',
+  'drama-balas-dendam-pendek',
+  'nonton-film-pendek-online',
+  'sinopsis-drama-pendek',
+] as const;
+
+export const PRIMARY_SUBMENU_SLUG_SET = new Set<string>(PRIMARY_SUBMENU_SLUGS);
+
+export const PRIMARY_SUBMENU_PAGES: CuratedLandingPreset[] =
+  KEYWORD_SUBMENU_PAGES.filter((p) => PRIMARY_SUBMENU_SLUG_SET.has(p.slug));
+
 const CURATED_MAP = new Map<string, CuratedLandingPreset>(
   CURATED_PROGRAMMATIC_PAGES.map((p) => [p.slug, p])
 );

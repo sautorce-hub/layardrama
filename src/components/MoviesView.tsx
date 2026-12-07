@@ -753,7 +753,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
               {t.moviesPage.title}
             </h1>
-            <p className="text-xs sm:text-sm text-[#A1A1AA] max-w-2xl">
+            <p className="ld-description text-[13px] sm:text-sm text-[#C4C2D2] max-w-2xl">
               {t.moviesPage.subtitle}
             </p>
           </div>

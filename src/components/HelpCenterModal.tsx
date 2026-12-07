@@ -38,7 +38,7 @@ export const HelpCenterModal: React.FC = () => {
               <h2 className="text-base font-bold text-white leading-tight">
                 {t.help.title}
               </h2>
-              <p className="text-[11px] text-[#A1A1AA]">{t.help.subtitle}</p>
+              <p className="text-xs text-[#C4C2D2] leading-snug">{t.help.subtitle}</p>
             </div>
           </div>
           <button
@@ -75,7 +75,7 @@ export const HelpCenterModal: React.FC = () => {
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-4 pb-3.5 text-xs text-[#D4D4D8] leading-relaxed border-t border-white/5 pt-2.5">
+                  <div className="ld-description px-4 pb-4 text-[13px] sm:text-sm text-[#E4E4E7] border-t border-white/5 pt-3">
                     {faq.a}
                   </div>
                 )}

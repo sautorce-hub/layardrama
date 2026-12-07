@@ -561,7 +561,7 @@ export const ShareDramaModal: React.FC<ShareDramaModalProps> = ({
               )}
             </div>
             {userReferralCode && (
-              <p className="text-[11px] text-violet-200/80 leading-relaxed">
+              <p className="ld-description text-xs text-violet-200/85">
                 {language === 'id'
                   ? 'Teman yang menonton minimal 15 menit dari link ini otomatis memberi +1 Tiket Spin GRAM untukmu.'
                   : 'Friends watching 15+ minutes from this link automatically grant you +1 GRAM Spin Ticket.'}

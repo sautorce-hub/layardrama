@@ -20,6 +20,8 @@ import {
 import { searchAllProviders } from '../services/dramaProviders';
 import {
   CURATED_PROGRAMMATIC_PAGES,
+  PRIMARY_SUBMENU_PAGES,
+  PRIMARY_SUBMENU_SLUG_SET,
   resolveProgrammaticLanding,
 } from '../utils/programmaticSeo';
 import { getDramaPath, syncProgrammaticLandingSeo } from '../utils/seo';
@@ -311,10 +313,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
               <h2 className="text-sm sm:text-base font-semibold text-violet-200 tracking-tight">
                 {getLocalizedSubMenuLabel(slug, t, landing.label)} — {landing.routeKindLabel}
               </h2>
-              <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
+              <p className="ld-description text-sm sm:text-[15px] text-[#E4E4E7]">
                 {landing.intro}
               </p>
-              <p className="text-xs text-[#A1A1AA] leading-relaxed">
+              <p className="ld-description text-[13px] sm:text-sm text-[#C6C4D4]">
                 {landing.longDescription}
               </p>
             </div>
@@ -407,17 +409,29 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
           </div>
         </header>
 
-        {/* Cross-Linked Programmatic SEO Collections (Single-Line Scrollable Strip) */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
+        {/* Cross-Linked Programmatic SEO Collections (Curated Compact Strip) */}
+        <div className="space-y-2.5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#B8B6C7]">
             {basePath === 'tag'
               ? t.subMenu.exploreTopicsTitle
               : basePath === 'sub-menu'
                 ? t.subMenu.otherSubMenusTitle
                 : t.subMenu.exploreGenresTitle}
           </p>
-          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none pb-1">
-            {CURATED_PROGRAMMATIC_PAGES.map((preset) => {
+          <div className="flex flex-wrap items-center gap-2">
+            {(basePath === 'sub-menu'
+              ? [
+                  ...PRIMARY_SUBMENU_PAGES,
+                  ...CURATED_PROGRAMMATIC_PAGES.filter(
+                    (p) => p.preferredBasePath !== 'sub-menu'
+                  ).slice(0, 4),
+                ]
+              : CURATED_PROGRAMMATIC_PAGES.filter(
+                  (p) =>
+                    p.preferredBasePath !== 'sub-menu' ||
+                    PRIMARY_SUBMENU_SLUG_SET.has(p.slug)
+                ).slice(0, 10)
+            ).map((preset) => {
               const effectiveBase =
                 basePath === 'tag'
                   ? 'tag'
@@ -442,10 +456,11 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                     e.preventDefault();
                     onNavigateLanding(targetPath);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`ld-submenu-link px-3.5 py-2 rounded-xl text-[12.5px] sm:text-[13px] whitespace-nowrap border transition-colors ${
                     isCurrent
-                      ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
-                      : 'bg-[var(--cd-surface)] border-[var(--cd-border)] text-[#E4E4E7] hover:border-[var(--cd-accent)]'
+                      ? 'cd-accent-bg border-[var(--cd-accent)] text-white font-semibold'
+                      : 'bg-[var(--cd-surface)] border-[var(--cd-border)] text-[#E4E4E7] hover:text-white hover:border-[var(--cd-accent)]'
                   }`}
                 >
                   {basePath === 'tag' ? `#${displayLabel}` : displayLabel}
@@ -470,7 +485,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 ? t.exploreFilters.noFilterMatches
                 : t.ui.unableToLoadCatalog}
             </h2>
-            <p className="text-sm text-[#A1A1AA]">{landing.intro}</p>
+            <p className="ld-description text-sm text-[#C6C4D4]">{landing.intro}</p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               {(statusFilter !== 'all' || sortBy !== 'popular') && (
                 <button
@@ -561,9 +576,9 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         {/* Related Discovery & Provider Internal Navigation */}
         <nav
           aria-label={t.detail.catalogNavAria}
-          className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 flex flex-wrap items-center gap-2 text-xs"
+          className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-4 flex flex-wrap items-center gap-2"
         >
-          <span className="text-[#A1A1AA] font-semibold mr-1">
+          <span className="text-xs text-[#B8B6C7] font-semibold mr-1">
             {t.detail.popularHubsPrefix}
           </span>
           {[
@@ -573,10 +588,8 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
             { path: '/provider/dramaboxv2', label: 'DramaBox V2' },
             { path: '/provider/melolov2', label: 'Melolo V2' },
             { path: '/provider/netshort', label: 'NetShort' },
-            ...CURATED_PROGRAMMATIC_PAGES.filter(
-              (p) => p.preferredBasePath === 'sub-menu' || p.preferredBasePath === 'category'
-            ).map((p) => ({
-              path: `/${p.preferredBasePath === 'sub-menu' ? 'sub-menu' : 'category'}/${p.slug}`,
+            ...PRIMARY_SUBMENU_PAGES.slice(0, 4).map((p) => ({
+              path: `/sub-menu/${p.slug}`,
               label: getLocalizedSubMenuLabel(p.slug, t, p.label),
             })),
           ].map((navLink) => (
@@ -592,7 +605,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                   })
                 );
               }}
-              className="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-[#E4E4E7] hover:text-white transition-colors"
+              className="ld-submenu-link px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 hover:border-violet-400/40 text-[12.5px] text-[#E4E4E7] hover:text-white transition-colors"
             >
               {navLink.label}
             </a>
@@ -639,7 +652,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                     </button>
                   </dt>
                   {isOpen && (
-                    <dd className="mt-2 text-xs text-[#A1A1AA] leading-relaxed">
+                    <dd className="ld-description mt-2 text-[13px] sm:text-sm text-[#D4D4E0]">
                       {faq.a}
                     </dd>
                   )}

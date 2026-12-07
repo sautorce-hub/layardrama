@@ -434,7 +434,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
           <h1 className="text-xl sm:text-2xl font-extrabold text-white">
             {t.detail.notFoundTitle}
           </h1>
-          <p className="text-sm text-[#A1A1AA] leading-relaxed">
+          <p className="ld-description text-sm text-[#C4C2D2]">
             {t.detail.notFoundDesc}
           </p>
           <a
@@ -890,22 +890,22 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
             const contextualSummary = idSummary || nonIdSummary;
             return (
               <>
-                <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
+                <p className="ld-description text-[13.5px] sm:text-[15px] text-[#E4E4E7]">
                   {cleanedSynopsis ||
                     `${drama.title} (${formatProviderDisplayName(drama.provider)}) — ${t.detail.tapToStartEp1}`}
                 </p>
                 {contextualSummary && (
                   <section
-                    className={`${isIndonesianMode ? 'kd-id-summary' : 'kd-context-summary'} pt-2.5 border-t border-white/10 space-y-1.5`}
+                    className={`${isIndonesianMode ? 'kd-id-summary' : 'kd-context-summary'} pt-3 border-t border-white/10 space-y-2`}
                     aria-label={t.detail.contextualSummaryAria}
                   >
-                    <h3 className="text-xs font-bold text-violet-200">
+                    <h3 className="text-[13px] sm:text-sm font-bold text-violet-200 tracking-tight">
                       {contextualSummary.heading}
                     </h3>
                     {contextualSummary.paragraphs.map((p, idx) => (
                       <p
                         key={idx}
-                        className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed"
+                        className="ld-description text-[13.5px] sm:text-[15px] text-[#D4D4E0]"
                       >
                         {p}
                       </p>
@@ -919,7 +919,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
             {(drama.director ||
               drama.protagonist ||
               (drama.actors && drama.actors.length > 0)) && (
-              <div className="pt-2 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#A1A1AA]">
+              <div className="pt-2.5 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[13px] text-[#C4C2D2] leading-relaxed">
                 {drama.director && (
                   <p>
                     <span className="text-white font-semibold">
