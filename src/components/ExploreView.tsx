@@ -895,6 +895,37 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                   </div>
                 )}
               </div>
+              <nav
+                aria-label={language === 'id' ? 'Navigasi Halaman Katalog' : 'Catalog Pages Navigation'}
+                className="max-w-[1440px] mx-auto px-4 md:px-8 pt-6 pb-2 flex flex-wrap items-center justify-center gap-2 text-xs"
+              >
+                <span
+                  aria-current="page"
+                  className="px-3 py-2 rounded-full bg-violet-600/30 border border-violet-400/50 font-semibold text-white tabular-nums"
+                >
+                  {language === 'id' ? 'Halaman 1' : 'Page 1'}
+                </span>
+                {[
+                  { path: '/explore?page=2', label: `${t.nav.explore} · ${language === 'id' ? 'Halaman 2' : 'Page 2'}` },
+                  { path: '/trending?page=2', label: `${t.nav.trending} · ${language === 'id' ? 'Halaman 2' : 'Page 2'}` },
+                  { path: '/latest?page=2', label: `${t.sections.newReleases} · ${language === 'id' ? 'Halaman 2' : 'Page 2'}` },
+                ].map((pgLink) => (
+                  <a
+                    key={pgLink.path}
+                    href={`${DEFAULT_SITE_ORIGIN}${pgLink.path}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      window.dispatchEvent(
+                        new CustomEvent('kd:navigate-path', { detail: { path: pgLink.path } })
+                      );
+                    }}
+                    className="px-3.5 py-2 rounded-full bg-[#120B24] border border-white/10 hover:border-[var(--cd-accent)] font-medium text-[#E4E4E7] hover:text-white transition-colors"
+                  >
+                    {pgLink.label}
+                  </a>
+                ))}
+              </nav>
             </LazySection>
         </div>
       )}

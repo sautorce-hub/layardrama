@@ -2954,12 +2954,93 @@ export function hasNoindexClientRouteOrParams(): boolean {
   return false;
 }
 
+function upsertHeadPaginationLink(rel: 'prev' | 'next', href: string | null) {
+  if (typeof document === 'undefined') return;
+  const existing = Array.from(
+    document.head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`)
+  );
+  if (!href) {
+    existing.forEach((el) => el.remove());
+    return;
+  }
+  let el = existing[0] ?? null;
+  if (existing.length > 1) {
+    existing.slice(1).forEach((dup) => dup.remove());
+  }
+  if (!el) {
+    el = document.createElement('link');
+    el.setAttribute('rel', rel);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('href', href);
+}
+
+function syncHeadPrevNextLinks(
+  origin: string,
+  basePath: string | null,
+  page: number,
+  hasMore = false
+) {
+  if (!basePath || typeof document === 'undefined') {
+    upsertHeadPaginationLink('prev', null);
+    upsertHeadPaginationLink('next', null);
+    return;
+  }
+  const cleanBase = basePath.startsWith('/') ? basePath : `/${basePath}`;
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const safePage = Number.isFinite(page) && page > 1 ? Math.floor(page) : 1;
+  if (safePage > 1) {
+    const prevPath = safePage === 2 ? cleanBase : `${cleanBase}?page=${safePage - 1}`;
+    upsertHeadPaginationLink('prev', `${cleanOrigin}${prevPath}`);
+  } else {
+    upsertHeadPaginationLink('prev', null);
+  }
+  if (hasMore) {
+    upsertHeadPaginationLink('next', `${cleanOrigin}${cleanBase}?page=${safePage + 1}`);
+  } else {
+    upsertHeadPaginationLink('next', null);
+  }
+}
+
+function readClientPageParam(): number {
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = new URLSearchParams(window.location.search || '').get('page');
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 2 ? Math.floor(num) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function buildClientPaginatedTitle(
+  baseTitle: string,
+  page: number,
+  lang: LanguageCode
+): string {
+  const safePage = Number.isFinite(page) && page > 1 ? Math.floor(page) : 1;
+  if (safePage <= 1) return baseTitle;
+  const brandSuffix = ' | LayarDrama';
+  const stripped = baseTitle.replace(/\s*\|\s*Layar\s?Drama\s*$/i, '').trim();
+  const pageTag = lang === 'id' ? ` - Halaman ${safePage}` : ` - Page ${safePage}`;
+  if (/\b(?:Halaman|Page)\s+\d+/i.test(stripped)) {
+    return `${stripped}${brandSuffix}`;
+  }
+  const maxCoreLen = Math.max(12, 60 - brandSuffix.length - pageTag.length);
+  const core =
+    stripped.length > maxCoreLen
+      ? stripped.slice(0, maxCoreLen).replace(/[,:;.\-–—\s]+$/, '').trim()
+      : stripped;
+  return `${core || stripped.slice(0, maxCoreLen).trim()}${pageTag}${brandSuffix}`;
+}
+
 function applyMetadataToDocument(
   meta: GeneratedSeoMetadata,
   noIndex = false,
   options?: { omitKeywords?: boolean }
 ) {
   if (typeof document === 'undefined') return;
+  syncHeadPrevNextLinks(DEFAULT_SITE_ORIGIN, null, 1, false);
   const effectiveNoIndex = noIndex || hasNoindexClientRouteOrParams();
   const primaryImg = meta.openGraph.images[0];
   const resolvedImgUrl = primaryImg?.url || meta.openGraph.image || '';
@@ -3073,9 +3154,20 @@ export function syncHomeDocumentSeo(lang: LanguageCode = 'id') {
   });
 }
 
+const SECTION_CANONICAL_BASE_PATH: Partial<Record<NavTab, string>> = {
+  movies: '/movies',
+  explore: '/explore',
+  providers: '/providers',
+  ranking: '/trending',
+  terbaru: '/latest',
+  vip: '/vip',
+};
+
 export function syncSectionDocumentSeo(
   section: NavTab,
-  lang: LanguageCode = 'id'
+  lang: LanguageCode = 'id',
+  page?: number,
+  hasMore = false
 ) {
   if (section === 'home') {
     syncHomeDocumentSeo(lang);
@@ -3092,6 +3184,7 @@ export function syncSectionDocumentSeo(
       : 'Play Putar Grid & Wheel spin in LayarDrama Telegram Mini App, invite friends to watch 15+ min (+1 Spin), verify Telegram Channel, and withdraw GRAM tokens.';
     const tgUrl = `${origin}/tg`;
     const tgOgImage = `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+    syncHeadPrevNextLinks(origin, null, 1, false);
     document.documentElement.lang = isId ? 'id' : 'en';
     document.title = tgTitle;
     removeMetaTag('name', 'keywords');
@@ -3119,13 +3212,38 @@ export function syncSectionDocumentSeo(
     return;
   }
   const pageKey = mapNavTabToMetadataPage(section);
-  const meta = generateMetadata({
+  const basePath = SECTION_CANONICAL_BASE_PATH[section] || null;
+  const resolvedPage =
+    basePath && section !== 'providers'
+      ? page !== undefined
+        ? Math.max(1, Math.floor(page))
+        : readClientPageParam()
+      : 1;
+  const effectivePathname =
+    basePath && resolvedPage > 1
+      ? `${basePath}?page=${resolvedPage}`
+      : basePath || undefined;
+  const rawMeta = generateMetadata({
     page: pageKey,
     lang,
     origin,
+    ...(effectivePathname ? { pathname: effectivePathname } : {}),
   });
+  const paginatedTitle = buildClientPaginatedTitle(rawMeta.title, resolvedPage, lang);
+  const meta: GeneratedSeoMetadata =
+    resolvedPage > 1
+      ? {
+          ...rawMeta,
+          title: paginatedTitle,
+          openGraph: { ...rawMeta.openGraph, title: paginatedTitle },
+          twitter: { ...rawMeta.twitter, title: paginatedTitle },
+        }
+      : rawMeta;
   const isPrivatePage = pageKey === 'watchlist' || pageKey === 'dashboard';
   applyMetadataToDocument(meta, isPrivatePage);
+  if (!isPrivatePage && basePath) {
+    syncHeadPrevNextLinks(origin, basePath, resolvedPage, hasMore);
+  }
   const isCollection =
     pageKey === 'movies' ||
     pageKey === 'explore' ||
@@ -3191,17 +3309,22 @@ export function syncSectionDocumentSeo(
 
 export function syncProviderDocumentSeo(
   provider: ProviderName,
-  lang: LanguageCode = 'id'
+  lang: LanguageCode = 'id',
+  page?: number,
+  hasMore = false
 ) {
   const origin = getSeoOrigin();
   const provSlug = getProviderRouteSlug(provider);
   const displayProvider = formatProviderDisplayName(provider);
   const isId = lang === 'id';
-  const meta = generateMetadata({
+  const resolvedPage =
+    page !== undefined ? Math.max(1, Math.floor(page)) : readClientPageParam();
+  const basePath = `/provider/${provSlug}`;
+  const rawMeta = generateMetadata({
     page: 'provider',
     lang,
     origin,
-    pathname: `/provider/${provSlug}`,
+    pathname: resolvedPage > 1 ? `${basePath}?page=${resolvedPage}` : basePath,
     providerName: provider,
     keywords: [
       displayProvider,
@@ -3211,7 +3334,18 @@ export function syncProviderDocumentSeo(
       'layar-drama.xyz',
     ],
   });
+  const paginatedTitle = buildClientPaginatedTitle(rawMeta.title, resolvedPage, lang);
+  const meta: GeneratedSeoMetadata =
+    resolvedPage > 1
+      ? {
+          ...rawMeta,
+          title: paginatedTitle,
+          openGraph: { ...rawMeta.openGraph, title: paginatedTitle },
+          twitter: { ...rawMeta.twitter, title: paginatedTitle },
+        }
+      : rawMeta;
   applyMetadataToDocument(meta, false);
+  syncHeadPrevNextLinks(origin, basePath, resolvedPage, hasMore);
   const providerLanding = buildProviderSeoLanding(provider, lang);
   upsertJsonLdScript({
     '@context': 'https://schema.org',

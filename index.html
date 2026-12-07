@@ -137,149 +137,68 @@
         color: #fafafa;
         font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       }
-      .kd-boot-root {
-        min-height: 100dvh;
-        display: flex;
-        flex-direction: column;
-        background: #080412;
-        color: #fafafa;
-      }
-      .kd-boot-nav {
-        position: sticky;
-        top: 0;
-        z-index: 40;
-        height: 56px;
-        background: rgba(8, 4, 18, 0.92);
-        border-bottom: 1px solid rgba(168, 85, 247, 0.18);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0 16px;
-        box-sizing: border-box;
-      }
-      .kd-boot-body {
-        flex: 1;
-        display: flex;
-        width: 100%;
-      }
-      .kd-boot-sidebar {
-        display: none;
-      }
-      .kd-boot-main {
-        flex: 1;
-        min-width: 0;
-        max-width: 1440px;
+      #root > main {
+        max-width: 1120px;
         margin: 0 auto;
-        padding: 12px 12px 48px;
+        padding: 28px 18px 48px;
+        color: #fafafa;
+        background: #080412;
+        line-height: 1.6;
         box-sizing: border-box;
       }
-      .kd-sk {
-        background: linear-gradient(90deg, #120b24 25%, #1e133a 50%, #120b24 75%);
-        background-size: 200% 100%;
-        animation: kdBootShimmer 1.4s ease-in-out infinite;
-        border: 1px solid rgba(168, 85, 247, 0.16);
+      #root > main h1 {
+        font-size: clamp(1.375rem, 2.5vw, 2rem);
+        font-weight: 800;
+        line-height: 1.25;
+        margin: 0 0 12px;
+        color: #ffffff;
       }
-      .kd-boot-hero {
-        width: 100%;
-        aspect-ratio: 3 / 4;
-        max-height: 540px;
-        border-radius: 16px;
-        margin-bottom: 20px;
+      #root > main h2 {
+        font-size: 1.125rem;
+        font-weight: 700;
+        margin: 22px 0 10px;
+        color: #f4f4f5;
       }
-      .kd-boot-chips {
-        display: flex;
-        gap: 8px;
-        overflow: hidden;
-        margin-bottom: 24px;
+      #root > main p {
+        margin: 0 0 12px;
+        color: #d4d4d8;
       }
-      .kd-boot-chip {
-        height: 36px;
-        width: 92px;
-        border-radius: 9999px;
-        flex: 0 0 auto;
+      #root > main nav {
+        margin: 12px 0 18px;
+        font-size: 0.875rem;
+        color: #a1a1aa;
       }
-      .kd-boot-row-head {
-        height: 24px;
-        width: 190px;
-        border-radius: 8px;
-        margin-bottom: 14px;
+      #root > main a {
+        color: #c4b5fd;
+        text-decoration: none;
       }
-      .kd-boot-cards {
+      #root > main a:hover {
+        text-decoration: underline;
+        color: #e9d5ff;
+      }
+      #root > main ul {
+        list-style: none;
+        padding: 0;
+        margin: 10px 0 18px;
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
         gap: 12px;
-        margin-bottom: 28px;
       }
-      .kd-boot-card-poster {
-        width: 100%;
-        aspect-ratio: 2 / 3;
+      #root > main li {
+        background: #120b24;
+        border: 1px solid rgba(168, 85, 247, 0.22);
         border-radius: 12px;
+        padding: 10px;
+        font-size: 0.875rem;
       }
-      .kd-boot-card-line {
-        height: 13px;
-        width: 82%;
-        border-radius: 6px;
-        margin-top: 8px;
-      }
-      .kd-boot-panel {
-        border-radius: 24px;
-        padding: 20px;
-        margin-bottom: 18px;
-      }
-      @media (min-width: 640px) {
-        .kd-boot-nav {
-          height: 64px;
-          padding: 0 24px;
-        }
-        .kd-boot-main {
-          padding: 16px 32px 56px;
-        }
-        .kd-boot-hero {
-          aspect-ratio: auto;
-          height: 460px;
-          border-radius: 24px;
-        }
-        .kd-boot-cards {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 18px;
-        }
-      }
-      @media (min-width: 768px) {
-        .kd-boot-sidebar {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          width: 72px;
-          flex-shrink: 0;
-          padding: 16px 12px;
-          border-right: 1px solid rgba(168, 85, 247, 0.16);
-          box-sizing: border-box;
-        }
-        .kd-boot-cards {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
-        .kd-boot-hero {
-          height: 500px;
-        }
-      }
-      @media (min-width: 1024px) {
-        .kd-boot-sidebar {
-          width: 216px;
-        }
-        .kd-boot-cards {
-          grid-template-columns: repeat(5, minmax(0, 1fr));
-        }
-        .kd-boot-hero {
-          height: 540px;
-        }
-      }
-      @keyframes kdBootShimmer {
-        0% {
-          background-position: 200% 0;
-        }
-        100% {
-          background-position: -200% 0;
-        }
+      #root > main img {
+        display: block;
+        max-width: 240px;
+        width: 100%;
+        height: auto;
+        border-radius: 12px;
+        margin-bottom: 12px;
+        background: #160e2b;
       }
     </style>
   </head>

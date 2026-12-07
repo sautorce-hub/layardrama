@@ -307,14 +307,19 @@ interface CachedSsrPageEntry {
   html: string;
   status: number;
   xRobotsTag?: string;
+  freshUntil: number;
   expiresAt: number;
 }
 
-const SSR_PUBLIC_PAGE_CACHE_MAX = 300;
+export interface CachedSsrPageLookupResult extends CachedSsrPageEntry {
+  isStale: boolean;
+}
+
+const SSR_PUBLIC_PAGE_CACHE_MAX = 1000;
 const ssrPublicPageCache = new Map<string, CachedSsrPageEntry>();
 
 const PRIVATE_OR_DYNAMIC_PATH_RE =
-  /^\/(?:api|admin|login|auth|account|dashboard|watchlist|tg|telegram|spin|rewards|referral|_serverFn|watch)(?:\/|$)/i;
+  /^\/(?:api|admin|login|auth|account|dashboard|watchlist|tg|telegram|spin|rewards|referral|_serverFn|watch|seo-status)(?:\/|$)/i;
 
 const PRIVATE_WATCH_ROUTE_RE = /^\/[a-z0-9_]+\/watch(?:\/|$)/i;
 
@@ -362,42 +367,48 @@ export function isCacheablePublicSsrRequest(req: Request): boolean {
 
 export function buildPublicSsrPageCacheKey(params: {
   isProd: boolean;
-  isBot: boolean;
   lang: string;
   cleanPath: string;
   page?: number;
 }): string {
   const normPath = (params.cleanPath || '/').toLowerCase() || '/';
   const pageSuffix = params.page && params.page > 1 ? `?page=${params.page}` : '';
-  return `${params.isProd ? 'prod' : 'dev'}:${params.isBot ? 'bot' : 'web'}:${params.lang}:${normPath}${pageSuffix}`;
+  return `${params.isProd ? 'prod' : 'dev'}:ssr:${params.lang}:${normPath}${pageSuffix}`;
 }
 
-export function getCachedPublicSsrPage(key: string): CachedSsrPageEntry | null {
+export function getCachedPublicSsrPage(key: string): CachedSsrPageLookupResult | null {
   const hit = ssrPublicPageCache.get(key);
   if (!hit) return null;
-  if (Date.now() > hit.expiresAt) {
+  const now = Date.now();
+  if (now > hit.expiresAt) {
     ssrPublicPageCache.delete(key);
     return null;
   }
   // Refresh LRU recency
   ssrPublicPageCache.delete(key);
   ssrPublicPageCache.set(key, hit);
-  return hit;
+  return {
+    ...hit,
+    isStale: now > hit.freshUntil,
+  };
 }
 
 export function setCachedPublicSsrPage(
   key: string,
-  entry: Omit<CachedSsrPageEntry, 'expiresAt'>,
-  ttlMs: number
+  entry: Omit<CachedSsrPageEntry, 'freshUntil' | 'expiresAt'>,
+  freshTtlMs: number,
+  staleTtlMs = Math.max(freshTtlMs * 5, 600_000)
 ): void {
-  if (entry.status !== 200 || !entry.html || ttlMs <= 0) return;
+  if (entry.status !== 200 || !entry.html || freshTtlMs <= 0) return;
+  const now = Date.now();
   if (ssrPublicPageCache.size >= SSR_PUBLIC_PAGE_CACHE_MAX) {
     const oldestKey = ssrPublicPageCache.keys().next().value;
     if (oldestKey) ssrPublicPageCache.delete(oldestKey);
   }
   ssrPublicPageCache.set(key, {
     ...entry,
-    expiresAt: Date.now() + ttlMs,
+    freshUntil: now + freshTtlMs,
+    expiresAt: now + Math.max(freshTtlMs, staleTtlMs),
   });
 }
 

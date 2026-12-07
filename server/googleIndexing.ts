@@ -10,6 +10,7 @@ import {
   getGoogleIndexingServiceAccount,
 } from './config.ts';
 import { DEFAULT_SITE_ORIGIN } from '../src/i18n/helpers.ts';
+import { notifyIndexNowUrls } from './indexNow.ts';
 
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const GOOGLE_INDEXING_PUBLISH_ENDPOINT =
@@ -380,6 +381,13 @@ export async function notifyCatalogAdditionsToGoogle(
     });
   }
 
+  if (targets.length > 0) {
+    void notifyIndexNowUrls(
+      targets.map((t) => t.url),
+      { fallbackOrigin: origin, maxBatchSize: 20 }
+    ).catch(() => {});
+  }
+
   return notifyGoogleIndexingUrls(targets, {
     fallbackOrigin: origin,
     dedupHours: 12,
@@ -407,6 +415,13 @@ export async function notifyMovieAdditionsToGoogle(
       action: 'URL_UPDATED' as const,
     }))
     .filter((t) => isEligibleGoogleIndexingUrl(t.url));
+
+  if (targets.length > 0) {
+    void notifyIndexNowUrls(
+      targets.map((t) => t.url),
+      { fallbackOrigin: origin, maxBatchSize: 20 }
+    ).catch(() => {});
+  }
 
   return notifyGoogleIndexingUrls(targets, {
     fallbackOrigin: origin,

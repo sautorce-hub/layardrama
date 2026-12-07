@@ -325,6 +325,50 @@ export function getGoogleIndexingServiceAccount(): {
   return null;
 }
 
+export function getGoogleSiteVerificationToken(): string {
+  const raw = (
+    process.env.GOOGLE_SITE_VERIFICATION ||
+    process.env.VITE_GOOGLE_SITE_VERIFICATION ||
+    ''
+  ).trim();
+  if (!raw) return '';
+  const metaContentMatch = raw.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+  const token = (metaContentMatch ? metaContentMatch[1] : raw).trim();
+  return /^[A-Za-z0-9_.-]{8,160}$/.test(token) ? token : '';
+}
+
+export function getGoogleVerificationFile(): {
+  filename: string;
+  content: string;
+} | null {
+  const rawFile = (process.env.GOOGLE_VERIFICATION_FILE || '')
+    .trim()
+    .replace(/^\/+/, '');
+  if (!rawFile || !/^google[a-z0-9_-]{4,120}\.html$/i.test(rawFile)) {
+    return null;
+  }
+  const explicitContent = (process.env.GOOGLE_VERIFICATION_FILE_CONTENT || '').trim();
+  return {
+    filename: rawFile,
+    content: explicitContent || `google-site-verification: ${rawFile}`,
+  };
+}
+
+export function getIndexNowKey(): string {
+  const raw = (process.env.INDEXNOW_KEY || '').trim();
+  return /^[A-Za-z0-9-]{8,128}$/.test(raw) ? raw : '';
+}
+
+export function getIndexNowKeyLocation(siteOrigin: string): string {
+  const key = getIndexNowKey();
+  if (!key) return '';
+  const explicit = (process.env.INDEXNOW_KEY_LOCATION || '').trim();
+  if (explicit && /^https?:\/\//i.test(explicit)) {
+    return explicit;
+  }
+  return `${siteOrigin.replace(/\/+$/, '')}/${key}.txt`;
+}
+
 export interface RewardsRuntimeValues {
   minGramWithdraw: number;
   minClaimGramMicros: number;
@@ -358,5 +402,6 @@ export function getRewardsRuntimeValues(): RewardsRuntimeValues {
     maxDailyVerifiedWatchSeconds,
   };
 }
+
 
 

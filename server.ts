@@ -133,10 +133,16 @@ import {
   buildPrivateRouteSsrHtml,
   computeSingleHopCanonicalRedirect,
   hasSearchOrFilterQueryParams,
+  injectGoogleSiteVerificationMeta,
   injectNoindexRobotsMeta,
   isPrivateNoindexRoute,
   type Popular404Link,
 } from './server/tahap1Seo.ts';
+import { getIndexNowStatus, notifyIndexNowUrls } from './server/indexNow.ts';
+import {
+  buildInternalSeoStatusReport,
+  renderInternalSeoStatusHtml,
+} from './server/seoStatus.ts';
 import { runCatalogSeoAudit, SeoAuditDatabaseError } from './server/seoAudit.ts';
 import {
   getLk21Detail,
@@ -223,6 +229,9 @@ import {
   getAuthSessionSecret,
   getConfiguredSiteUrl,
   getGoogleClientSecret,
+  getGoogleSiteVerificationToken,
+  getGoogleVerificationFile,
+  getIndexNowKey,
   getMinClaimGramMicros,
   getMinGramWithdraw,
   getMolaApiToken,
@@ -2655,6 +2664,7 @@ const INVALID_SSR_PLACEHOLDER_SLUGS = new Set([
   'account',
   'dashboard',
   'watchlist',
+  'seo-status',
 ]);
 
 const LEGACY_SITEMAP_SLUG_BRAND_RE = new RegExp(
@@ -2736,94 +2746,6 @@ function injectRootSsrMarkup(html: string, innerHtml: string): string {
   );
 }
 
-type BrowserBootVariant =
-  | 'home'
-  | 'grid'
-  | 'detail'
-  | 'account'
-  | 'notfound';
-
-function buildBrowserBootShellHtml(variant: BrowserBootVariant): string {
-  const sidebarItems = Array.from({ length: 7 })
-    .map(
-      () =>
-        '<div class="kd-sk" style="height:38px;border-radius:12px;"></div>'
-    )
-    .join('');
-
-  const cardsHtml = (count: number) =>
-    `<div class="kd-boot-cards">${Array.from({ length: count })
-      .map(
-        () =>
-          '<div><div class="kd-sk kd-boot-card-poster"></div><div class="kd-sk kd-boot-card-line"></div></div>'
-      )
-      .join('')}</div>`;
-
-  let bodyInner = '';
-  if (variant === 'home') {
-    const chips = Array.from({ length: 7 })
-      .map(() => '<div class="kd-sk kd-boot-chip"></div>')
-      .join('');
-    bodyInner = `
-      <div class="kd-sk kd-boot-hero"></div>
-      <div class="kd-boot-chips">${chips}</div>
-      <div class="kd-sk kd-boot-row-head"></div>
-      ${cardsHtml(5)}
-      <div class="kd-sk kd-boot-row-head"></div>
-      ${cardsHtml(5)}
-    `;
-  } else if (variant === 'detail') {
-    bodyInner = `
-      <div class="kd-sk kd-boot-panel" style="min-height:260px;display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;">
-        <div class="kd-sk" style="width:160px;aspect-ratio:2/3;border-radius:14px;flex:0 0 auto;"></div>
-        <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:12px;">
-          <div class="kd-sk" style="height:28px;width:68%;border-radius:8px;"></div>
-          <div class="kd-sk" style="height:16px;width:45%;border-radius:6px;"></div>
-          <div class="kd-sk" style="height:72px;width:100%;border-radius:10px;"></div>
-          <div class="kd-sk" style="height:42px;width:180px;border-radius:9999px;"></div>
-        </div>
-      </div>
-      <div class="kd-sk kd-boot-row-head"></div>
-      ${cardsHtml(5)}
-    `;
-  } else if (variant === 'account') {
-    bodyInner = `
-      <div class="kd-sk kd-boot-panel" style="height:180px;"></div>
-      <div class="kd-sk kd-boot-panel" style="height:150px;"></div>
-      <div class="kd-sk kd-boot-panel" style="height:220px;"></div>
-    `;
-  } else if (variant === 'notfound') {
-    bodyInner = `
-      <div class="kd-sk kd-boot-panel" style="max-width:560px;margin:40px auto;height:220px;"></div>
-    `;
-  } else {
-    bodyInner = `
-      <div class="kd-sk kd-boot-row-head" style="width:240px;height:30px;margin-bottom:20px;"></div>
-      ${cardsHtml(10)}
-    `;
-  }
-
-  return `<div class="kd-boot-root" aria-hidden="true">
-    <header class="kd-boot-nav">
-      <div class="kd-sk" style="width:136px;height:28px;border-radius:8px;"></div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <div class="kd-sk" style="width:36px;height:36px;border-radius:9999px;"></div>
-        <div class="kd-sk" style="width:88px;height:34px;border-radius:9999px;"></div>
-      </div>
-    </header>
-    <div class="kd-boot-body">
-      <aside class="kd-boot-sidebar">${sidebarItems}</aside>
-      <main class="kd-boot-main">${bodyInner}</main>
-    </div>
-  </div>`;
-}
-
-function replaceRootWithBrowserShell(
-  html: string,
-  variant: BrowserBootVariant
-): string {
-  return injectRootSsrMarkup(html, buildBrowserBootShellHtml(variant));
-}
 
 interface SsrRelatedLink {
   title: string;
@@ -4015,14 +3937,14 @@ function injectMovieSeoIntoHtml(
 
   const movieEpLinks =
     isSeries && episodes.length > 0
-      ? `<ul>${episodes
+      ? `<section aria-label="${isId ? 'Daftar Episode' : 'Episodes'}"><h2>${isId ? 'Daftar Episode' : 'Episodes'} (${episodes.length})</h2><ul>${episodes
           .slice(0, 100)
           .map((ep, idx) => {
             const epNum = Number(ep.order) || Number(ep.episode) || idx + 1;
             const epTitle = ep.title || `Episode ${epNum}`;
             return `<li><a href="${brandOrigin}/movie/watch/${encodedMovieSlug}?ep=${epNum}">${escapeHtmlAttr(epTitle)}</a></li>`;
           })
-          .join('')}</ul>`
+          .join('')}</ul></section>`
       : '';
   const movieGenreLinks = (
     built.genre.length > 0 ? built.genre.slice(0, 6) : []
@@ -4836,7 +4758,7 @@ function buildSsrHomeRootHtml(
             (m) =>
               `<li><a href="${brandOrigin}/movie/detail/${encodeURIComponent(m.slug)}">${escapeHtmlAttr(m.title)}</a></li>`
           )
-          .join('')}</ul><p><a href="${brandOrigin}/explore?page=2">${escapeHtmlAttr(hCopy.explore)}</a></p></section>`
+          .join('')}</ul><p><a href="${brandOrigin}/explore?page=2">${escapeHtmlAttr(hCopy.explore)} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a> · <a href="${brandOrigin}/trending?page=2">${escapeHtmlAttr(hCopy.trending)} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a> · <a href="${brandOrigin}/latest?page=2">${escapeHtmlAttr(hCopy.latest)} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></p></section>`
       : '';
 
   const homeSpotlightPool: SsrRelatedLink[] = [
@@ -4879,6 +4801,9 @@ function buildSsrHomeRootHtml(
         <li><a href="${brandOrigin}/trending">${hCopy.trending}</a></li>
         <li><a href="${brandOrigin}/latest">${hCopy.latest}</a></li>
         <li><a href="${brandOrigin}/vip">${hCopy.vip}</a></li>
+        <li><a href="${brandOrigin}/explore?page=2">${hCopy.explore} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></li>
+        <li><a href="${brandOrigin}/trending?page=2">${hCopy.trending} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></li>
+        <li><a href="${brandOrigin}/latest?page=2">${hCopy.latest} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></li>
       </ul>
     </nav>
     <nav aria-label="Drama Providers">
@@ -5751,6 +5676,38 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     res.status(404).type('text/plain').send('OG image not found');
   });
 
+  // Google Search Console HTML file verification (configured via GOOGLE_VERIFICATION_FILE)
+  app.get(/^\/(google[a-z0-9_-]{4,120}\.html)$/i, (req: Request, res: Response, next) => {
+    const configured = getGoogleVerificationFile();
+    const requestedFile = req.path.replace(/^\/+/, '').trim();
+    if (
+      configured &&
+      requestedFile.toLowerCase() === configured.filename.toLowerCase()
+    ) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.status(200).type('text/html; charset=utf-8').send(configured.content);
+      return;
+    }
+    next();
+  });
+
+  // IndexNow root verification key file (configured via INDEXNOW_KEY)
+  app.get(/^\/([A-Za-z0-9-]{8,128})\.txt$/, (req: Request, res: Response, next) => {
+    const configuredKey = getIndexNowKey();
+    const requestedKey = req.path.replace(/^\/+/, '').replace(/\.txt$/i, '').trim();
+    if (
+      configuredKey &&
+      requestedKey.toLowerCase() !== 'robots' &&
+      requestedKey.toLowerCase() !== 'llms' &&
+      requestedKey === configuredKey
+    ) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.status(200).type('text/plain; charset=utf-8').send(configuredKey);
+      return;
+    }
+    next();
+  });
+
   // Single-hop 301 canonical host/protocol/slash/lowercase/legacy redirect on non-API GET/HEAD requests
   app.use((req: Request, res: Response, next) => {
     const redirect = computeSingleHopCanonicalRedirect(
@@ -6012,6 +5969,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Disallow: /account',
           'Disallow: /dashboard',
           'Disallow: /watchlist',
+          'Disallow: /seo-status',
           'Disallow: /_serverFn/',
           'Disallow: /api/',
           'Disallow: /*.m3u8',
@@ -10151,6 +10109,88 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
+  // --- Internal SEO Status & Verification Overview ---
+  app.get('/api/seo/status', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    try {
+      const report = await buildInternalSeoStatusReport(DEFAULT_SITE_ORIGIN);
+      res.json({ ok: true, ...report });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to build internal SEO status report',
+      });
+    }
+  });
+
+  app.get('/seo-status', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    try {
+      const report = await buildInternalSeoStatusReport(DEFAULT_SITE_ORIGIN);
+      res.status(200).type('text/html; charset=utf-8').send(renderInternalSeoStatusHtml(report));
+    } catch (err) {
+      res
+        .status(500)
+        .type('text/plain; charset=utf-8')
+        .send(err instanceof Error ? err.message : 'Failed to render SEO status page');
+    }
+  });
+
+  // --- IndexNow Status & Ping Endpoints ---
+  app.get('/api/seo/indexnow/status', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, ...getIndexNowStatus(resolveOrigin(req)) });
+  });
+
+  app.post('/api/seo/indexnow/ping', async (req: Request, res: Response) => {
+    if (!verifyAdminPayoutAuth(req, res)) return;
+    try {
+      const { ipHash } = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`seo_indexnow_ping:${ipHash || 'admin'}`, 15, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many IndexNow ping requests' });
+        return;
+      }
+      const origin = resolveOrigin(req);
+      const force = Boolean(req.body?.force);
+      const singleUrl = cleanText(req.body?.url);
+      const urlList = Array.isArray(req.body?.urls)
+        ? (req.body.urls as unknown[]).map((u) => cleanText(u)).filter(Boolean)
+        : [];
+      const limit = Math.min(100, Math.max(1, Number(req.body?.limit) || 25));
+
+      const urls: string[] = [];
+      if (singleUrl) urls.push(singleUrl);
+      for (const u of urlList) urls.push(u);
+
+      if (urls.length === 0) {
+        const recentDramas = await listCatalogForSitemapFromDb(limit).catch(() => []);
+        for (const d of recentDramas) {
+          urls.push(`${origin}/${getProviderRouteSlug(d.provider)}/detail/${encodeURIComponent(d.slug)}`);
+        }
+        if (urls.length === 0) {
+          const cached = await getCachedDramasForSitemap(limit).catch(() => ({ dramas: [] }));
+          for (const d of cached.dramas) {
+            urls.push(`${origin}/${getProviderRouteSlug(d.provider)}/detail/${encodeURIComponent(d.slug)}`);
+          }
+        }
+      }
+
+      const result = await notifyIndexNowUrls(urls, {
+        fallbackOrigin: origin,
+        force,
+        maxBatchSize: limit,
+      });
+      res.json({ ...result, statusCode: result.httpStatus });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to ping IndexNow',
+      });
+    }
+  });
+
   // --- Google Indexing API Automation Endpoints ---
   app.get('/api/seo/indexing/status', async (req: Request, res: Response) => {
     try {
@@ -10257,11 +10297,19 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         }
       }
 
-      const results = await notifyGoogleIndexingUrls(targets, {
-        fallbackOrigin: origin,
-        force,
-        maxBatchSize: limit,
-      });
+      const [results, indexNow] = await Promise.all([
+        notifyGoogleIndexingUrls(targets, {
+          fallbackOrigin: origin,
+          force,
+          maxBatchSize: limit,
+        }),
+        action === 'URL_UPDATED'
+          ? notifyIndexNowUrls(
+              targets.map((t) => t.url),
+              { fallbackOrigin: origin, force, maxBatchSize: limit }
+            )
+          : Promise.resolve(null),
+      ]);
 
       res.json({
         ok: true,
@@ -10269,6 +10317,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         queuedCount: results.filter((r) => r.status === 'queued_unconfigured').length,
         skippedCount: results.filter((r) => r.status === 'skipped_recent').length,
         results,
+        ...(indexNow ? { indexNow } : {}),
       });
     } catch (err) {
       res.status(500).json({
@@ -11367,6 +11416,19 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   };
 
+  type SsrRenderResult =
+    | { redirect: { status: number; location: string; cacheControl: string } }
+    | {
+        status: number;
+        html: string;
+        xRobotsTag?: string;
+        cacheable: boolean;
+        freshTtlMs: number;
+        staleTtlMs: number;
+      };
+  const ssrRevalidatingKeys = new Set<string>();
+  const ssrInFlightRenders = new Map<string, Promise<SsrRenderResult>>();
+
   app.use(async (req: Request, res: Response) => {
     try {
       const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
@@ -11386,36 +11448,30 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       } = await resolveRequestLanguageWithGeo(req);
 
       const ssrCacheEligible =
-        !IS_TEST_RUNTIME &&
+        (!IS_TEST_RUNTIME || process.env.KD_ENABLE_SSR_CACHE_IN_TEST === '1') &&
         (IS_PROD || !vite) &&
         isCacheablePublicSsrRequest(req);
       const ssrPageNum = parseSsrPageParam(req.query.page);
       const ssrPageCacheKey = ssrCacheEligible
         ? buildPublicSsrPageCacheKey({
             isProd: IS_PROD,
-            isBot: isBotOrAutomatedRequest(req),
             lang: ssrLang,
             cleanPath,
             page: ssrPageNum,
           })
         : '';
 
-      if (ssrPageCacheKey) {
-        const cachedPage = getCachedPublicSsrPage(ssrPageCacheKey);
-        if (cachedPage) {
-          res.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
-          res.setHeader('X-SSR-Cache', 'HIT');
-          if (cachedPage.xRobotsTag) {
-            res.setHeader('X-Robots-Tag', cachedPage.xRobotsTag);
+      const renderCurrentSsrDocument = async (): Promise<
+        | { redirect: { status: number; location: string; cacheControl: string } }
+        | {
+            status: number;
+            html: string;
+            xRobotsTag?: string;
+            cacheable: boolean;
+            freshTtlMs: number;
+            staleTtlMs: number;
           }
-          res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
-          res
-            .status(cachedPage.status)
-            .set({ 'Content-Type': 'text/html; charset=utf-8' })
-            .end(req.method === 'HEAD' ? undefined : cachedPage.html);
-          return;
-        }
-      }
+      > => {
 
       const prodDistHtmlPath = path.resolve(distDir, 'index.html');
       const devRootHtmlPath = path.resolve(rootDir, 'index.html');
@@ -11431,9 +11487,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       }
 
       if (lowerCleanPath === '/index.html') {
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.redirect(301, buildCanonicalRedirectUrl(req, '/'));
-        return;
+        return {
+          redirect: {
+            status: 301,
+            location: buildCanonicalRedirectUrl(req, '/'),
+            cacheControl: 'public, max-age=3600',
+          },
+        };
       }
 
       // Legacy account/provider route redirects (301 canonical)
@@ -11443,33 +11503,49 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         lowerCleanPath === '/watchlist' ||
         lowerCleanPath.startsWith('/watchlist/')
       ) {
-        res.setHeader('Cache-Control', 'no-store, max-age=0');
-        res.redirect(301, buildCanonicalRedirectUrl(req, '/account'));
-        return;
+        return {
+          redirect: {
+            status: 301,
+            location: buildCanonicalRedirectUrl(req, '/account'),
+            cacheControl: 'no-store, max-age=0',
+          },
+        };
       }
 
       if (
         lowerCleanPath === '/referral' ||
         lowerCleanPath.startsWith('/referral/')
       ) {
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.redirect(301, buildCanonicalRedirectUrl(req, '/tg'));
-        return;
+        return {
+          redirect: {
+            status: 301,
+            location: buildCanonicalRedirectUrl(req, '/tg'),
+            cacheControl: 'public, max-age=3600',
+          },
+        };
       }
 
       if (lowerCleanPath === '/provider') {
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.redirect(301, buildCanonicalRedirectUrl(req, '/providers'));
-        return;
+        return {
+          redirect: {
+            status: 301,
+            location: buildCanonicalRedirectUrl(req, '/providers'),
+            cacheControl: 'public, max-age=3600',
+          },
+        };
       }
 
       const bareKeywordSlugMatch = cleanPath.match(/^\/([^/]+)$/i);
       if (bareKeywordSlugMatch) {
         const candidateSlug = decodeURIComponent(bareKeywordSlugMatch[1]).trim().toLowerCase();
         if (KEYWORD_SUBMENU_SLUG_SET.has(candidateSlug)) {
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.redirect(301, buildCanonicalRedirectUrl(req, `/sub-menu/${candidateSlug}`));
-          return;
+          return {
+            redirect: {
+              status: 301,
+              location: buildCanonicalRedirectUrl(req, `/sub-menu/${candidateSlug}`),
+              cacheControl: 'public, max-age=3600',
+            },
+          };
         }
       }
 
@@ -11619,17 +11695,18 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               .toLowerCase();
             if (routeProvSlug !== 'movie' || canonicalSlug !== mSlug) {
               const targetPath = `/movie/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(canonicalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
-              res.setHeader('Cache-Control', 'public, max-age=3600');
-              res.redirect(301, buildCanonicalRedirectUrl(req, targetPath));
-              return;
+              return {
+                redirect: {
+                  status: 301,
+                  location: buildCanonicalRedirectUrl(req, targetPath),
+                  cacheControl: 'public, max-age=3600',
+                },
+              };
             }
             const related = await Promise.race([
               loadRelatedMovieLinks(canonicalSlug, movieDetail.recommendations),
               new Promise<SsrRelatedLink[]>((resolve) =>
-                setTimeout(
-                  () => resolve([]),
-                  isBotOrAutomatedRequest(req) ? 750 : 250
-                )
+                setTimeout(() => resolve([]), 550)
               ),
             ]);
             isWatchSsrResponse = isWatchRoute;
@@ -11657,12 +11734,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             );
           }
         } else {
-          const isBot = isBotOrAutomatedRequest(req);
           const raceLiveFetchWithBudget = async (
             dramaId: string,
             prov: SsrProviderName
           ): Promise<{ drama: SsrDrama | null; episodes: SsrEpisode[] }> => {
-            const budgetMs = isBot ? 1000 : 350;
+            const budgetMs = 750;
             const livePromise = fetchDramaForSsr(dramaId, prov).catch(() => ({
               drama: null,
               episodes: [],
@@ -11842,9 +11918,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               segment.trim().toLowerCase() !== finalSlug
             ) {
               const targetPath = `/${canonicalProvSlug}/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
-              res.setHeader('Cache-Control', 'public, max-age=3600');
-              res.redirect(301, buildCanonicalRedirectUrl(req, targetPath));
-              return;
+              return {
+                redirect: {
+                  status: 301,
+                  location: buildCanonicalRedirectUrl(req, targetPath),
+                  cacheControl: 'public, max-age=3600',
+                },
+              };
             }
             const related = await Promise.race([
               loadRelatedDramaLinks(
@@ -11854,7 +11934,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
                 resolvedDrama.title
               ),
               new Promise<SsrRelatedLink[]>((resolve) =>
-                setTimeout(() => resolve([]), isBot ? 750 : 450)
+                setTimeout(() => resolve([]), 550)
               ),
             ]);
             isWatchSsrResponse = isWatchRoute;
@@ -11884,9 +11964,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
                 isValidSitemapSlug(strippedSlug)
               ) {
                 const targetPath = `/${canonicalProvSlug}/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(strippedSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
-                res.setHeader('Cache-Control', 'public, max-age=3600');
-                res.redirect(301, buildCanonicalRedirectUrl(req, targetPath));
-                return;
+                return {
+                  redirect: {
+                    status: 301,
+                    location: buildCanonicalRedirectUrl(req, targetPath),
+                    cacheControl: 'public, max-age=3600',
+                  },
+                };
               }
             }
             ssrHttpStatus = 404;
@@ -11911,9 +11995,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         if (isValidSsrMovie(movieDetail)) {
           const cleanM = (cleanText(movieDetail.slug) || mSlug).toLowerCase();
           const targetPath = `/movie/${epParam > 1 ? 'watch' : 'detail'}/${encodeURIComponent(cleanM)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.redirect(301, buildCanonicalRedirectUrl(req, targetPath));
-          return;
+          return {
+            redirect: {
+              status: 301,
+              location: buildCanonicalRedirectUrl(req, targetPath),
+              cacheControl: 'public, max-age=3600',
+            },
+          };
         } else {
           ssrHttpStatus = 404;
           isNotFoundResponse = true;
@@ -11967,9 +12055,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           });
           const provSlug = getProviderRouteSlug(resolvedSsrDrama.provider);
           const targetPath = `/${provSlug}/${epParam > 1 ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.redirect(301, buildCanonicalRedirectUrl(req, targetPath));
-          return;
+          return {
+            redirect: {
+              status: 301,
+              location: buildCanonicalRedirectUrl(req, targetPath),
+              cacheControl: 'public, max-age=3600',
+            },
+          };
         } else {
           ssrHttpStatus = 404;
           isNotFoundResponse = true;
@@ -12107,9 +12199,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           });
           const provSlug = getProviderRouteSlug(resolvedSsrDrama.provider);
           const targetPath = `/${provSlug}/${epParam > 1 ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.redirect(301, buildCanonicalRedirectUrl(req, targetPath));
-          return;
+          return {
+            redirect: {
+              status: 301,
+              location: buildCanonicalRedirectUrl(req, targetPath),
+              cacheControl: 'public, max-age=3600',
+            },
+          };
         } else {
           ssrHttpStatus = 404;
           isNotFoundResponse = true;
@@ -12397,9 +12493,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           rawProvSlug === 'lk21' ||
           rawProvSlug === 'lookseries'
         ) {
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.redirect(301, buildCanonicalRedirectUrl(req, '/movies'));
-          return;
+          return {
+            redirect: {
+              status: 301,
+              location: buildCanonicalRedirectUrl(req, '/movies'),
+              cacheControl: 'public, max-age=3600',
+            },
+          };
         }
         const matchedProv = parseProviderFromRouteSlug(rawProvSlug);
         if (
@@ -12410,15 +12510,16 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           const canonicalSlug = getProviderRouteSlug(matchedProv);
           const pageParam = parseSsrPageParam(req.query.page);
           if (rawProvSlug !== canonicalSlug) {
-            res.setHeader('Cache-Control', 'public, max-age=3600');
-            res.redirect(
-              301,
-              buildCanonicalRedirectUrl(
-                req,
-                `/provider/${canonicalSlug}${pageParam > 1 ? `?page=${pageParam}` : ''}`
-              )
-            );
-            return;
+            return {
+              redirect: {
+                status: 301,
+                location: buildCanonicalRedirectUrl(
+                  req,
+                  `/provider/${canonicalSlug}${pageParam > 1 ? `?page=${pageParam}` : ''}`
+                ),
+                cacheControl: 'public, max-age=3600',
+              },
+            };
           }
           const offset = (pageParam - 1) * SSR_CATALOG_PAGE_SIZE;
           let filtered = await filterCatalogFromDb({
@@ -13143,23 +13244,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         html = injectNoindexRobotsMeta(html);
       }
 
-      if (!isBotOrAutomatedRequest(req)) {
-        const bootVariant: BrowserBootVariant = isNotFoundResponse
-          ? 'notfound'
-          : sectionPage === 'dashboard'
-          ? 'account'
-          : scopedMatch ||
-            legacyMovieSlugMatch ||
-            legacyProvMatch ||
-            legacySlugOrIdMatch ||
-            queryBookId
-          ? 'detail'
-          : sectionPage || tagMatch || genreMatch || providerHubMatch
-          ? 'grid'
-          : 'home';
-        html = replaceRootWithBrowserShell(html, bootVariant);
-      }
-
       if (ssrLangPref === 'auto' || ssrGeoCountry) {
         const geoLangPayload = {
           lang: ssrLang,
@@ -13172,33 +13256,105 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         html = html.replace('</head>', `${geoBootstrapScript}\n  </head>`);
       }
 
-      if (isNotFoundResponse || isPrivateResponse) {
-        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-        res.setHeader('Cache-Control', 'no-store, max-age=0');
-        res.setHeader('X-SSR-Cache', 'BYPASS');
-      } else if (isWatchSsrResponse) {
-        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      const gscVerificationToken = getGoogleSiteVerificationToken();
+      if (gscVerificationToken) {
+        html = injectGoogleSiteVerificationMeta(html, gscVerificationToken);
+      }
+
+      const isNoindexResponse = isNotFoundResponse || isPrivateResponse || isWatchSsrResponse;
+      const cacheable = Boolean(ssrPageCacheKey && ssrHttpStatus === 200 && !isNoindexResponse);
+      const isDetailPath = /\/detail\//i.test(cleanPath);
+      return {
+        status: ssrHttpStatus,
+        html,
+        xRobotsTag: isNoindexResponse ? 'noindex, nofollow' : undefined,
+        cacheable,
+        freshTtlMs: isDetailPath ? 300_000 : 120_000,
+        staleTtlMs: isDetailPath ? 1_800_000 : 900_000,
+      };
+      }; // end renderCurrentSsrDocument
+
+      const executeSingleFlightRender = async () => {
+        if (!ssrPageCacheKey) {
+          return renderCurrentSsrDocument();
+        }
+        const existingInFlight = ssrInFlightRenders.get(ssrPageCacheKey);
+        if (existingInFlight) {
+          return existingInFlight;
+        }
+        const promise = renderCurrentSsrDocument()
+          .then((result) => {
+            if (!('redirect' in result) && result.cacheable) {
+              setCachedPublicSsrPage(
+                ssrPageCacheKey,
+                {
+                  html: result.html,
+                  status: result.status,
+                  xRobotsTag: result.xRobotsTag,
+                },
+                result.freshTtlMs,
+                result.staleTtlMs
+              );
+            }
+            return result;
+          })
+          .finally(() => {
+            ssrInFlightRenders.delete(ssrPageCacheKey);
+          });
+        ssrInFlightRenders.set(ssrPageCacheKey, promise);
+        return promise;
+      };
+
+      if (ssrPageCacheKey) {
+        const cachedPage = getCachedPublicSsrPage(ssrPageCacheKey);
+        if (cachedPage) {
+          const gscTokenHit = getGoogleSiteVerificationToken();
+          const responseHtml =
+            gscTokenHit && !cachedPage.html.includes(`content="${gscTokenHit}"`)
+              ? injectGoogleSiteVerificationMeta(cachedPage.html, gscTokenHit)
+              : cachedPage.html;
+          res.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
+          res.setHeader('X-SSR-Cache', cachedPage.isStale ? 'STALE' : 'HIT');
+          if (cachedPage.xRobotsTag) {
+            res.setHeader('X-Robots-Tag', cachedPage.xRobotsTag);
+          }
+          res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
+          res
+            .status(cachedPage.status)
+            .set({ 'Content-Type': 'text/html; charset=utf-8' })
+            .end(req.method === 'HEAD' ? undefined : responseHtml);
+          if (cachedPage.isStale && !ssrRevalidatingKeys.has(ssrPageCacheKey)) {
+            ssrRevalidatingKeys.add(ssrPageCacheKey);
+            void executeSingleFlightRender()
+              .catch(() => {})
+              .finally(() => {
+                ssrRevalidatingKeys.delete(ssrPageCacheKey);
+              });
+          }
+          return;
+        }
+      }
+
+      const rendered = await executeSingleFlightRender();
+      if ('redirect' in rendered) {
+        res.setHeader('Cache-Control', rendered.redirect.cacheControl);
+        res.redirect(rendered.redirect.status, rendered.redirect.location);
+        return;
+      }
+
+      if (rendered.xRobotsTag) {
+        res.setHeader('X-Robots-Tag', rendered.xRobotsTag);
         res.setHeader('Cache-Control', 'no-store, max-age=0');
         res.setHeader('X-SSR-Cache', 'BYPASS');
       } else {
         res.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
-        if (ssrPageCacheKey && ssrHttpStatus === 200) {
-          const ttlMs = /\/detail\//i.test(cleanPath) ? 180_000 : 90_000;
-          setCachedPublicSsrPage(
-            ssrPageCacheKey,
-            { html, status: ssrHttpStatus },
-            ttlMs
-          );
-          res.setHeader('X-SSR-Cache', 'MISS');
-        } else {
-          res.setHeader('X-SSR-Cache', 'BYPASS');
-        }
+        res.setHeader('X-SSR-Cache', rendered.cacheable ? 'MISS' : 'BYPASS');
       }
       res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
       res
-        .status(ssrHttpStatus)
+        .status(rendered.status)
         .set({ 'Content-Type': 'text/html; charset=utf-8' })
-        .end(req.method === 'HEAD' ? undefined : html);
+        .end(req.method === 'HEAD' ? undefined : rendered.html);
     } catch (err) {
       if (vite && err instanceof Error) {
         vite.ssrFixStacktrace(err);

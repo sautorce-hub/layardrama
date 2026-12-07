@@ -13,15 +13,28 @@ import {
 } from '../services/homeService';
 import {
   getOfficialProviderLogoUrl,
+  getProviderRouteSlug,
   getProxiedLogoUrl,
 } from '../constants/providerLogos';
 import { useDramaContext } from '../context/DramaContext';
 import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
 import { buildProviderSeoLanding } from '../utils/programmaticSeo';
 import { toBrowserPosterUrl } from '../utils/posterUrl';
+import { syncProviderDocumentSeo } from '../utils/seo';
 import { DramaCard } from './DramaCard';
 import { SkeletonCard } from './SkeletonCard';
 import type { DramaItem, LanguageCode, ProviderName } from '../types/drama';
+
+function readProviderPageParam(): number {
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = new URLSearchParams(window.location.search || '').get('page');
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 2 ? Math.floor(parsed) : 1;
+  } catch {
+    return 1;
+  }
+}
 
 interface EndpointFeedState {
   items: DramaItem[];
@@ -287,11 +300,16 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
   const [logoStage, setLogoStage] = useState<0 | 1 | 2>(
     officialLogoUrl ? 0 : 2
   );
+  const [urlPage, setUrlPage] = useState<number>(() =>
+    isDedicatedPage ? readProviderPageParam() : 1
+  );
   const [feedMap, setFeedMap] = useState<Record<string, EndpointFeedState>>(() => {
     const firstKey = endpoints[0]?.key ?? 'foryou';
     const initialCacheKey = `${provider}:${language}:${firstKey}`;
     const cached = readEndpointCache(initialCacheKey);
-    return cached ? { [initialCacheKey]: cached.state } : {};
+    return cached && (!isDedicatedPage || readProviderPageParam() === 1)
+      ? { [initialCacheKey]: cached.state }
+      : {};
   });
   const feedMapRef = useRef<Record<string, EndpointFeedState>>(feedMap);
   feedMapRef.current = feedMap;
@@ -318,7 +336,19 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
     const firstKey = endpoints[0]?.key ?? 'foryou';
     setActiveKey(firstKey);
     setLogoStage(officialLogoUrl ? 0 : 2);
-  }, [provider, endpoints, officialLogoUrl]);
+    if (isDedicatedPage) {
+      setUrlPage(readProviderPageParam());
+    }
+  }, [provider, endpoints, officialLogoUrl, isDedicatedPage]);
+
+  useEffect(() => {
+    if (!isDedicatedPage) return;
+    const syncFromLocation = () => {
+      setUrlPage(readProviderPageParam());
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    return () => window.removeEventListener('popstate', syncFromLocation);
+  }, [isDedicatedPage]);
 
   const activeEndpoint: ProviderEndpointSpec | undefined = useMemo(
     () => endpoints.find((ep) => ep.key === activeKey) ?? endpoints[0],
@@ -509,8 +539,15 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
   // Automatically fetch or hydrate cached endpoint when provider, language, or selected endpoint changes
   useEffect(() => {
     if (!activeEndpoint) return;
+    const targetPage = isDedicatedPage ? urlPage : 1;
     const key = `${provider}:${language}:${activeEndpoint.key}`;
     const existing = feedMapRef.current[key];
+    if (targetPage > 1) {
+      if (!existing || existing.page !== targetPage || !existing.loaded) {
+        void loadEndpointPage(activeEndpoint, targetPage, false, true);
+      }
+      return;
+    }
     if (!existing || (!existing.loaded && !existing.loading)) {
       void loadEndpointPage(activeEndpoint, 1, false);
     } else {
@@ -519,15 +556,77 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
         void loadEndpointPage(activeEndpoint, 1, false, false, true);
       }
     }
-  }, [provider, language, activeEndpoint, loadEndpointPage]);
+  }, [provider, language, activeEndpoint, isDedicatedPage, urlPage, loadEndpointPage]);
+
+  useEffect(() => {
+    if (!isDedicatedPage) return;
+    const effectivePage = urlPage > 1 ? urlPage : Math.max(1, activeState.page || 1);
+    syncProviderDocumentSeo(provider, language, effectivePage, activeState.hasMore);
+  }, [isDedicatedPage, provider, language, urlPage, activeState.page, activeState.hasMore]);
 
   if (!activeEndpoint) return null;
+
+  const provRouteSlug = getProviderRouteSlug(provider);
+  const currentCatalogPage = Math.max(1, urlPage > 1 ? urlPage : activeState.page || 1);
+  const buildProviderPageHref = (pageNum: number) =>
+    pageNum <= 1
+      ? `/provider/${provRouteSlug}`
+      : `/provider/${provRouteSlug}?page=${pageNum}`;
+  const navigateProviderPage = (targetPage: number) => {
+    if (!activeEndpoint) return;
+    const safePage = Math.max(1, Math.floor(targetPage));
+    const nextPath = buildProviderPageHref(safePage);
+    if (typeof window !== 'undefined') {
+      const curr = `${window.location.pathname}${window.location.search}`;
+      if (curr !== nextPath) {
+        window.history.pushState({ provider, page: safePage }, '', nextPath);
+      }
+    }
+    setUrlPage(safePage);
+    void loadEndpointPage(activeEndpoint, safePage, false, true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <section
       className="max-w-[1440px] mx-auto px-4 md:px-8 pt-4 pb-10"
       aria-label={`${adapter?.label ?? provider} Endpoints`}
     >
+      {isDedicatedPage && (
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-[#A1A1AA]"
+        >
+          <a
+            href={`${DEFAULT_SITE_ORIGIN}/`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              window.dispatchEvent(new CustomEvent('kd:navigate-path', { detail: { path: '/' } }));
+            }}
+            className="hover:text-white transition-colors"
+          >
+            {language === 'id' ? 'Beranda' : 'Home'}
+          </a>
+          <span aria-hidden="true">/</span>
+          <a
+            href={`${DEFAULT_SITE_ORIGIN}/providers`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              window.dispatchEvent(new CustomEvent('kd:navigate-path', { detail: { path: '/providers' } }));
+            }}
+            className="hover:text-white transition-colors"
+          >
+            {t.nav.providers}
+          </a>
+          <span aria-hidden="true">/</span>
+          <span className="text-white font-medium" aria-current="page">
+            {adapter?.label ?? provider}
+          </span>
+        </nav>
+      )}
+
       {/* Provider Title & Reset */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -732,25 +831,92 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
             ))}
           </div>
 
-          {activeState.hasMore && (
-            <div className="mt-8 flex justify-center">
-              <button
-                type="button"
-                disabled={activeState.loadingMore}
-                onClick={() =>
-                  void loadEndpointPage(activeEndpoint, activeState.page + 1, true)
-                }
-                className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-full bg-[var(--cd-surface)] border border-[var(--cd-accent)] hover:bg-[var(--cd-accent-soft)] text-xs sm:text-sm font-semibold cd-accent-text transition-colors disabled:opacity-50"
-              >
-                {activeState.loadingMore && (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                )}
-                <span>
-                  {activeState.loadingMore
-                    ? t.sections.loading
-                    : t.sections.loadMore}
-                </span>
-              </button>
+          {(activeState.hasMore || (isDedicatedPage && currentCatalogPage > 1)) && (
+            <div className="mt-8 flex flex-col items-center gap-4">
+              {activeState.hasMore && (
+                <button
+                  type="button"
+                  disabled={activeState.loadingMore}
+                  onClick={() =>
+                    void loadEndpointPage(activeEndpoint, activeState.page + 1, true)
+                  }
+                  className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-full bg-[var(--cd-surface)] border border-[var(--cd-accent)] hover:bg-[var(--cd-accent-soft)] text-xs sm:text-sm font-semibold cd-accent-text transition-colors disabled:opacity-50"
+                >
+                  {activeState.loadingMore && (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  )}
+                  <span>
+                    {activeState.loadingMore
+                      ? t.sections.loading
+                      : t.sections.loadMore}
+                  </span>
+                </button>
+              )}
+
+              {isDedicatedPage && (
+                <nav
+                  aria-label={language === 'id' ? 'Paginasi Katalog' : 'Catalog Pagination'}
+                  className="flex flex-wrap items-center justify-center gap-2 text-xs"
+                >
+                  {currentCatalogPage > 1 && (
+                    <a
+                      rel="prev"
+                      href={`${DEFAULT_SITE_ORIGIN}${buildProviderPageHref(currentCatalogPage - 1)}`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        navigateProviderPage(currentCatalogPage - 1);
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] font-semibold text-white transition-colors"
+                    >
+                      {t.subMenu.prevPage}
+                    </a>
+                  )}
+                  {Array.from(
+                    { length: currentCatalogPage + (activeState.hasMore ? 1 : 0) },
+                    (_, idx) => idx + 1
+                  )
+                    .slice(Math.max(0, currentCatalogPage - 3), currentCatalogPage + 2)
+                    .map((pNum) =>
+                      pNum === currentCatalogPage ? (
+                        <span
+                          key={pNum}
+                          aria-current="page"
+                          className="px-3 py-2 rounded-full bg-violet-600/30 border border-violet-400/50 font-semibold text-white tabular-nums"
+                        >
+                          {pNum}
+                        </span>
+                      ) : (
+                        <a
+                          key={pNum}
+                          href={`${DEFAULT_SITE_ORIGIN}${buildProviderPageHref(pNum)}`}
+                          onClick={(e) => {
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                            e.preventDefault();
+                            navigateProviderPage(pNum);
+                          }}
+                          className="px-3 py-2 rounded-full bg-[#120B24] border border-white/10 hover:border-[var(--cd-accent)] font-medium text-[#E4E4E7] hover:text-white tabular-nums transition-colors"
+                        >
+                          {pNum}
+                        </a>
+                      )
+                    )}
+                  {activeState.hasMore && (
+                    <a
+                      rel="next"
+                      href={`${DEFAULT_SITE_ORIGIN}${buildProviderPageHref(currentCatalogPage + 1)}`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        navigateProviderPage(currentCatalogPage + 1);
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] font-semibold text-white transition-colors"
+                    >
+                      {t.subMenu.nextPage}
+                    </a>
+                  )}
+                </nav>
+              )}
             </div>
           )}
         </>

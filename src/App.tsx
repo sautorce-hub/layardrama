@@ -692,6 +692,17 @@ function getTabPath(tab: NavTab): string {
   }
 }
 
+function parsePageParamFromLocation(): number {
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = new URLSearchParams(window.location.search || '').get('page');
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 2 ? Math.floor(parsed) : 1;
+  } catch {
+    return 1;
+  }
+}
+
 function readDeepLinkBookId(params: URLSearchParams): string {
   return (
     params.get('book_id') ||
@@ -1357,6 +1368,7 @@ export default function App() {
       }
     }
   );
+  const [gridPage, setGridPage] = useState<number>(() => parsePageParamFromLocation());
   const [languageLoading, setLanguageLoading] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState<boolean>(
     () => {
@@ -2431,13 +2443,14 @@ export default function App() {
           syncSectionDocumentSeo('providers', language);
         }
       } else {
-        syncSectionDocumentSeo(activeTab, language);
+        syncSectionDocumentSeo(activeTab, language, gridPage);
       }
     }
   }, [
     activeDramaRoute,
     activeSeoLanding,
     activeTab,
+    gridPage,
     selectedProvider,
     invalidProviderSlug,
     searchModalOpen,
@@ -2454,6 +2467,7 @@ export default function App() {
       const parsedLanding = parseSeoLandingFromLocation();
       const parsedTab = parseTabFromLocation();
       const parsedProv = parseProviderRouteFromLocation();
+      setGridPage(parsePageParamFromLocation());
       setSearchModalOpen(isSearchPath);
       setActiveDramaRoute(parsed);
       setActiveSeoLanding(parsed ? null : parsedLanding);
@@ -2534,11 +2548,12 @@ export default function App() {
         setSelectedProvider('All');
       }
       setActiveTab(tab);
+      setGridPage(1);
       const nextPath = getTabPath(tab);
       if (window.location.pathname !== nextPath || window.location.search) {
         window.history.pushState({ tab }, '', nextPath);
       }
-      syncSectionDocumentSeo(tab, language);
+      syncSectionDocumentSeo(tab, language, 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [activeTab, language, navigateToProvidersDirectory]
@@ -2678,6 +2693,38 @@ export default function App() {
       }
       const [pathOnly, queryString = ''] = normalized.split('?');
       const lowerPathOnly = pathOnly.toLowerCase().replace(/\/+$/, '') || '/';
+      const parsedQuery = new URLSearchParams(queryString);
+      const requestedPageRaw = Number(parsedQuery.get('page'));
+      const requestedPage =
+        Number.isFinite(requestedPageRaw) && requestedPageRaw >= 2
+          ? Math.floor(requestedPageRaw)
+          : 1;
+
+      const provPageMatch = pathOnly.match(/^\/provider\/([^/]+)\/?$/i);
+      if (provPageMatch) {
+        const rawSlug = decodeURIComponent(provPageMatch[1]).trim();
+        const matched = parseProviderFromRouteSlug(rawSlug);
+        if (matched === 'LK21' || matched === 'LookSeries') {
+          handleNavigateTab('movies');
+        } else if (matched) {
+          const targetProvPath = `/provider/${getProviderRouteSlug(matched)}${requestedPage > 1 ? `?page=${requestedPage}` : ''}`;
+          setSearchModalOpen(false);
+          setProviderHubOpen(false);
+          setActiveDramaRoute(null);
+          setActiveSeoLanding(null);
+          setInvalidProviderSlug(null);
+          setActiveTab('providers');
+          setSelectedProvider(matched);
+          setGridPage(requestedPage);
+          if (`${window.location.pathname}${window.location.search}` !== targetProvPath) {
+            window.history.pushState({ tab: 'providers', provider: matched, page: requestedPage }, '', targetProvPath);
+          }
+          syncProviderDocumentSeo(matched, language, requestedPage);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+
       if (lowerPathOnly === '/explore') {
         if (queryString) {
           setSearchModalOpen(false);
@@ -2689,13 +2736,14 @@ export default function App() {
             setSelectedProvider('All');
           }
           setActiveTab('explore');
+          setGridPage(requestedPage);
           const nextFull = `/explore?${queryString}`;
           if (`${window.location.pathname}${window.location.search}` !== nextFull) {
             window.history.pushState({ tab: 'explore' }, '', nextFull);
           }
-          syncSectionDocumentSeo('explore', language);
+          syncSectionDocumentSeo('explore', language, requestedPage);
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          const nextQ = new URLSearchParams(queryString).get('q') || '';
+          const nextQ = parsedQuery.get('q') || '';
           window.dispatchEvent(
             new CustomEvent('kd:explore-query', { detail: { q: nextQ } })
           );
@@ -2704,20 +2752,54 @@ export default function App() {
         }
         return;
       }
-      if (lower === '/movies') {
-        handleNavigateTab('movies');
+      if (lowerPathOnly === '/movies') {
+        if (requestedPage > 1) {
+          setSearchModalOpen(false);
+          setProviderHubOpen(false);
+          setActiveDramaRoute(null);
+          setActiveSeoLanding(null);
+          setInvalidProviderSlug(null);
+          setActiveTab('movies');
+          setGridPage(requestedPage);
+          const nextUrl = `/movies?page=${requestedPage}`;
+          if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+            window.history.pushState({ tab: 'movies', page: requestedPage }, '', nextUrl);
+          }
+          syncSectionDocumentSeo('movies', language, requestedPage);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          handleNavigateTab('movies');
+        }
         return;
       }
-      if (lower === '/trending') {
-        handleNavigateTab('ranking');
-        return;
-      }
-      if (lower === '/latest') {
-        handleNavigateTab('terbaru');
-        return;
-      }
-      if (lower === '/vip') {
-        handleNavigateTab('vip');
+      if (
+        lowerPathOnly === '/trending' ||
+        lowerPathOnly === '/latest' ||
+        lowerPathOnly === '/vip'
+      ) {
+        const targetTab: NavTab =
+          lowerPathOnly === '/trending'
+            ? 'ranking'
+            : lowerPathOnly === '/latest'
+              ? 'terbaru'
+              : 'vip';
+        if (requestedPage > 1) {
+          setSearchModalOpen(false);
+          setProviderHubOpen(false);
+          setActiveDramaRoute(null);
+          setActiveSeoLanding(null);
+          setInvalidProviderSlug(null);
+          setActiveTab(targetTab);
+          setGridPage(requestedPage);
+          const nextUrl = `${lowerPathOnly}?page=${requestedPage}`;
+          if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+            window.history.pushState({ tab: targetTab, page: requestedPage }, '', nextUrl);
+          }
+          syncSectionDocumentSeo(targetTab, language, requestedPage);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          handleNavigateTab(targetTab);
+        }
         return;
       }
       if (lower === '/') {
@@ -5120,6 +5202,28 @@ export default function App() {
             <section className="max-w-[1440px] mx-auto px-4 md:px-8 pt-6 pb-16">
               <div className="flex flex-wrap items-end justify-between gap-4 mb-5 pb-4 border-b border-white/10">
                 <div className="space-y-1.5 max-w-3xl">
+                  {activeTab !== 'mylist' && (
+                    <nav
+                      aria-label="Breadcrumb"
+                      className="flex flex-wrap items-center gap-1.5 text-xs text-[#A1A1AA] pb-1"
+                    >
+                      <a
+                        href={`${DEFAULT_SITE_ORIGIN}/`}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                          e.preventDefault();
+                          handleNavigateTab('home');
+                        }}
+                        className="hover:text-white transition-colors"
+                      >
+                        {language === 'id' ? 'Beranda' : 'Home'}
+                      </a>
+                      <span aria-hidden="true">/</span>
+                      <span className="text-white font-medium" aria-current="page">
+                        {activeGridInfo.title}
+                      </span>
+                    </nav>
+                  )}
                   <h1 className="text-xl sm:text-3xl font-bold text-white">
                     {activeGridInfo.title}
                   </h1>
@@ -5133,12 +5237,29 @@ export default function App() {
                   <p className="text-xs sm:text-sm text-[#A1A1AA] mt-1 tabular-nums">
                     {activeGridInfo.items.length} {t.ui.titlesUnit}
                   </p>
-                  {(activeTab === 'terbaru' || activeTab === 'ranking') && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                  {(activeTab === 'terbaru' ||
+                    activeTab === 'ranking' ||
+                    activeTab === 'vip' ||
+                    activeTab === 'anime' ||
+                    activeTab === 'dubbing') && (
+                    <nav
+                      aria-label={language === 'id' ? 'Kategori & Genre Populer' : 'Popular Categories & Genres'}
+                      className="flex flex-wrap items-center gap-2 pt-1 text-xs"
+                    >
                       {[
-                        { path: activeTab === 'terbaru' ? '/trending' : '/latest', label: activeTab === 'terbaru' ? t.nav.trending : t.sections.newReleases },
+                        ...(activeTab !== 'ranking'
+                          ? [{ path: '/trending', label: t.nav.trending }]
+                          : []),
+                        ...(activeTab !== 'terbaru'
+                          ? [{ path: '/latest', label: t.sections.newReleases }]
+                          : []),
+                        ...(activeTab !== 'vip'
+                          ? [{ path: '/vip', label: t.sections.vipExclusives }]
+                          : []),
                         { path: '/explore', label: t.nav.explore },
+                        { path: '/providers', label: t.nav.providers },
                         { path: '/genre/ceo-romance', label: t.footerCollections.ceoRomance },
+                        { path: '/genre/billionaire-revenge', label: t.footerCollections.billionaireRevenge },
                       ].map((qLink) => (
                         <a
                           key={qLink.path}
@@ -5155,7 +5276,7 @@ export default function App() {
                           {qLink.label}
                         </a>
                       ))}
-                    </div>
+                    </nav>
                   )}
                 </div>
 
@@ -5595,21 +5716,113 @@ export default function App() {
                     ))}
                   </div>
 
-                  {activeGridInfo.onLoadMore && activeGridInfo.hasMore && (
-                    <div className="mt-10 flex justify-center">
-                      <button
-                        type="button"
-                        onClick={activeGridInfo.onLoadMore}
-                        disabled={activeGridInfo.loadingMore}
-                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[var(--cd-surface)] border border-[var(--cd-accent)] hover:bg-[var(--cd-accent-soft)] text-xs sm:text-sm font-semibold cd-accent-text transition-colors disabled:opacity-50"
-                      >
-                        {activeGridInfo.loadingMore && (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        )}
-                        {activeGridInfo.loadingMore
-                          ? t.sections.loading
-                          : t.sections.loadMore}
-                      </button>
+                  {(activeGridInfo.onLoadMore && activeGridInfo.hasMore ||
+                    ((activeTab === 'ranking' || activeTab === 'terbaru' || activeTab === 'vip') && gridPage > 1)) && (
+                    <div className="mt-10 flex flex-col items-center gap-4">
+                      {activeGridInfo.onLoadMore && activeGridInfo.hasMore && (
+                        <button
+                          type="button"
+                          onClick={activeGridInfo.onLoadMore}
+                          disabled={activeGridInfo.loadingMore}
+                          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[var(--cd-surface)] border border-[var(--cd-accent)] hover:bg-[var(--cd-accent-soft)] text-xs sm:text-sm font-semibold cd-accent-text transition-colors disabled:opacity-50"
+                        >
+                          {activeGridInfo.loadingMore && (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          )}
+                          {activeGridInfo.loadingMore
+                            ? t.sections.loading
+                            : t.sections.loadMore}
+                        </button>
+                      )}
+
+                      {(activeTab === 'ranking' || activeTab === 'terbaru' || activeTab === 'vip') && (() => {
+                        const baseSectionPath =
+                          activeTab === 'ranking'
+                            ? '/trending'
+                            : activeTab === 'terbaru'
+                              ? '/latest'
+                              : '/vip';
+                        const pageUrlFor = (p: number) =>
+                          p <= 1 ? baseSectionPath : `${baseSectionPath}?page=${p}`;
+                        const maxVisiblePage = Math.max(
+                          gridPage + (activeGridInfo.hasMore ? 1 : 0),
+                          activeGridInfo.hasMore ? 2 : 1
+                        );
+                        const pageWindow = Array.from({ length: maxVisiblePage }, (_, i) => i + 1).slice(
+                          Math.max(0, gridPage - 3),
+                          gridPage + 2
+                        );
+                        const goToSectionPage = (nextP: number) => {
+                          const safeP = Math.max(1, Math.floor(nextP));
+                          const nextPath = pageUrlFor(safeP);
+                          window.history.pushState({ tab: activeTab, page: safeP }, '', nextPath);
+                          setGridPage(safeP);
+                          syncSectionDocumentSeo(activeTab, language, safeP, activeGridInfo.hasMore);
+                          if (safeP > 1 && activeGridInfo.hasMore && activeGridInfo.onLoadMore) {
+                            activeGridInfo.onLoadMore();
+                          }
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        };
+                        return (
+                          <nav
+                            aria-label={language === 'id' ? 'Paginasi Katalog' : 'Catalog Pagination'}
+                            className="flex flex-wrap items-center justify-center gap-2 text-xs"
+                          >
+                            {gridPage > 1 && (
+                              <a
+                                rel="prev"
+                                href={`${DEFAULT_SITE_ORIGIN}${pageUrlFor(gridPage - 1)}`}
+                                onClick={(e) => {
+                                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                  e.preventDefault();
+                                  goToSectionPage(gridPage - 1);
+                                }}
+                                className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] font-semibold text-white transition-colors"
+                              >
+                                {t.subMenu.prevPage}
+                              </a>
+                            )}
+                            {pageWindow.map((pNum) =>
+                              pNum === gridPage ? (
+                                <span
+                                  key={pNum}
+                                  aria-current="page"
+                                  className="px-3 py-2 rounded-full bg-violet-600/30 border border-violet-400/50 font-semibold text-white tabular-nums"
+                                >
+                                  {pNum}
+                                </span>
+                              ) : (
+                                <a
+                                  key={pNum}
+                                  href={`${DEFAULT_SITE_ORIGIN}${pageUrlFor(pNum)}`}
+                                  onClick={(e) => {
+                                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                    e.preventDefault();
+                                    goToSectionPage(pNum);
+                                  }}
+                                  className="px-3 py-2 rounded-full bg-[#120B24] border border-white/10 hover:border-[var(--cd-accent)] font-medium text-[#E4E4E7] hover:text-white tabular-nums transition-colors"
+                                >
+                                  {pNum}
+                                </a>
+                              )
+                            )}
+                            {activeGridInfo.hasMore && (
+                              <a
+                                rel="next"
+                                href={`${DEFAULT_SITE_ORIGIN}${pageUrlFor(gridPage + 1)}`}
+                                onClick={(e) => {
+                                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                  e.preventDefault();
+                                  goToSectionPage(gridPage + 1);
+                                }}
+                                className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] font-semibold text-white transition-colors"
+                              >
+                                {t.subMenu.nextPage}
+                              </a>
+                            )}
+                          </nav>
+                        );
+                      })()}
                     </div>
                   )}
                 </>

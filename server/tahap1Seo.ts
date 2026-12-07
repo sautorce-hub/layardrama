@@ -18,7 +18,7 @@ const STATIC_ASSET_EXT_RE =
   /\.(?:js|mjs|cjs|css|map|png|jpg|jpeg|webp|gif|svg|ico|xml|txt|json|woff2?|ttf|eot|otf|m3u8|mp4|webm|ts|tsx|jsx)$/i;
 
 const PRIVATE_NOINDEX_PATH_RE =
-  /^\/(?:search|login|auth|admin|rewards|account|dashboard|watchlist|tg|telegram|spin|referral|watch)(?:\/|$)/i;
+  /^\/(?:search|login|auth|admin|rewards|account|dashboard|watchlist|tg|telegram|spin|referral|watch|seo-status)(?:\/|$)/i;
 
 const PRIVATE_WATCH_SEGMENT_RE = /^\/[^/]+\/watch(?:\/|$)/i;
 
@@ -196,6 +196,20 @@ export function injectNoindexRobotsMeta(html: string): string {
     return html.replace(robotsRe, replacement);
   }
   return html.replace('</head>', `    ${replacement}\n  </head>`);
+}
+
+export function injectGoogleSiteVerificationMeta(
+  html: string,
+  token: string
+): string {
+  const cleanToken = String(token || '').trim();
+  const stripped = html.replace(
+    /\s*<meta\b[^>]*\bname=["']google-site-verification["'][^>]*>/gi,
+    ''
+  );
+  if (!cleanToken) return stripped;
+  const tag = `<meta name="google-site-verification" content="${escapeHtmlAttrLocal(cleanToken)}" />`;
+  return stripped.replace('</head>', `    ${tag}\n  </head>`);
 }
 
 export function buildPopularDramas404Section(

@@ -312,7 +312,7 @@ test('5. Authenticated user isolation, comments param symmetry, favorite default
   });
 });
 
-test('6. SSR serves dark boot shell to browsers (zero plain-text flash), semantic SSR to bots, and gmailLoginCount on session', async () => {
+test('6. SSR serves identical semantic HTML to browsers and crawlers (zero cloaking), preserves noindex on /account, and returns gmailLoginCount on session', async () => {
   await withTestServer(async (base) => {
     const browserHeaders = {
       'User-Agent':
@@ -326,12 +326,9 @@ test('6. SSR serves dark boot shell to browsers (zero plain-text flash), semanti
     assert.equal(browserHomeRes.status, 200);
     const browserHomeHtml = await browserHomeRes.text();
     assert.match(browserHomeHtml, /id="kd-critical-css"/);
-    assert.match(browserHomeHtml, /class="kd-boot-root"/);
-    assert.doesNotMatch(
-      browserHomeHtml.slice(browserHomeHtml.indexOf('<div id="root">')),
-      /<h1\b|<nav\b/i,
-      'Browser HTML should not expose raw plain-text SSR headings/nav before Tailwind CSS loads'
-    );
+    assert.match(browserHomeHtml, /<h1\b/i);
+    assert.match(browserHomeHtml, /<nav\b/i);
+    assert.doesNotMatch(browserHomeHtml, /class="kd-boot-root"/);
 
     const botHomeRes = await fetch(`${base}/`, { headers: botHeaders });
     assert.equal(botHomeRes.status, 200);
@@ -339,6 +336,11 @@ test('6. SSR serves dark boot shell to browsers (zero plain-text flash), semanti
     assert.match(botHomeHtml, /<h1\b/i);
     assert.match(botHomeHtml, /<nav\b/i);
     assert.doesNotMatch(botHomeHtml, /class="kd-boot-root"/);
+    assert.equal(
+      browserHomeHtml,
+      botHomeHtml,
+      'Browser and crawler must receive identical SSR HTML (zero cloaking)'
+    );
 
     const browserAccountRes = await fetch(`${base}/account`, {
       headers: browserHeaders,
@@ -348,8 +350,6 @@ test('6. SSR serves dark boot shell to browsers (zero plain-text flash), semanti
       browserAccountRes.headers.get('x-robots-tag') || '',
       /noindex,\s*nofollow/i
     );
-    const browserAccountHtml = await browserAccountRes.text();
-    assert.match(browserAccountHtml, /class="kd-boot-root"/);
 
     const sessionRes = await fetch(`${base}/api/auth/session`);
     assert.equal(sessionRes.status, 200);

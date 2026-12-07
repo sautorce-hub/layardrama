@@ -29,6 +29,8 @@ import {
   sanitizeProviderErrorMessage,
 } from '../services/dramaProviders';
 import { useDramaContext } from '../context/DramaContext';
+import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
+import { syncSectionDocumentSeo } from '../utils/seo';
 import { HeroSpotlight } from './HeroSpotlight';
 import { CarouselRow } from './CarouselRow';
 import { DramaCard } from './DramaCard';
@@ -39,6 +41,17 @@ import type {
   Lk21MenuResponse,
   MovieItem,
 } from '../types/drama';
+
+function readMoviesPageParam(): number {
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = new URLSearchParams(window.location.search || '').get('page');
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 2 ? Math.floor(parsed) : 1;
+  } catch {
+    return 1;
+  }
+}
 
 type MovieProviderFilter = 'all' | 'lk21' | 'lookseries';
 
@@ -63,7 +76,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
   onSelectTag,
   onMoviesPoolChange,
 }) => {
-  const { t } = useDramaContext();
+  const { t, language } = useDramaContext();
 
   const [providerMode, setProviderMode] = useState<MovieProviderFilter>('all');
 
@@ -74,7 +87,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
   const [menuData, setMenuData] = useState<Lk21MenuResponse | null>(null);
 
   const [latestMovies, setLatestMovies] = useState<MovieItem[]>([]);
-  const [latestPage, setLatestPage] = useState(1);
+  const [latestPage, setLatestPage] = useState(() => readMoviesPageParam());
   const [latestHasMore, setLatestHasMore] = useState(false);
   const [latestLoading, setLatestLoading] = useState(true);
   const [latestLoadingMore, setLatestLoadingMore] = useState(false);
@@ -249,10 +262,25 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
   }, [t.ui.catalogInterrupted, t.ui.failedToLoadSection]);
 
   useEffect(() => {
+    const initialPage = readMoviesPageParam();
     void loadHomeAndMenu();
-    void loadLatestPage(1, false);
+    void loadLatestPage(initialPage, false);
     void loadLookSeriesInitial();
   }, [loadHomeAndMenu, loadLatestPage, loadLookSeriesInitial]);
+
+  useEffect(() => {
+    syncSectionDocumentSeo('movies', language, latestPage, latestHasMore);
+  }, [language, latestPage, latestHasMore]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname.toLowerCase() !== '/movies') return;
+      const p = readMoviesPageParam();
+      void loadLatestPage(p, false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [loadLatestPage]);
 
   const loadCategoryByKey = useCallback(
     async (
@@ -1296,23 +1324,98 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
                     })}
                   </div>
 
-                  {latestHasMore && (
-                    <div className="mt-8 flex justify-center">
-                      <button
-                        type="button"
-                        onClick={() => void loadLatestPage(latestPage + 1, true)}
-                        disabled={latestLoadingMore}
-                        className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-full bg-[var(--cd-surface)] border border-[var(--cd-accent)] hover:bg-[var(--cd-accent-soft)] text-xs sm:text-sm font-semibold cd-accent-text transition-colors disabled:opacity-50"
+                  {(latestHasMore || latestPage > 1) && (
+                    <div className="mt-8 flex flex-col items-center gap-4">
+                      {latestHasMore && (
+                        <button
+                          type="button"
+                          onClick={() => void loadLatestPage(latestPage + 1, true)}
+                          disabled={latestLoadingMore}
+                          className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-full bg-[var(--cd-surface)] border border-[var(--cd-accent)] hover:bg-[var(--cd-accent-soft)] text-xs sm:text-sm font-semibold cd-accent-text transition-colors disabled:opacity-50"
+                        >
+                          {latestLoadingMore && (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          )}
+                          <span>
+                            {latestLoadingMore
+                              ? t.sections.loading
+                              : t.moviesPage.loadMore}
+                          </span>
+                        </button>
+                      )}
+
+                      <nav
+                        aria-label={language === 'id' ? 'Paginasi Katalog' : 'Catalog Pagination'}
+                        className="flex flex-wrap items-center justify-center gap-2 text-xs"
                       >
-                        {latestLoadingMore && (
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                        {latestPage > 1 && (
+                          <a
+                            rel="prev"
+                            href={`${DEFAULT_SITE_ORIGIN}${latestPage === 2 ? '/movies' : `/movies?page=${latestPage - 1}`}`}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              const prevPage = Math.max(1, latestPage - 1);
+                              const nextPath = prevPage === 1 ? '/movies' : `/movies?page=${prevPage}`;
+                              window.history.pushState({ tab: 'movies', page: prevPage }, '', nextPath);
+                              void loadLatestPage(prevPage, false);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] font-semibold text-white transition-colors"
+                          >
+                            {t.subMenu.prevPage}
+                          </a>
                         )}
-                        <span>
-                          {latestLoadingMore
-                            ? t.sections.loading
-                            : t.moviesPage.loadMore}
-                        </span>
-                      </button>
+                        {Array.from(
+                          { length: latestPage + (latestHasMore ? 1 : 0) },
+                          (_, idx) => idx + 1
+                        )
+                          .slice(Math.max(0, latestPage - 3), latestPage + 2)
+                          .map((pNum) => {
+                            const href = pNum === 1 ? '/movies' : `/movies?page=${pNum}`;
+                            return pNum === latestPage ? (
+                              <span
+                                key={pNum}
+                                aria-current="page"
+                                className="px-3 py-2 rounded-full bg-violet-600/30 border border-violet-400/50 font-semibold text-white tabular-nums"
+                              >
+                                {pNum}
+                              </span>
+                            ) : (
+                              <a
+                                key={pNum}
+                                href={`${DEFAULT_SITE_ORIGIN}${href}`}
+                                onClick={(e) => {
+                                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                  e.preventDefault();
+                                  window.history.pushState({ tab: 'movies', page: pNum }, '', href);
+                                  void loadLatestPage(pNum, false);
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="px-3 py-2 rounded-full bg-[#120B24] border border-white/10 hover:border-[var(--cd-accent)] font-medium text-[#E4E4E7] hover:text-white tabular-nums transition-colors"
+                              >
+                                {pNum}
+                              </a>
+                            );
+                          })}
+                        {latestHasMore && (
+                          <a
+                            rel="next"
+                            href={`${DEFAULT_SITE_ORIGIN}/movies?page=${latestPage + 1}`}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              const nextPage = latestPage + 1;
+                              window.history.pushState({ tab: 'movies', page: nextPage }, '', `/movies?page=${nextPage}`);
+                              void loadLatestPage(nextPage, false);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] font-semibold text-white transition-colors"
+                          >
+                            {t.subMenu.nextPage}
+                          </a>
+                        )}
+                      </nav>
                     </div>
                   )}
                 </>
