@@ -118,7 +118,11 @@ function applyCategoryFilterAndSort(
 
   if (category === 'anime') {
     return items.filter((item) => {
-      const text = [item.title, item.corner || '', ...item.tags].join(' ');
+      const text = [
+        item.title,
+        item.corner || '',
+        ...(Array.isArray(item.tags) ? item.tags : []),
+      ].join(' ');
       return /anime|donghua|animasi|3d/i.test(text);
     });
   }
@@ -990,7 +994,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                           <span>
                             {isSingleMovie ? item.quality || 'HD' : `Ep: ${episodeCount}`}
                           </span>
-                          {item.tags[0] && (
+                          {Array.isArray(item.tags) && item.tags[0] && (
                             <>
                               <span aria-hidden="true">•</span>
                               <span className="truncate">{item.tags[0]}</span>

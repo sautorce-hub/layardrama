@@ -605,9 +605,10 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
         !(item.bookId === drama.bookId && item.provider === drama.provider)
     );
     if (candidates.length === 0) return null;
-    const lowerTags = new Set(drama.tags.map((tg) => tg.toLowerCase()));
+    const dramaTags = Array.isArray(drama.tags) ? drama.tags : [];
+    const lowerTags = new Set(dramaTags.map((tg) => tg.toLowerCase()));
     const tagMatch = candidates.find((c) =>
-      c.tags.some((tg) => lowerTags.has(tg.toLowerCase()))
+      Array.isArray(c.tags) && c.tags.some((tg) => lowerTags.has(tg.toLowerCase()))
     );
     return tagMatch ?? candidates[0];
   }, [drama, relatedDramas]);
@@ -1542,8 +1543,14 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
       setIsPlaying(false);
     }
     unlockOrientation();
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    if (doc.fullscreenElement && doc.exitFullscreen) {
+      doc.exitFullscreen().catch(() => {});
+    } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
+      doc.webkitExitFullscreen().catch(() => {});
     }
     if (document.pictureInPictureElement) {
       document.exitPictureInPicture().catch(() => {});
@@ -1654,10 +1661,14 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
     } else if (choice.type === 'url' && choice.url) {
       const targetUrl = choice.url;
       if (targetUrl !== rawSelectedUrlRef.current) {
+        const reqId = streamReqIdRef.current;
         rawSelectedUrlRef.current = targetUrl;
         pendingQualitySeekRef.current =
           videoRef.current?.currentTime ?? currentTime;
         void signPlaybackUrl(targetUrl).then((secured) => {
+          if (reqId !== streamReqIdRef.current || rawSelectedUrlRef.current !== targetUrl) {
+            return;
+          }
           setSelectedUrl(secured);
         });
       }
@@ -2778,7 +2789,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
                 className={`absolute z-10 pointer-events-none select-none opacity-25 transition-all duration-700 px-2.5 py-1 rounded bg-black/25 text-[10px] sm:text-xs font-mono tracking-wider text-white/90 whitespace-nowrap ${WM_CORNER_CLASSES[wmPosIdx]}`}
               >
                 {(user?.email || user?.uid || visitorId || 'guest').slice(0, 30)} ·
-                Layar Cinema · {wmClock}
+                LayarDrama · {wmClock}
               </div>
             )}
 
@@ -4677,7 +4688,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
                               </p>
                               <p className="text-[10px] text-[#A1A1AA] truncate">
                                 {rec.quality ? `${rec.quality} · ` : ''}
-                                {rec.tags.slice(0, 2).join(', ')}
+                                {Array.isArray(rec.tags) ? rec.tags.slice(0, 2).join(', ') : ''}
                               </p>
                             </div>
                           </button>

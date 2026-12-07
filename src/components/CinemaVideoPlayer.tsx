@@ -555,6 +555,15 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     setDrawerBatchIdx(idx);
   }, [episodeNumber, showEpisodeDrawer]);
 
+  const unlockOrientation = () => {
+    try {
+      const ori = screen?.orientation as { unlock?: () => void } | undefined;
+      ori?.unlock?.();
+    } catch {
+      // Orientation unlock unsupported
+    }
+  };
+
   // Listen to fullscreen state changes without forcing landscape orientation
   useEffect(() => {
     const syncFs = () => {
@@ -563,8 +572,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
       };
       const fsActive = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
       setIsFullscreen(fsActive);
-      if (fsActive) {
-        } else {
+      if (!fsActive) {
         unlockOrientation();
       }
     };
@@ -645,9 +653,10 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         !(item.bookId === drama.bookId && item.provider === drama.provider)
     );
     if (candidates.length === 0) return null;
-    const lowerTags = new Set(drama.tags.map((tg) => tg.toLowerCase()));
+    const dramaTags = Array.isArray(drama.tags) ? drama.tags : [];
+    const lowerTags = new Set(dramaTags.map((tg) => tg.toLowerCase()));
     const tagMatch = candidates.find((c) =>
-      c.tags.some((tg) => lowerTags.has(tg.toLowerCase()))
+      Array.isArray(c.tags) && c.tags.some((tg) => lowerTags.has(tg.toLowerCase()))
     );
     return tagMatch ?? candidates[0];
   }, [drama, relatedDramas]);
@@ -1718,15 +1727,6 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     commitEpisodeChange(targetEp);
   };
 
-  const unlockOrientation = () => {
-    try {
-      const ori = screen?.orientation as { unlock?: () => void } | undefined;
-      ori?.unlock?.();
-    } catch {
-      // Orientation unlock unsupported
-    }
-  };
-
   const showPinchToast = (message: string) => {
     if (pinchFeedbackTimerRef.current) {
       window.clearTimeout(pinchFeedbackTimerRef.current);
@@ -1746,8 +1746,14 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
       setIsPlaying(false);
     }
     unlockOrientation();
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    if (doc.fullscreenElement && doc.exitFullscreen) {
+      doc.exitFullscreen().catch(() => {});
+    } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
+      doc.webkitExitFullscreen().catch(() => {});
     }
     if (document.pictureInPictureElement) {
       document.exitPictureInPicture().catch(() => {});
@@ -1851,10 +1857,14 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     } else if (choice.type === 'url' && choice.url) {
       const targetUrl = choice.url;
       if (targetUrl !== rawSelectedUrlRef.current) {
+        const reqId = streamReqIdRef.current;
         rawSelectedUrlRef.current = targetUrl;
         pendingQualitySeekRef.current =
           videoRef.current?.currentTime ?? currentTime;
         void signPlaybackUrl(targetUrl).then((secured) => {
+          if (reqId !== streamReqIdRef.current || rawSelectedUrlRef.current !== targetUrl) {
+            return;
+          }
           setSelectedUrl(secured);
         });
       }
@@ -3372,7 +3382,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                     <h3 className="text-sm font-bold text-white line-clamp-2 leading-snug">
                       {upNextDrama.title}
                     </h3>
-                    {upNextDrama.tags[0] && (
+                    {Array.isArray(upNextDrama.tags) && upNextDrama.tags[0] && (
                       <p className="text-[11px] text-[#A1A1AA] truncate">
                         {upNextDrama.tags[0]} · {upNextDrama.chapterCount} EP
                       </p>
@@ -5091,7 +5101,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                             </p>
                             <p className="text-[10px] text-[#A1A1AA] truncate">
                               {rec.chapterCount > 0 ? `${rec.chapterCount} EP · ` : ''}
-                              {rec.tags.slice(0, 2).join(', ')}
+                              {Array.isArray(rec.tags) ? rec.tags.slice(0, 2).join(', ') : ''}
                             </p>
                           </div>
                         </button>

@@ -26,7 +26,7 @@ import { PWAInstallButton } from './PWAInstallBanner';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { useDramaContext } from '../context/DramaContext';
 import { isTelegramMiniAppContext } from '../config/auth';
-import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
+import { DEFAULT_SITE_ORIGIN, getLocalizedSubMenuLabel } from '../i18n/helpers';
 import { KEYWORD_SUBMENU_PAGES } from '../utils/programmaticSeo';
 import type {
   AccentThemeId,
@@ -99,7 +99,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onSelectTab,
   onOpenProviderHub,
 }) => {
-  const { t, language, myListItems } = useDramaContext();
+  const { t, myListItems } = useDramaContext();
   const [subMenuExpanded, setSubMenuExpanded] = useState(true);
   const inTelegramApp = isTelegramMiniAppContext();
 
@@ -240,7 +240,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           >
             <span className="inline-flex items-center gap-1.5">
               <Tag className="w-3.5 h-3.5 text-violet-400" />
-              <span>{language === 'id' ? 'Sub-Menu Kategori' : 'Category Sub-Menu'}</span>
+              <span>{t.subMenu.categoryTitle}</span>
             </span>
             <ChevronDown
               className={`w-3.5 h-3.5 transition-transform ${
@@ -249,7 +249,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             />
           </button>
           {subMenuExpanded && (
-            <nav aria-label="Sub-Menu Kategori" className="mt-1 space-y-0.5">
+            <nav aria-label={t.subMenu.categoryTitle} className="mt-1 space-y-0.5">
               {KEYWORD_SUBMENU_PAGES.map((item) => {
                 const targetPath = `/sub-menu/${item.slug}`;
                 const isSubActive = activeSeoPath === targetPath;
@@ -273,7 +273,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                         : 'text-[#A1A1AA] hover:text-white hover:bg-white/5'
                     }`}
                   >
-                    {item.label}
+                    {getLocalizedSubMenuLabel(item.slug, t, item.label)}
                   </a>
                 );
               })}
@@ -314,10 +314,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 export const SubMenuStrip: React.FC<{ activeSeoPath?: string }> = ({
   activeSeoPath = '',
 }) => {
-  const { language } = useDramaContext();
+  const { t } = useDramaContext();
   return (
     <nav
-      aria-label={language === 'id' ? 'Sub-Menu Kategori Populer' : 'Popular Sub-Menu Categories'}
+      aria-label={t.subMenu.popularStripAria}
       className="xl:hidden border-b border-white/[0.06] bg-[var(--cd-bg)]/90 px-3 sm:px-6 py-2"
     >
       <div className="max-w-[1440px] mx-auto flex items-center gap-1.5 overflow-x-auto scrollbar-none">
@@ -344,7 +344,7 @@ export const SubMenuStrip: React.FC<{ activeSeoPath?: string }> = ({
                   : 'bg-white/[0.03] border-white/10 text-[#D4D4D8] hover:text-white hover:border-white/25'
               }`}
             >
-              {item.label}
+              {getLocalizedSubMenuLabel(item.slug, t, item.label)}
             </a>
           );
         })}
@@ -460,7 +460,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Center Zone (Desktop xl+): Direct Top Sub-Menu Links */}
         <nav
-          aria-label="Sub-Menu Kategori Unggulan"
+          aria-label={t.subMenu.featuredAria}
           className="hidden xl:flex items-center gap-1 min-w-0"
         >
           {KEYWORD_SUBMENU_PAGES.slice(0, 4).map((item) => {
@@ -486,7 +486,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'text-[#D4D4D8] hover:text-white hover:bg-white/5'
                 }`}
               >
-                {item.label}
+                {getLocalizedSubMenuLabel(item.slug, t, item.label)}
               </a>
             );
           })}
@@ -503,11 +503,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setThemeMenuOpen(false);
               }}
               aria-expanded={subMenuOpen}
-              aria-label="Sub-Menu Kategori Drama"
+              aria-label={t.subMenu.dramaCategoryTitle}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--cd-surface)] border border-[var(--cd-border)] hover:border-[var(--cd-accent)] text-xs font-semibold text-[#FAFAFA] transition-colors whitespace-nowrap"
             >
               <Tag className="w-3.5 h-3.5 text-violet-400" />
-              <span>Sub-Menu</span>
+              <span>{t.subMenu.buttonLabel}</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-[#A1A1AA] transition-transform ${
                   subMenuOpen ? 'rotate-180' : ''
@@ -516,11 +516,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
             {subMenuOpen && (
               <nav
-                aria-label="Sub-Menu Kategori Drama"
+                aria-label={t.subMenu.dramaCategoryTitle}
                 className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-[#120B24]/95 backdrop-blur-xl border border-violet-500/30 shadow-2xl p-2.5 z-50 space-y-1"
               >
                 <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300">
-                  {language === 'id' ? 'Sub-Menu Kategori Drama' : 'Drama Category Sub-Menu'}
+                  {t.subMenu.dramaCategoryTitle}
                 </p>
                 <div className="max-h-[65vh] overflow-y-auto space-y-0.5">
                   {KEYWORD_SUBMENU_PAGES.map((item) => {
@@ -541,7 +541,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         }}
                         className="block px-2.5 py-1.5 rounded-xl text-xs text-[#E4E4E7] hover:text-white hover:bg-white/10 transition-colors"
                       >
-                        {item.label}
+                        {getLocalizedSubMenuLabel(item.slug, t, item.label)}
                       </a>
                     );
                   })}
@@ -843,7 +843,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Mobile Drawer Keyword Sub-Menu Grid */}
           <div className="pt-2 border-t border-white/10 space-y-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
-              {language === 'id' ? 'Sub-Menu Kategori Drama' : 'Drama Sub-Menu Categories'}
+              {t.subMenu.dramaCategoryTitle}
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {KEYWORD_SUBMENU_PAGES.map((item) => {
@@ -864,7 +864,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }}
                     className="min-h-[36px] px-2.5 py-1.5 rounded-xl text-[11px] font-medium flex items-center bg-white/[0.03] border border-white/5 text-[#E4E4E7] hover:text-white hover:bg-white/[0.07] transition-colors"
                   >
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">
+                      {getLocalizedSubMenuLabel(item.slug, t, item.label)}
+                    </span>
                   </a>
                 );
               })}

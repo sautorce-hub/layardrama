@@ -242,6 +242,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const spinningRef = useRef(false);
   const telegramAuthAttemptedRef = useRef(false);
   const autoLaunchedDeepLinkRef = useRef(false);
+  const walletRef = useRef<TgWalletSummary | null>(null);
+  walletRef.current = wallet;
 
   const segments = useMemo<SpinSegmentItem[]>(() => {
     const source =
@@ -372,7 +374,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         return;
       }
 
-      if (!telegramAuthAttemptedRef.current || !wallet) {
+      if (!telegramAuthAttemptedRef.current || !walletRef.current) {
         telegramAuthAttemptedRef.current = true;
         const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
         const refCode = getPendingReferralCode() || startParam || undefined;
@@ -405,7 +407,6 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     isId,
     tgInitData,
     tgWebApp?.initDataUnsafe?.start_param,
-    wallet,
   ]);
 
   useEffect(() => {

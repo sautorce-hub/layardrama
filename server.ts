@@ -1,7 +1,14 @@
 import { config as loadDotenv } from 'dotenv';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
+
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // Ignore on runtimes that disallow changing DNS result order
+}
 
 const IS_TEST_RUNTIME =
   process.env.KD_SKIP_DOTENV === '1' ||
@@ -9416,6 +9423,15 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         statsMap
       ).map((item) => ({
         ...item,
+        description: cleanText(
+          (item as unknown as { description?: unknown; introduction?: unknown }).description ??
+            (item as unknown as { introduction?: unknown }).introduction
+        ),
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        chapterCount: Math.max(
+          1,
+          Number(item.chapterCount ?? item.episodes) || 1
+        ),
         cover: toBrowserPosterUrl(item.cover || '', item.provider, {
           bookId: item.bookId,
         }),

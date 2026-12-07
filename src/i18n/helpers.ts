@@ -2718,3 +2718,13 @@ export function formatEpisodeNumberLabel(
   return `${t.detail.episodeShort} ${safeEp}`;
 }
 
+export function getLocalizedSubMenuLabel(
+  slug: string,
+  t: Pick<Translations, 'subMenu'>,
+  fallback?: string
+): string {
+  const items = t.subMenu?.items as Record<string, string> | undefined;
+  return items?.[slug] || fallback || slug;
+}
+
+

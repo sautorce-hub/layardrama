@@ -12,7 +12,11 @@ import {
 import { DramaCard } from './DramaCard';
 import { SkeletonCard } from './SkeletonCard';
 import { useDramaContext } from '../context/DramaContext';
-import { DEFAULT_SITE_ORIGIN, formatCanonicalDate } from '../i18n/helpers';
+import {
+  DEFAULT_SITE_ORIGIN,
+  formatCanonicalDate,
+  getLocalizedSubMenuLabel,
+} from '../i18n/helpers';
 import { searchAllProviders } from '../services/dramaProviders';
 import {
   CURATED_PROGRAMMATIC_PAGES,
@@ -68,14 +72,16 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
   const [liveFallbackItems, setLiveFallbackItems] = useState<DramaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [openFaqIndices, setOpenFaqIndices] = useState<Set<number>>(
-    () => new Set(landing.faqs.map((_, idx) => idx))
+    () => new Set((Array.isArray(landing.faqs) ? landing.faqs : []).map((_, idx) => idx))
   );
   const pageSize = 36;
 
   useEffect(() => {
     setStatusFilter(landing.filter.status || 'all');
     setSortBy(landing.filter.sort || 'popular');
-    setOpenFaqIndices(new Set(landing.faqs.map((_, idx) => idx)));
+    setOpenFaqIndices(
+      new Set((Array.isArray(landing.faqs) ? landing.faqs : []).map((_, idx) => idx))
+    );
     const raw =
       typeof window !== 'undefined'
         ? Number(new URLSearchParams(window.location.search).get('page'))
@@ -187,7 +193,8 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
       (d) => statusFilter === 'all' || !d.status || d.status === statusFilter
     );
     const localMatches = statusPool.filter((d) => {
-      const hay = `${d.title} ${d.description} ${d.tags.join(' ')}`.toLowerCase();
+      const tagText = Array.isArray(d.tags) ? d.tags.join(' ') : '';
+      const hay = `${d.title || ''} ${d.description || ''} ${tagText}`.toLowerCase();
       return (
         hay.includes(queryLower) ||
         queryTokens.some((tok) => hay.includes(tok))
@@ -239,7 +246,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
   }, [landing, combinedItems, language]);
 
   return (
-    <main className="flex-1 pb-24 md:pb-14">
+    <div className="flex-1 pb-24 md:pb-14">
       <section className="max-w-[1440px] mx-auto px-4 md:px-8 pt-6 space-y-6">
         {/* Crawl-Friendly Breadcrumb Bar */}
         <nav
@@ -255,7 +262,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
             }}
             className="hover:text-white transition-colors"
           >
-            Home
+            {t.nav.home}
           </a>
           <ChevronRight className="w-3.5 h-3.5 opacity-60" />
           <a
@@ -286,15 +293,14 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 <span>{landing.routeKindLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums text-[#A1A1AA]">
-                  {combinedItems.length}{' '}
-                  {language === 'id' ? 'Serial Tersedia' : 'Series Available'}
+                  {combinedItems.length} {t.subMenu.seriesAvailable}
                 </span>
                 <span aria-hidden="true">·</span>
                 <time
                   dateTime={new Date().toISOString()}
                   className="text-[#A1A1AA] font-medium normal-case tracking-normal"
                 >
-                  {language === 'id' ? 'Diperbarui' : 'Updated'}:{' '}
+                  {t.subMenu.updatedLabel}:{' '}
                   {formatCanonicalDate(Date.now(), language)}
                 </time>
               </div>
@@ -302,7 +308,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 {landing.h1}
               </h1>
               <h2 className="text-sm sm:text-base font-semibold text-violet-200 tracking-tight">
-                {landing.label} — {landing.routeKindLabel}
+                {getLocalizedSubMenuLabel(slug, t, landing.label)} — {landing.routeKindLabel}
               </h2>
               <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
                 {landing.intro}
@@ -326,14 +332,14 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
             <div className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none">
               {(
                 [
-                  { id: 'all', label: language === 'id' ? 'Semua Rilis' : 'All Releases' },
+                  { id: 'all', label: t.subMenu.allReleases },
                   {
                     id: 'Completed',
-                    label: language === 'id' ? 'Tamat / Lengkap' : 'Completed Seasons',
+                    label: t.subMenu.completedSeasons,
                   },
                   {
                     id: 'Ongoing',
-                    label: language === 'id' ? 'Sedang Tayang' : 'Ongoing Updates',
+                    label: t.subMenu.ongoingUpdates,
                   },
                 ] as const
               ).map((st) => (
@@ -357,17 +363,17 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 [
                   {
                     id: 'popular',
-                    label: language === 'id' ? 'Paling Populer' : 'Most Popular',
+                    label: t.subMenu.mostPopular,
                     icon: Flame,
                   },
                   {
                     id: 'rating',
-                    label: language === 'id' ? 'Rating Tertinggi' : 'Highest Rated',
+                    label: t.subMenu.highestRated,
                     icon: Sparkles,
                   },
                   {
                     id: 'newest',
-                    label: language === 'id' ? 'Terbaru' : 'Newest First',
+                    label: t.subMenu.newestFirst,
                     icon: Compass,
                   },
                 ] as const
@@ -398,16 +404,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
             {basePath === 'tag'
-              ? language === 'id'
-                ? 'Jelajahi Topik & Tag Terkait'
-                : 'Explore Related Topics & Tag Playlists'
+              ? t.subMenu.exploreTopicsTitle
               : basePath === 'sub-menu'
-                ? language === 'id'
-                  ? 'Jelajahi Sub-Menu Drama Lainnya'
-                  : 'Explore Other Drama Sub-Menus'
-                : language === 'id'
-                  ? 'Jelajahi Direktori Genre Terkait'
-                  : 'Explore Related Genre Directories'}
+                ? t.subMenu.otherSubMenusTitle
+                : t.subMenu.exploreGenresTitle}
           </p>
           <div className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none pb-1">
             {CURATED_PROGRAMMATIC_PAGES.map((preset) => {
@@ -421,6 +421,11 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                       : 'genre';
               const targetPath = `/${effectiveBase}/${preset.slug}`;
               const isCurrent = landing.canonicalPath === targetPath;
+              const displayLabel = getLocalizedSubMenuLabel(
+                preset.slug,
+                t,
+                preset.label
+              );
               return (
                 <a
                   key={preset.slug}
@@ -436,7 +441,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                       : 'bg-[var(--cd-surface)] border-[var(--cd-border)] text-[#E4E4E7] hover:border-[var(--cd-accent)]'
                   }`}
                 >
-                  {basePath === 'tag' ? `#${preset.label}` : preset.label}
+                  {basePath === 'tag' ? `#${displayLabel}` : displayLabel}
                 </a>
               );
             })}
@@ -521,11 +526,11 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                     }}
                     className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] text-xs font-semibold text-white transition-colors"
                   >
-                    Prev
+                    {t.subMenu.prevPage}
                   </a>
                 )}
                 <span className="px-3 py-2 text-xs text-[#A1A1AA] tabular-nums">
-                  Page {page} / {totalPages}
+                  {t.subMenu.pageLabel} {page} / {totalPages}
                 </span>
                 {page < totalPages && (
                   <a
@@ -538,7 +543,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                     }}
                     className="px-3.5 py-2 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-[var(--cd-accent)] text-xs font-semibold text-white transition-colors"
                   >
-                    Next
+                    {t.subMenu.nextPage}
                   </a>
                 )}
               </nav>
@@ -565,7 +570,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
               (p) => p.preferredBasePath === 'sub-menu' || p.preferredBasePath === 'category'
             ).map((p) => ({
               path: `/${p.preferredBasePath === 'sub-menu' ? 'sub-menu' : 'category'}/${p.slug}`,
-              label: p.label,
+              label: getLocalizedSubMenuLabel(p.slug, t, p.label),
             })),
           ].map((navLink) => (
             <a
@@ -589,15 +594,15 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
 
         {/* SEO FAQ Section (Aligned 1:1 with JSON-LD FAQPage Schema) */}
         <section
-          aria-label="Frequently Asked Questions"
+          aria-label={t.subMenu.faqTitle}
           className="rounded-2xl bg-[#120B24] border border-violet-500/20 p-5 sm:p-6 space-y-3"
         >
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <HelpCircle className="w-4 h-4 text-violet-300" />
-            <h2>Frequently Asked Questions</h2>
+            <h2>{t.subMenu.faqTitle}</h2>
           </div>
           <dl className="divide-y divide-white/10">
-            {landing.faqs.map((faq, idx) => {
+            {(Array.isArray(landing.faqs) ? landing.faqs : []).map((faq, idx) => {
               const isOpen = openFaqIndices.has(idx);
               return (
                 <div key={faq.q} className="py-3 first:pt-1 last:pb-0">
@@ -637,6 +642,6 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
           </dl>
         </section>
       </section>
-    </main>
+    </div>
   );
 };

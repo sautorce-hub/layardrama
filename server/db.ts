@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import dnsPromises from 'node:dns/promises';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { Pool, type PoolClient, type PoolConfig, type QueryResult, type QueryResultRow } from 'pg';
 import {
@@ -18,6 +21,12 @@ import {
   truncateSynopsisAtSentenceBoundary,
 } from '../src/utils/seo.ts';
 
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // Ignore on runtimes that disallow changing DNS result order
+}
+
 export { getDatabaseUrl };
 
 let pool: Pool | null = null;
@@ -27,7 +36,10 @@ let dbAvailable = false;
 let connectionVerified = false;
 let schemaVerified = false;
 let lastDbFailureReason: string | null = null;
+let lastDbFailureAt = 0;
+let hasLoggedOfflineFallback = false;
 let sitemapCatalogVersion = 1;
+const DB_RETRY_COOLDOWN_MS = 60_000;
 
 export interface DatabaseStatus {
   enabled: boolean;
@@ -153,12 +165,20 @@ export function getJakartaDateKey(date: Date = new Date()): string {
   return getDateKeyInTimeZone(date, DEFAULT_FALLBACK_TIMEZONE);
 }
 
-function buildPoolConfig(connectionString: string): PoolConfig {
+function buildPoolConfig(
+  connectionString: string,
+  sslServerName?: string
+): PoolConfig {
   const needsSsl = isPgSslRequired(connectionString);
 
   return {
     connectionString,
-    ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: needsSsl
+      ? {
+          rejectUnauthorized: false,
+          ...(sslServerName ? { servername: sslServerName } : {}),
+        }
+      : undefined,
     max: 10,
     min: 0,
     idleTimeoutMillis: 20_000,
@@ -169,6 +189,53 @@ function buildPoolConfig(connectionString: string): PoolConfig {
     statement_timeout: 20_000,
     allowExitOnIdle: true,
   };
+}
+
+async function resolveIpv4PoolConnectionString(
+  rawConnectionString: string
+): Promise<{ connectionString: string; sslServerName?: string } | null> {
+  try {
+    if (!rawConnectionString || rawConnectionString.includes('/cloudsql/')) {
+      return null;
+    }
+    const parsed = new URL(rawConnectionString);
+    const originalHost = (parsed.hostname || '').trim();
+    if (
+      !originalHost ||
+      originalHost.startsWith('/') ||
+      net.isIP(originalHost) !== 0
+    ) {
+      return null;
+    }
+    const ipv4List = await Promise.race<string[]>([
+      dnsPromises.resolve4(originalHost),
+      new Promise<string[]>((resolve) =>
+        setTimeout(() => resolve([]), 2000)
+      ),
+    ]);
+    const ipv4 = ipv4List.find((ip) => net.isIPv4(ip));
+    if (!ipv4) return null;
+    parsed.hostname = ipv4;
+    return {
+      connectionString: parsed.toString(),
+      sslServerName: originalHost,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isNetworkUnreachableReason(reason: string | null | undefined): boolean {
+  const msg = String(reason || '').toUpperCase();
+  return (
+    msg.includes('ECONNREFUSED') ||
+    msg.includes('ENETUNREACH') ||
+    msg.includes('EHOSTUNREACH') ||
+    msg.includes('ETIMEDOUT') ||
+    msg.includes('ENOTFOUND') ||
+    msg.includes('TIMEOUT EXCEEDED WHEN TRYING TO CONNECT') ||
+    msg.includes('DATABASE_URL IS MISSING')
+  );
 }
 
 function isTransientPoolError(err: unknown): boolean {
@@ -216,6 +283,8 @@ export class DatabaseUnavailableError extends Error {
 
 export function _setDbPoolForTest(customPool: Pool | null): void {
   testPoolOverride = customPool;
+  lastDbFailureAt = 0;
+  hasLoggedOfflineFallback = false;
   if (customPool) {
     dbAvailable = true;
     connectionVerified = true;
@@ -251,6 +320,8 @@ export function getPool(): Pool | null {
     dbAvailable = false;
     connectionVerified = false;
     schemaVerified = false;
+    lastDbFailureAt = 0;
+    hasLoggedOfflineFallback = false;
   }
 
   try {
@@ -1133,38 +1204,90 @@ export async function ensureDatabaseReady(): Promise<boolean> {
     connectionVerified = true;
     schemaVerified = true;
     lastDbFailureReason = null;
+    lastDbFailureAt = 0;
     return true;
   }
-  const activePool = getPool();
-  if (!activePool) {
+  const conn = getDatabaseUrl();
+  if (!conn) {
     dbAvailable = false;
     connectionVerified = false;
     schemaVerified = false;
     return false;
   }
   if (isDatabaseEnabled()) return true;
+  if (
+    poolConnectionString === conn &&
+    lastDbFailureAt > 0 &&
+    Date.now() - lastDbFailureAt < DB_RETRY_COOLDOWN_MS
+  ) {
+    return false;
+  }
   if (schemaReadyPromise) return schemaReadyPromise;
 
   schemaReadyPromise = (async () => {
     try {
+      const ipv4Override = await resolveIpv4PoolConnectionString(conn);
+      if (ipv4Override) {
+        if (pool) {
+          void pool.end().catch(() => {});
+        }
+        pool = new Pool(
+          buildPoolConfig(
+            ipv4Override.connectionString,
+            ipv4Override.sslServerName
+          )
+        );
+        poolConnectionString = conn;
+        pool.on('error', (err) => {
+          console.warn(
+            '[PostgreSQL] Idle client pool error:',
+            sanitizeDbErrorMessage(err)
+          );
+        });
+      } else if (!getPool()) {
+        dbAvailable = false;
+        connectionVerified = false;
+        schemaVerified = false;
+        lastDbFailureAt = Date.now();
+        return false;
+      }
+
       const status = await verifyDatabaseConnection({ allowSchemaCreation: true });
       if (status.enabled) {
+        lastDbFailureAt = 0;
+        hasLoggedOfflineFallback = false;
         console.log('[PostgreSQL] Connected and schema + indexes verified.');
         return true;
       }
-      console.warn(
-        '[PostgreSQL] Initialization failed:',
-        status.reason || 'Database verification failed'
-      );
+      lastDbFailureAt = Date.now();
+      const reason = status.reason || 'Database verification failed';
+      if (isNetworkUnreachableReason(reason)) {
+        if (!hasLoggedOfflineFallback) {
+          hasLoggedOfflineFallback = true;
+          console.log(
+            `[PostgreSQL] External DB unreachable in current runtime (${reason}); using in-memory & upstream catalog fallback.`
+          );
+        }
+      } else {
+        console.warn('[PostgreSQL] Initialization failed:', reason);
+      }
       return false;
     } catch (err) {
       dbAvailable = false;
       connectionVerified = false;
       schemaVerified = false;
-      console.warn(
-        '[PostgreSQL] Initialization failed:',
-        sanitizeDbErrorMessage(err)
-      );
+      lastDbFailureAt = Date.now();
+      const safeReason = sanitizeDbErrorMessage(err);
+      if (isNetworkUnreachableReason(safeReason)) {
+        if (!hasLoggedOfflineFallback) {
+          hasLoggedOfflineFallback = true;
+          console.log(
+            `[PostgreSQL] External DB unreachable in current runtime (${safeReason}); using in-memory & upstream catalog fallback.`
+          );
+        }
+      } else {
+        console.warn('[PostgreSQL] Initialization failed:', safeReason);
+      }
       return false;
     } finally {
       schemaReadyPromise = null;

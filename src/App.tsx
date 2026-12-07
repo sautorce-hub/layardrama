@@ -85,6 +85,7 @@ import {
   DEFAULT_SITE_ORIGIN,
   getDictionary,
   getLanguageMeta,
+  getLocalizedSubMenuLabel,
 } from './i18n/helpers';
 import {
   getProviderRouteSlug,
@@ -137,66 +138,163 @@ import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ToastContainer } from './components/ToastContainer';
 import { Footer } from './components/Footer';
 
-const ExploreView = lazy(() => import('./components/ExploreView'));
-const MoviesView = lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  retries = 2,
+  delayMs = 350
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, delayMs * (attempt + 1))
+          );
+        }
+      }
+    }
+    throw lastError;
+  });
+}
+
+class LazyErrorBoundary extends React.Component<
+  {
+    children: React.ReactNode;
+    onReset?: () => void;
+    silentOnError?: boolean;
+    errorMessage?: string;
+    retryLabel?: string;
+    resetKey?: string;
+  },
+  { hasError: boolean; retryKey: number }
+> {
+  constructor(props: {
+    children: React.ReactNode;
+    onReset?: () => void;
+    silentOnError?: boolean;
+    errorMessage?: string;
+    retryLabel?: string;
+    resetKey?: string;
+  }) {
+    super(props);
+    this.state = { hasError: false, retryKey: 0 };
+  }
+
+  static getDerivedStateFromError(): Partial<{ hasError: boolean }> {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('[LayarDrama] Lazy component load error:', error);
+    if (this.props.silentOnError) {
+      this.props.onReset?.();
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      if (this.props.silentOnError) {
+        return null;
+      }
+      return (
+        <div className="max-w-md mx-auto my-12 p-6 rounded-2xl bg-[var(--cd-surface)] border border-white/10 text-center space-y-3">
+          <p className="text-sm font-semibold text-white">
+            {this.props.errorMessage || 'Failed to load component. Please try again.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              this.props.onReset?.();
+              this.setState((prev) => ({
+                hasError: false,
+                retryKey: prev.retryKey + 1,
+              }));
+            }}
+            className="px-4 py-2 rounded-full cd-accent-bg text-xs font-bold text-white"
+          >
+            {this.props.retryLabel || 'Try Again'}
+          </button>
+        </div>
+      );
+    }
+    return (
+      <React.Fragment key={this.state.retryKey}>
+        {this.props.children}
+      </React.Fragment>
+    );
+  }
+}
+
+const ExploreView = lazyWithRetry(() => import('./components/ExploreView'));
+const MoviesView = lazyWithRetry(() =>
   import('./components/MoviesView').then((m) => ({
     default: m.MoviesView,
   }))
 );
-const ProviderEndpointSection = lazy(
+const ProviderEndpointSection = lazyWithRetry(
   () => import('./components/ProviderEndpointSection')
 );
-const ProviderDirectoryView = lazy(() =>
+const ProviderDirectoryView = lazyWithRetry(() =>
   import('./components/ProviderDirectoryView').then((m) => ({
     default: m.ProviderDirectoryView,
   }))
 );
-const SeoLandingPage = lazy(() =>
+const SeoLandingPage = lazyWithRetry(() =>
   import('./components/SeoLandingPage').then((m) => ({
     default: m.SeoLandingPage,
   }))
 );
-const DramaDetailPage = lazy(() =>
+const DramaDetailPage = lazyWithRetry(() =>
   import('./components/DramaDetailPage').then((m) => ({
     default: m.DramaDetailPage,
   }))
 );
-const CinemaVideoPlayer = lazy(() =>
+const CinemaVideoPlayer = lazyWithRetry(() =>
   import('./components/CinemaVideoPlayer').then((m) => ({
     default: m.CinemaVideoPlayer,
   }))
 );
-const MovieVideoPlayer = lazy(() =>
+const MovieVideoPlayer = lazyWithRetry(() =>
   import('./components/MovieVideoPlayer').then((m) => ({
     default: m.MovieVideoPlayer,
   }))
 );
-const SearchModal = lazy(() =>
+const SearchModal = lazyWithRetry(() =>
   import('./components/SearchModal').then((m) => ({
     default: m.SearchModal,
   }))
 );
-const ProviderHubModal = lazy(() =>
+const ProviderHubModal = lazyWithRetry(() =>
   import('./components/ProviderHubModal').then((m) => ({
     default: m.ProviderHubModal,
   }))
 );
-const AuthProfileModal = lazy(() =>
+const AuthProfileModal = lazyWithRetry(() =>
   import('./components/AuthProfileModal').then((m) => ({
     default: m.AuthProfileModal,
   }))
 );
-const HelpCenterModal = lazy(() =>
+const HelpCenterModal = lazyWithRetry(() =>
   import('./components/HelpCenterModal').then((m) => ({
     default: m.HelpCenterModal,
   }))
 );
-const UserDashboard = lazy(() =>
+const UserDashboard = lazyWithRetry(() =>
   import('./components/UserDashboard').then((m) => ({
     default: m.UserDashboard,
   }))
 );
-const TelegramMiniAppView = lazy(() =>
+const TelegramMiniAppView = lazyWithRetry(() =>
   import('./components/TelegramMiniAppView').then((m) => ({
     default: m.TelegramMiniAppView,
   }))
@@ -1087,6 +1185,7 @@ export default function App() {
     user,
     authLoading,
     authModalOpen,
+    helpModalOpen,
     openAuthModal,
     closeAuthModal,
     setLanguageState,
@@ -4198,189 +4297,225 @@ export default function App() {
           {activeDramaRoute.slugHint && !activeDramaRoute.drama ? (
             <DetailPageSkeleton />
           ) : (
-            <Suspense fallback={<DetailPageSkeleton />}>
-              <DramaDetailPage
-                key={`${activeDramaRoute.providerHint ?? 'auto'}:${activeDramaRoute.bookId}`}
-                bookId={activeDramaRoute.bookId}
-                providerHint={activeDramaRoute.providerHint}
-                initialDrama={activeDramaRoute.drama}
-                initialEpisodes={activeDramaRoute.episodes}
-                initialNotFound={Boolean(activeDramaRoute.notFound)}
-                relatedDramas={
-                  activeDramaRoute.providerHint === 'LK21' ||
-                  activeDramaRoute.providerHint === 'LookSeries' ||
-                  activeDramaRoute.drama?.mediaType === 'movie'
-                    ? [...moviesPool, ...allLoadedDramas]
-                    : allLoadedDramas
-                }
-                onBackHome={closeDramaRoute}
-                onSelectTag={openTagRoute}
-                onSelectDrama={openDramaRoute}
-                onPlayEpisode={handlePlayEpisode}
-              />
-            </Suspense>
+            <LazyErrorBoundary
+              errorMessage={t.ui.componentLoadError}
+              retryLabel={t.ui.retry}
+              resetKey={`${activeDramaRoute.providerHint ?? 'auto'}:${activeDramaRoute.bookId}`}
+            >
+              <Suspense fallback={<DetailPageSkeleton />}>
+                <DramaDetailPage
+                  key={`${activeDramaRoute.providerHint ?? 'auto'}:${activeDramaRoute.bookId}`}
+                  bookId={activeDramaRoute.bookId}
+                  providerHint={activeDramaRoute.providerHint}
+                  initialDrama={activeDramaRoute.drama}
+                  initialEpisodes={activeDramaRoute.episodes}
+                  initialNotFound={Boolean(activeDramaRoute.notFound)}
+                  relatedDramas={
+                    activeDramaRoute.providerHint === 'LK21' ||
+                    activeDramaRoute.providerHint === 'LookSeries' ||
+                    activeDramaRoute.drama?.mediaType === 'movie'
+                      ? [...moviesPool, ...allLoadedDramas]
+                      : allLoadedDramas
+                  }
+                  onBackHome={closeDramaRoute}
+                  onSelectTag={openTagRoute}
+                  onSelectDrama={openDramaRoute}
+                  onPlayEpisode={handlePlayEpisode}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           )}
         </main>
       ) : activeSeoLanding ? (
         <main className="flex-1 pb-20 md:pb-12">
-          <Suspense
-            fallback={
-              <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8">
-                <CarouselSkeleton />
-              </div>
-            }
+          <LazyErrorBoundary
+            errorMessage={t.ui.componentLoadError}
+            retryLabel={t.ui.retry}
+            resetKey={`${activeSeoLanding.basePath}:${activeSeoLanding.slug}:${activeSeoLanding.modifier || ''}`}
           >
-            <SeoLandingPage
-              basePath={activeSeoLanding.basePath}
-              slug={activeSeoLanding.slug}
-              modifier={activeSeoLanding.modifier}
-              localPool={allLoadedDramas}
-              myListIds={myListIds}
-              onBackHome={closeSeoLandingRoute}
-              onNavigateLanding={openSeoLandingPath}
-              onSelectDrama={openDramaRoute}
-              onQuickPlay={(d) => handlePlayEpisode(d, 1)}
-              onToggleMyList={toggleMyList}
-            />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8">
+                  <CarouselSkeleton />
+                </div>
+              }
+            >
+              <SeoLandingPage
+                basePath={activeSeoLanding.basePath}
+                slug={activeSeoLanding.slug}
+                modifier={activeSeoLanding.modifier}
+                localPool={allLoadedDramas}
+                myListIds={myListIds}
+                onBackHome={closeSeoLandingRoute}
+                onNavigateLanding={openSeoLandingPath}
+                onSelectDrama={openDramaRoute}
+                onQuickPlay={(d) => handlePlayEpisode(d, 1)}
+                onToggleMyList={toggleMyList}
+              />
+            </Suspense>
+          </LazyErrorBoundary>
         </main>
       ) : (
         <main className="flex-1 pb-20 md:pb-8">
           {activeTab === 'tg' ? (
-            <Suspense
-              fallback={
-                <div className="max-w-[1160px] mx-auto px-4 md:px-6 py-16 flex justify-center">
-                  <Loader2 className="w-7 h-7 cd-accent-text animate-spin" />
-                </div>
-              }
+            <LazyErrorBoundary
+              errorMessage={t.ui.componentLoadError}
+              retryLabel={t.ui.retry}
+              resetKey="tab:tg"
             >
-              <TelegramMiniAppView
-                onBackToHome={() => handleNavigateTab('home')}
-                onWatchDrama={(d, ep = 1, resumeTimeSec) =>
-                  handlePlayEpisode(d, ep, [], resumeTimeSec)
+              <Suspense
+                fallback={
+                  <div className="max-w-[1160px] mx-auto px-4 md:px-6 py-16 flex justify-center">
+                    <Loader2 className="w-7 h-7 cd-accent-text animate-spin" />
+                  </div>
                 }
-                catalogItems={allLoadedDramas}
-              />
-            </Suspense>
+              >
+                <TelegramMiniAppView
+                  onBackToHome={() => handleNavigateTab('home')}
+                  onWatchDrama={(d, ep = 1, resumeTimeSec) =>
+                    handlePlayEpisode(d, ep, [], resumeTimeSec)
+                  }
+                  catalogItems={allLoadedDramas}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           ) : activeTab === 'dashboard' ? (
-            <Suspense
-              fallback={
-                <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-16 flex justify-center">
-                  <Loader2 className="w-7 h-7 cd-accent-text animate-spin" />
-                </div>
-              }
+            <LazyErrorBoundary
+              errorMessage={t.ui.componentLoadError}
+              retryLabel={t.ui.retry}
+              resetKey={`tab:dashboard:${dashboardSubTab}`}
             >
-              <UserDashboard
-                onSelectDrama={openDramaRoute}
-                onPlayDrama={(d, ep = 1, resumeTimeSec) =>
-                  handlePlayEpisode(d, ep, [], resumeTimeSec)
+              <Suspense
+                fallback={
+                  <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-16 flex justify-center">
+                    <Loader2 className="w-7 h-7 cd-accent-text animate-spin" />
+                  </div>
                 }
-                onBackToHome={() => handleNavigateTab('home')}
-                initialSubTab={dashboardSubTab}
-                initialWatchlistCategory={dashboardWatchlistCategory}
-              />
-            </Suspense>
+              >
+                <UserDashboard
+                  onSelectDrama={openDramaRoute}
+                  onPlayDrama={(d, ep = 1, resumeTimeSec) =>
+                    handlePlayEpisode(d, ep, [], resumeTimeSec)
+                  }
+                  onBackToHome={() => handleNavigateTab('home')}
+                  initialSubTab={dashboardSubTab}
+                  initialWatchlistCategory={dashboardWatchlistCategory}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           ) : activeTab === 'movies' ? (
-            <Suspense
-              fallback={
-                <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 space-y-8">
-                  <CarouselSkeleton />
-                  <CarouselSkeleton />
-                </div>
-              }
+            <LazyErrorBoundary
+              errorMessage={t.ui.componentLoadError}
+              retryLabel={t.ui.retry}
+              resetKey="tab:movies"
             >
-              <MoviesView
-                myListIds={myListIds}
-                onSelectMovie={openDramaRoute}
-                onQuickPlayMovie={(m) => handlePlayEpisode(m, 1)}
-                onToggleMyList={toggleMyList}
-                onSelectTag={openTagRoute}
-                onMoviesPoolChange={setMoviesPool}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 space-y-8">
+                    <CarouselSkeleton />
+                    <CarouselSkeleton />
+                  </div>
+                }
+              >
+                <MoviesView
+                  myListIds={myListIds}
+                  onSelectMovie={openDramaRoute}
+                  onQuickPlayMovie={(m) => handlePlayEpisode(m, 1)}
+                  onToggleMyList={toggleMyList}
+                  onSelectTag={openTagRoute}
+                  onMoviesPoolChange={setMoviesPool}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           ) : activeTab === 'explore' ? (
-            <Suspense
-              fallback={
-                <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 space-y-8">
-                  <CarouselSkeleton />
-                  <CarouselSkeleton />
-                </div>
-              }
+            <LazyErrorBoundary
+              errorMessage={t.ui.componentLoadError}
+              retryLabel={t.ui.retry}
+              resetKey="tab:explore"
             >
-              <ExploreView
-                selectedProvider={selectedProvider}
-                extraProviderNames={EXTRA_PROVIDER_NAMES}
-                dbRankingFeed={dbRankingFeed}
-                nsTrendingFeed={nsTrendingFeed}
-                arAsianFeed={arAsianFeed}
-                mlRankFeed={mlRankFeed}
-                dbForYouFeed={dbForYouFeed}
-                nsForYouFeed={nsForYouFeed}
-                arForYouFeed={arForYouFeed}
-                mlForYouFeed={mlForYouFeed}
-                dbNewFeed={dbNewFeed}
-                nsAllFeed={nsAllFeed}
-                mlNewFeed={mlNewFeed}
-                dbVipFeed={dbVipFeed}
-                nsAnimeFeed={nsAnimeFeed}
-                mlAnimeFeed={mlAnimeFeed}
-                dbDubbingFeed={dbDubbingFeed}
-                recommendedItems={recommendedItems}
-                newReleaseItems={newReleaseItems}
-                trendingItems={trendingOnLayarItems.slice(0, 12)}
-                combinedAnimeItems={combinedAnimeItems}
-                combinedDubbingItems={combinedDubbingItems}
-                extraFeeds={extraFeeds}
-                myListIds={myListIds}
-                onSelectProvider={(prov) => setSelectedProvider(prov)}
-                onSelectTab={handleNavigateTab}
-                onOpenTag={openTagRoute}
-                onSelectDrama={openDramaRoute}
-                onQuickPlay={(d) => handlePlayEpisode(d, 1)}
-                onToggleMyList={toggleMyList}
-                onOpenProviderHub={handleOpenProviderHub}
-                onRetryCore={() => void fetchAllFeeds()}
-                onRetryFeed={(prov, kind) => {
-                  if (prov === 'DramaBoxV2' && kind === 'rank') {
-                    void loadSingleFeed(dramaBoxV2Provider.fetchRanking, setDbRankingFeed, 1, false);
-                  } else if (prov === 'DramaBoxV2' && kind === 'vip') {
-                    void loadSingleFeed(dramaBoxV2Provider.fetchVip, setDbVipFeed, 1, false);
-                  } else if (prov === 'DramaBoxV2' && kind === 'dubbing' && dramaBoxV2Provider.fetchDubbing) {
-                    void loadSingleFeed(dramaBoxV2Provider.fetchDubbing, setDbDubbingFeed, 1, false);
-                  } else if (prov === 'NetShort' && kind === 'rank') {
-                    void loadSingleFeed(netShortProvider.fetchRanking, setNsTrendingFeed, 1, false);
-                  } else if (prov === 'NetShort' && kind === 'anime' && netShortProvider.fetchAnime) {
-                    void loadSingleFeed(netShortProvider.fetchAnime, setNsAnimeFeed, 1, false);
-                  } else if (prov === 'AnyReel' && kind === 'rank') {
-                    void loadSingleFeed(anyReelProvider.fetchRanking, setArAsianFeed, 1, false);
-                  } else if (prov === 'MeloLoV2' && kind === 'rank') {
-                    void loadSingleFeed(meloLoV2Provider.fetchRanking, setMlRankFeed, 1, false);
-                  }
-                }}
-                onLoadMoreRecommended={() => {
-                  if (selectedProvider === 'All' || selectedProvider === 'DramaBoxV2') {
-                    void loadSingleFeed(dramaBoxV2Provider.fetchForYou, setDbForYouFeed, dbForYouFeed.page + 1, true);
-                  }
-                  if (selectedProvider === 'All' || selectedProvider === 'NetShort') {
-                    void loadSingleFeed(netShortProvider.fetchForYou, setNsForYouFeed, nsForYouFeed.page + 1, true);
-                  }
-                  if (selectedProvider === 'All' || selectedProvider === 'AnyReel') {
-                    void loadSingleFeed(anyReelProvider.fetchForYou, setArForYouFeed, arForYouFeed.page + 1, true);
-                  }
-                  if (selectedProvider === 'All' || selectedProvider === 'MeloLoV2') {
-                    void loadSingleFeed(meloLoV2Provider.fetchForYou, setMlForYouFeed, mlForYouFeed.page + 1, true);
-                  }
-                }}
-                onRetryExtraFull={(prov) => {
-                  if (isExtraProvider(prov)) {
-                    void ensureExtraProviderFullLoaded(prov, true);
-                  }
-                }}
-                onLoadExtraBatch={(providers) => {
-                  void loadExtraProvidersBatch(providers);
-                }}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 space-y-8">
+                    <CarouselSkeleton />
+                    <CarouselSkeleton />
+                  </div>
+                }
+              >
+                <ExploreView
+                  selectedProvider={selectedProvider}
+                  extraProviderNames={EXTRA_PROVIDER_NAMES}
+                  dbRankingFeed={dbRankingFeed}
+                  nsTrendingFeed={nsTrendingFeed}
+                  arAsianFeed={arAsianFeed}
+                  mlRankFeed={mlRankFeed}
+                  dbForYouFeed={dbForYouFeed}
+                  nsForYouFeed={nsForYouFeed}
+                  arForYouFeed={arForYouFeed}
+                  mlForYouFeed={mlForYouFeed}
+                  dbNewFeed={dbNewFeed}
+                  nsAllFeed={nsAllFeed}
+                  mlNewFeed={mlNewFeed}
+                  dbVipFeed={dbVipFeed}
+                  nsAnimeFeed={nsAnimeFeed}
+                  mlAnimeFeed={mlAnimeFeed}
+                  dbDubbingFeed={dbDubbingFeed}
+                  recommendedItems={recommendedItems}
+                  newReleaseItems={newReleaseItems}
+                  trendingItems={trendingOnLayarItems.slice(0, 12)}
+                  combinedAnimeItems={combinedAnimeItems}
+                  combinedDubbingItems={combinedDubbingItems}
+                  extraFeeds={extraFeeds}
+                  myListIds={myListIds}
+                  onSelectProvider={(prov) => setSelectedProvider(prov)}
+                  onSelectTab={handleNavigateTab}
+                  onOpenTag={openTagRoute}
+                  onSelectDrama={openDramaRoute}
+                  onQuickPlay={(d) => handlePlayEpisode(d, 1)}
+                  onToggleMyList={toggleMyList}
+                  onOpenProviderHub={handleOpenProviderHub}
+                  onRetryCore={() => void fetchAllFeeds()}
+                  onRetryFeed={(prov, kind) => {
+                    if (prov === 'DramaBoxV2' && kind === 'rank') {
+                      void loadSingleFeed(dramaBoxV2Provider.fetchRanking, setDbRankingFeed, 1, false);
+                    } else if (prov === 'DramaBoxV2' && kind === 'vip') {
+                      void loadSingleFeed(dramaBoxV2Provider.fetchVip, setDbVipFeed, 1, false);
+                    } else if (prov === 'DramaBoxV2' && kind === 'dubbing' && dramaBoxV2Provider.fetchDubbing) {
+                      void loadSingleFeed(dramaBoxV2Provider.fetchDubbing, setDbDubbingFeed, 1, false);
+                    } else if (prov === 'NetShort' && kind === 'rank') {
+                      void loadSingleFeed(netShortProvider.fetchRanking, setNsTrendingFeed, 1, false);
+                    } else if (prov === 'NetShort' && kind === 'anime' && netShortProvider.fetchAnime) {
+                      void loadSingleFeed(netShortProvider.fetchAnime, setNsAnimeFeed, 1, false);
+                    } else if (prov === 'AnyReel' && kind === 'rank') {
+                      void loadSingleFeed(anyReelProvider.fetchRanking, setArAsianFeed, 1, false);
+                    } else if (prov === 'MeloLoV2' && kind === 'rank') {
+                      void loadSingleFeed(meloLoV2Provider.fetchRanking, setMlRankFeed, 1, false);
+                    }
+                  }}
+                  onLoadMoreRecommended={() => {
+                    if (selectedProvider === 'All' || selectedProvider === 'DramaBoxV2') {
+                      void loadSingleFeed(dramaBoxV2Provider.fetchForYou, setDbForYouFeed, dbForYouFeed.page + 1, true);
+                    }
+                    if (selectedProvider === 'All' || selectedProvider === 'NetShort') {
+                      void loadSingleFeed(netShortProvider.fetchForYou, setNsForYouFeed, nsForYouFeed.page + 1, true);
+                    }
+                    if (selectedProvider === 'All' || selectedProvider === 'AnyReel') {
+                      void loadSingleFeed(anyReelProvider.fetchForYou, setArForYouFeed, arForYouFeed.page + 1, true);
+                    }
+                    if (selectedProvider === 'All' || selectedProvider === 'MeloLoV2') {
+                      void loadSingleFeed(meloLoV2Provider.fetchForYou, setMlForYouFeed, mlForYouFeed.page + 1, true);
+                    }
+                  }}
+                  onRetryExtraFull={(prov) => {
+                    if (isExtraProvider(prov)) {
+                      void ensureExtraProviderFullLoaded(prov, true);
+                    }
+                  }}
+                  onLoadExtraBatch={(providers) => {
+                    void loadExtraProvidersBatch(providers);
+                  }}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           ) : activeTab === 'providers' ? (
             invalidProviderSlug ? (
               <section className="max-w-[1440px] mx-auto px-4 md:px-8 pt-10 pb-16">
@@ -4460,40 +4595,52 @@ export default function App() {
                     {providerLabel(selectedProvider)}
                   </span>
                 </nav>
+                <LazyErrorBoundary
+                  errorMessage={t.ui.componentLoadError}
+                  retryLabel={t.ui.retry}
+                  resetKey={`provider:${selectedProvider}`}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6">
+                        <CarouselSkeleton />
+                      </div>
+                    }
+                  >
+                    <ProviderEndpointSection
+                      provider={selectedProvider}
+                      language={language}
+                      myListIds={myListIds}
+                      isDedicatedPage
+                      onResetProvider={navigateToProvidersDirectory}
+                      onSelectDrama={openDramaRoute}
+                      onQuickPlay={(d) => handlePlayEpisode(d, 1)}
+                      onToggleMyList={toggleMyList}
+                    />
+                  </Suspense>
+                </LazyErrorBoundary>
+              </>
+            ) : (
+              <LazyErrorBoundary
+                errorMessage={t.ui.componentLoadError}
+                retryLabel={t.ui.retry}
+                resetKey="tab:providers-directory"
+              >
                 <Suspense
                   fallback={
-                    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6">
+                    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8">
                       <CarouselSkeleton />
                     </div>
                   }
                 >
-                  <ProviderEndpointSection
-                    provider={selectedProvider}
-                    language={language}
-                    myListIds={myListIds}
-                    isDedicatedPage
-                    onResetProvider={navigateToProvidersDirectory}
-                    onSelectDrama={openDramaRoute}
-                    onQuickPlay={(d) => handlePlayEpisode(d, 1)}
-                    onToggleMyList={toggleMyList}
+                  <ProviderDirectoryView
+                    counts={providerCounts}
+                    onSelectProvider={navigateToProviderPage}
+                    onNavigateMovies={() => handleNavigateTab('movies')}
+                    onBackHome={() => handleNavigateTab('home')}
                   />
                 </Suspense>
-              </>
-            ) : (
-              <Suspense
-                fallback={
-                  <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8">
-                    <CarouselSkeleton />
-                  </div>
-                }
-              >
-                <ProviderDirectoryView
-                  counts={providerCounts}
-                  onSelectProvider={navigateToProviderPage}
-                  onNavigateMovies={() => handleNavigateTab('movies')}
-                  onBackHome={() => handleNavigateTab('home')}
-                />
-              </Suspense>
+              </LazyErrorBoundary>
             )
           ) : !activeGridInfo ? (
             <>
@@ -4566,23 +4713,29 @@ export default function App() {
               </section>
 
               {selectedProvider !== 'All' ? (
-                <Suspense
-                  fallback={
-                    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6">
-                      <CarouselSkeleton />
-                    </div>
-                  }
+                <LazyErrorBoundary
+                  errorMessage={t.ui.componentLoadError}
+                  retryLabel={t.ui.retry}
+                  resetKey={`home-provider:${selectedProvider}`}
                 >
-                  <ProviderEndpointSection
-                    provider={selectedProvider}
-                    language={language}
-                    myListIds={myListIds}
-                    onResetProvider={() => setSelectedProvider('All')}
-                    onSelectDrama={openDramaRoute}
-                    onQuickPlay={(d) => handlePlayEpisode(d, 1)}
-                    onToggleMyList={toggleMyList}
-                  />
-                </Suspense>
+                  <Suspense
+                    fallback={
+                      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6">
+                        <CarouselSkeleton />
+                      </div>
+                    }
+                  >
+                    <ProviderEndpointSection
+                      provider={selectedProvider}
+                      language={language}
+                      myListIds={myListIds}
+                      onResetProvider={() => setSelectedProvider('All')}
+                      onSelectDrama={openDramaRoute}
+                      onQuickPlay={(d) => handlePlayEpisode(d, 1)}
+                      onToggleMyList={toggleMyList}
+                    />
+                  </Suspense>
+                </LazyErrorBoundary>
               ) : (
                 <>
                   {/* 2. Continue Watching (Only shown when user has watch history) */}
@@ -4789,7 +4942,7 @@ export default function App() {
                       <h3 className="text-sm font-semibold text-white">
                         {language === 'id'
                           ? 'Sub-Menu Nonton Drama Pendek & Drama Pendek Sub Indo'
-                          : 'Keyword Category Sub-Menu'}
+                          : t.subMenu.categoryTitle}
                       </h3>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -4810,7 +4963,7 @@ export default function App() {
                         { path: '/provider/animex', label: 'AnimeX' },
                         ...KEYWORD_SUBMENU_PAGES.map((item) => ({
                           path: `/sub-menu/${item.slug}`,
-                          label: item.label,
+                          label: getLocalizedSubMenuLabel(item.slug, t, item.label),
                         })),
                       ].map((linkItem) => (
                         <a
@@ -5584,37 +5737,42 @@ export default function App() {
 
       {/* Lazy-Loaded Heavy Modals & Video Player */}
       <Suspense fallback={null}>
-        {providerHubOpen && (
-          <ProviderHubModal
-            open={providerHubOpen}
-            selectedProvider={selectedProvider}
-            counts={providerCounts}
-            onOpenProvidersDirectory={navigateToProvidersDirectory}
-            onSelectProvider={(prov) => {
-              if (prov === 'All') {
-                setSelectedProvider('All');
-                if (activeTab === 'providers') {
-                  navigateToProvidersDirectory();
+        <LazyErrorBoundary silentOnError onReset={() => setProviderHubOpen(false)}>
+          {providerHubOpen && (
+            <ProviderHubModal
+              open={providerHubOpen}
+              selectedProvider={selectedProvider}
+              counts={providerCounts}
+              onOpenProvidersDirectory={navigateToProvidersDirectory}
+              onSelectProvider={(prov) => {
+                if (prov === 'All') {
+                  setSelectedProvider('All');
+                  if (activeTab === 'providers') {
+                    navigateToProvidersDirectory();
+                  }
+                } else {
+                  navigateToProviderPage(prov);
                 }
-              } else {
-                navigateToProviderPage(prov);
-              }
-            }}
-            onClose={() => setProviderHubOpen(false)}
-          />
-        )}
+              }}
+              onClose={() => setProviderHubOpen(false)}
+            />
+          )}
+        </LazyErrorBoundary>
 
-        {searchModalOpen && (
-          <SearchModal
-            open={searchModalOpen}
-            onClose={handleCloseSearch}
-            onSelectDrama={openDramaRoute}
-            onQuickPlay={(d) => handlePlayEpisode(d, 1)}
-            trendingDramas={trendingSearchPool}
-          />
-        )}
+        <LazyErrorBoundary silentOnError onReset={handleCloseSearch}>
+          {searchModalOpen && (
+            <SearchModal
+              open={searchModalOpen}
+              onClose={handleCloseSearch}
+              onSelectDrama={openDramaRoute}
+              onQuickPlay={(d) => handlePlayEpisode(d, 1)}
+              trendingDramas={trendingSearchPool}
+            />
+          )}
+        </LazyErrorBoundary>
 
-        {playerState &&
+        <LazyErrorBoundary silentOnError onReset={() => setPlayerState(null)}>
+          {playerState &&
           (playerState.drama.provider === 'LK21' ||
           playerState.drama.provider === 'LookSeries' ||
           playerState.drama.mediaType === 'movie' ? (
@@ -5683,11 +5841,13 @@ export default function App() {
                 }
               }}
               onChangeEpisode={(nextEp) => {
-                setPlayerState((prev) => {
-                  if (!prev) return null;
-                  recordWatchProgress(prev.drama, nextEp, 0, 0, true);
-                  return { ...prev, episode: nextEp, initialTime: 0 };
-                });
+                const activeDrama = playerState?.drama;
+                setPlayerState((prev) =>
+                  prev ? { ...prev, episode: nextEp, initialTime: 0 } : null
+                );
+                if (activeDrama) {
+                  recordWatchProgress(activeDrama, nextEp, 0, 0, true);
+                }
               }}
               onEpisodesLoaded={(eps) => {
                 setPlayerState((prev) =>
@@ -5780,11 +5940,13 @@ export default function App() {
                 }
               }}
               onChangeEpisode={(nextEp) => {
-                setPlayerState((prev) => {
-                  if (!prev) return null;
-                  recordWatchProgress(prev.drama, nextEp, 0, 0, true);
-                  return { ...prev, episode: nextEp, initialTime: 0 };
-                });
+                const activeDrama = playerState?.drama;
+                setPlayerState((prev) =>
+                  prev ? { ...prev, episode: nextEp, initialTime: 0 } : null
+                );
+                if (activeDrama) {
+                  recordWatchProgress(activeDrama, nextEp, 0, 0, true);
+                }
               }}
               onEpisodesLoaded={(eps) => {
                 setPlayerState((prev) =>
@@ -5814,9 +5976,14 @@ export default function App() {
               }}
             />
           ))}
+        </LazyErrorBoundary>
 
-        {authModalOpen && <AuthProfileModal />}
-        <HelpCenterModal />
+        <LazyErrorBoundary silentOnError onReset={closeAuthModal}>
+          {authModalOpen && <AuthProfileModal />}
+        </LazyErrorBoundary>
+        <LazyErrorBoundary silentOnError>
+          {helpModalOpen && <HelpCenterModal />}
+        </LazyErrorBoundary>
       </Suspense>
 
       <PWAInstallBanner hidden={Boolean(playerState)} />

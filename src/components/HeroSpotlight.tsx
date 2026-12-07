@@ -216,7 +216,9 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
             const showCover = Boolean(posterSrc) && !failedCovers[coverKey];
             const isSaved = isDramaSaved(item.bookId, item.provider);
             const episodeCount = Math.max(1, item.chapterCount || 1);
-            const displayTags = item.tags.filter(Boolean).slice(0, 3);
+            const displayTags = Array.isArray(item.tags)
+              ? item.tags.filter(Boolean).slice(0, 3)
+              : [];
 
             return (
               <article
@@ -249,7 +251,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                           item.mediaType === 'movie' ||
                           item.provider === 'LK21' ||
                           item.provider === 'LookSeries',
-                        genres: item.tags,
+                        genres: Array.isArray(item.tags) ? item.tags : [],
                       })}
                       width={360}
                       height={540}
@@ -271,7 +273,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                             item.mediaType === 'movie' ||
                             item.provider === 'LK21' ||
                             item.provider === 'LookSeries',
-                          genres: item.tags,
+                          genres: Array.isArray(item.tags) ? item.tags : [],
                         })}
                         width={360}
                         height={540}

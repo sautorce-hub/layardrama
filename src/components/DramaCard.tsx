@@ -140,7 +140,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
               alt={buildDescriptivePosterAlt(drama.title, {
                 providerName: drama.provider,
                 isMovie: isMovieItem,
-                genres: drama.tags,
+                genres: Array.isArray(drama.tags) ? drama.tags : [],
               })}
               width={360}
               height={540}
@@ -380,7 +380,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
                     0 {t.card.viewsUnit}
                   </span>
                 </>
-              ) : drama.tags[0] ? (
+              ) : Array.isArray(drama.tags) && drama.tags[0] ? (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="truncate">{drama.tags[0]}</span>

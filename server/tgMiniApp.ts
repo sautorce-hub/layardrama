@@ -730,8 +730,8 @@ export async function getTelegramWalletSummary(
         `SELECT referral_code FROM referrals WHERE referee_uid = $1 LIMIT 1`,
         [userId]
       ).catch(() => ({ rows: [] })),
-      client.query<{ today_watch_seconds: number; today_watch_date: string }>(
-        `SELECT today_watch_seconds, today_watch_date FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
+      client.query<{ today_watch_seconds: number; today_date_key: string }>(
+        `SELECT today_watch_seconds, today_date_key FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
         [userId]
       ).catch(() => ({ rows: [] })),
       client.query<{ id: string }>(
@@ -775,7 +775,7 @@ export async function getTelegramWalletSummary(
     const referredByCode = referredByRes.rows[0]?.referral_code || null;
     const watchTodayRow = watchTodayRes.rows[0];
     const todayWatchSeconds =
-      watchTodayRow && watchTodayRow.today_watch_date === todayKey
+      watchTodayRow && watchTodayRow.today_date_key === todayKey
         ? Math.max(0, Number(watchTodayRow.today_watch_seconds) || 0)
         : 0;
 
