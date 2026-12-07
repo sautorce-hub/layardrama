@@ -17,6 +17,8 @@ export const REWARDS_DEFAULTS = {
 
 export type SpinRewardType = 'gram' | 'spin' | 'retry';
 
+export type SpinJackpotTier = 'jackpot_3' | 'jackpot_10' | 'mega_jackpot_100';
+
 export interface SpinSegmentConfig {
   id: string;
   label: string;
@@ -28,7 +30,21 @@ export interface SpinSegmentConfig {
   color: string;
   accentColor: string;
   isWin: boolean;
+  jackpotTier?: SpinJackpotTier;
+  badgeText?: string;
+  winRateLabel?: string;
 }
+
+export const SPIN_ROLL_SCALE = 1_000_000_000;
+
+export const JACKPOT_SEGMENT_ROLL_UNITS: Record<
+  'gram_100' | 'gram_10' | 'gram_3',
+  number
+> = {
+  gram_100: 1, // 1 / 1.000.000.000 (0,0000001%)
+  gram_10: 1_000, // 1 / 1.000.000 (0,0001%)
+  gram_3: 2_000, // 1 / 500.000 (0,0002%)
+};
 
 export const SPIN_SEGMENTS: readonly SpinSegmentConfig[] = [
   {
@@ -126,6 +142,51 @@ export const SPIN_SEGMENTS: readonly SpinSegmentConfig[] = [
     color: '#4C1D95',
     accentColor: '#FBBF24',
     isWin: true,
+  },
+  {
+    id: 'gram_3',
+    label: '3 GRAM',
+    rewardType: 'gram',
+    gramMicros: 3_000_000,
+    gramAmount: 3,
+    spinsAwarded: 0,
+    weight: 0.0002,
+    color: '#713F12',
+    accentColor: '#FACC15',
+    isWin: true,
+    jackpotTier: 'jackpot_3',
+    badgeText: 'JACKPOT 3G',
+    winRateLabel: '1 dari 500.000 spin',
+  },
+  {
+    id: 'gram_10',
+    label: '10 GRAM',
+    rewardType: 'gram',
+    gramMicros: 10_000_000,
+    gramAmount: 10,
+    spinsAwarded: 0,
+    weight: 0.0001,
+    color: '#92400E',
+    accentColor: '#FEF08A',
+    isWin: true,
+    jackpotTier: 'jackpot_10',
+    badgeText: 'JACKPOT',
+    winRateLabel: '1 dari 1.000.000 spin',
+  },
+  {
+    id: 'gram_100',
+    label: '100 GRAM',
+    rewardType: 'gram',
+    gramMicros: 100_000_000,
+    gramAmount: 100,
+    spinsAwarded: 0,
+    weight: 0.0000001,
+    color: '#991B1B',
+    accentColor: '#FFD700',
+    isWin: true,
+    jackpotTier: 'mega_jackpot_100',
+    badgeText: 'MEGA JACKPOT',
+    winRateLabel: '1 dari 1.000.000.000 spin',
   },
 ] as const;
 

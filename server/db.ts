@@ -1084,6 +1084,7 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE spin_history ADD COLUMN IF NOT EXISTS points_awarded INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE spin_history ADD COLUMN IF NOT EXISTS spins_awarded INTEGER NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS idx_spin_history_user_created ON spin_history (user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_spin_history_segment_created ON spin_history (segment_id, created_at DESC)`,
 
   `CREATE TABLE IF NOT EXISTS gram_claims (
     id TEXT PRIMARY KEY,
@@ -5856,6 +5857,7 @@ export interface UserReferralItemView {
   spinQualifiedAt: string | null;
   spinsAwarded: number;
   riskFlag?: string;
+  suspiciousReason?: string;
   qualifiedAt: string | null;
   createdAt: string;
 }
@@ -5868,6 +5870,7 @@ export interface UserReferralSummary {
   referredBy: {
     status: ReferralStatus;
     referralCode: string;
+    suspiciousReason?: string;
     createdAt: string;
   } | null;
   verifiedWatchSeconds: number;
@@ -6590,7 +6593,13 @@ export async function bindReferralForUserInDb(input: {
   const cfg = getPayoutRuntimeConfig();
   const activePool = await requirePointsDbPool();
 
-  const cleanCode = input.referralCode.trim().toUpperCase();
+  const rawTrimmed = (input.referralCode || '').trim();
+  const trailingMatch = /(?:^|_)ref_((?:LD|KD)[A-F0-9]{6,12})$/i.exec(rawTrimmed);
+  const cleanCode = (
+    trailingMatch?.[1] || rawTrimmed.replace(/^REF_/i, '')
+  )
+    .trim()
+    .toUpperCase();
   if (!/^(?:LD|KD)[A-F0-9]{6,12}$/.test(cleanCode)) {
     return { bound: false, reason: 'invalid_code' };
   }
@@ -6691,13 +6700,16 @@ export async function bindReferralForUserInDb(input: {
         )
       : { rows: [] };
 
-    if (sameIp || sameDevice || sameSubnetAndUa || dupDeviceRef.rows.length > 0) {
+    const isTrueSelfSignal = Boolean(
+      sameDevice || dupDeviceRef.rows.length > 0 || (sameIp && sameSubnetAndUa)
+    );
+    const isSharedNetworkDifferentDevice = Boolean(sameIp && !isTrueSelfSignal);
+
+    if (isTrueSelfSignal) {
       const reasonText = sameDevice
         ? 'Device fingerprint matches referrer or existing referral'
-        : sameIp
-        ? 'IP address matches referrer'
-        : sameSubnetAndUa
-        ? 'IP subnet + browser UA matches referrer'
+        : sameIp && sameSubnetAndUa
+        ? 'Same IP and identical browser/device profile matches referrer'
         : 'Duplicate device referral blocked';
 
       await client.query(
@@ -6757,7 +6769,7 @@ export async function bindReferralForUserInDb(input: {
          referee_ip_hash, referee_subnet_hash, referee_ua_hash, referee_device_hash,
          risk_flag, suspicious_reason, created_at, updated_at
        )
-       VALUES ($1, $2, $3, $4, 'pending_watch', 0, $5, $6, $7, $8, '', '', NOW(), NOW())
+       VALUES ($1, $2, $3, $4, 'pending_watch', 0, $5, $6, $7, $8, $9, '', NOW(), NOW())
        ON CONFLICT (referee_uid) DO NOTHING`,
       [
         crypto.randomUUID(),
@@ -6768,6 +6780,7 @@ export async function bindReferralForUserInDb(input: {
         input.subnetHash.slice(0, 64),
         input.uaHash.slice(0, 64),
         input.deviceHash.slice(0, 64),
+        isSharedNetworkDifferentDevice ? 'shared_network_watch' : '',
       ]
     );
 
@@ -7591,6 +7604,7 @@ export async function getUserReferralSummaryFromDb(
       spin_reward_granted: boolean | null;
       spin_reward_granted_at: Date | null;
       risk_flag: string;
+      suspicious_reason: string;
       qualified_at: Date | null;
       created_at: Date;
       referee_name: string | null;
@@ -7600,7 +7614,7 @@ export async function getUserReferralSummaryFromDb(
               COALESCE(r.watch_seconds, 0) AS watch_seconds,
               COALESCE(r.spin_reward_granted, FALSE) AS spin_reward_granted,
               r.spin_reward_granted_at,
-              r.risk_flag, r.qualified_at, r.created_at,
+              r.risk_flag, r.suspicious_reason, r.qualified_at, r.created_at,
               u.display_name AS referee_name,
               COALESCE(t.verified_watch_seconds, 0) AS verified_watch_seconds
        FROM referrals r
@@ -7639,6 +7653,7 @@ export async function getUserReferralSummaryFromDb(
             : null,
         spinsAwarded: spinRewardGranted ? cfg.referralSpinRewardTickets : 0,
         riskFlag: r.risk_flag || undefined,
+        suspiciousReason: r.suspicious_reason || undefined,
         qualifiedAt:
           r.qualified_at instanceof Date ? r.qualified_at.toISOString() : null,
         createdAt:
@@ -7651,9 +7666,10 @@ export async function getUserReferralSummaryFromDb(
     const selfReferredRes = await client.query<{
       status: string;
       referral_code: string;
+      suspicious_reason: string | null;
       created_at: Date | string;
     }>(
-      `SELECT status, referral_code, created_at
+      `SELECT status, referral_code, suspicious_reason, created_at
        FROM referrals
        WHERE referee_uid = $1
        LIMIT 1`,
@@ -7663,6 +7679,8 @@ export async function getUserReferralSummaryFromDb(
 
     const tRow = selfTel.rows[0];
     const validSpinItems = items.filter((i) => i.spinRewardGranted);
+    const pendingItems = items.filter((i) => i.status === 'pending_watch');
+    const rejectedItems = items.filter((i) => i.status === 'rejected_fraud');
     return {
       referralCode,
       referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
@@ -7674,6 +7692,9 @@ export async function getUserReferralSummaryFromDb(
               ? selfRefRow.status
               : 'pending_watch') as ReferralStatus,
             referralCode: String(selfRefRow.referral_code || ''),
+            ...(selfRefRow.suspicious_reason
+              ? { suspiciousReason: String(selfRefRow.suspicious_reason) }
+              : {}),
             createdAt:
               selfRefRow.created_at instanceof Date
                 ? selfRefRow.created_at.toISOString()
@@ -7688,10 +7709,10 @@ export async function getUserReferralSummaryFromDb(
       maxDailyVerifiedWatchSeconds: cfg.maxDailyVerifiedWatchSeconds,
       riskFlag: tRow?.sig_risk || tRow?.risk_flag || '',
       stats: {
-        totalInvited: items.length,
-        pendingCount: items.filter((i) => i.status === 'pending_watch').length,
+        totalInvited: pendingItems.length + validSpinItems.length,
+        pendingCount: pendingItems.length,
         validSpinCount: validSpinItems.length,
-        rejectedCount: items.filter((i) => i.status === 'rejected_fraud').length,
+        rejectedCount: rejectedItems.length,
         totalSpinsEarned: validSpinItems.reduce((acc, i) => acc + i.spinsAwarded, 0),
       },
       referrals: items,

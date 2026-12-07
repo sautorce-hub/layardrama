@@ -66,13 +66,33 @@ function normalizeSsrHomeData(
   };
 }
 
+function readWindowSsrHomeObject(): Partial<HomeCatalogResponse> | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as Window & {
+    __INITIAL_HOME__?: Partial<HomeCatalogResponse>;
+    __INITIAL_DATA__?: { home?: Partial<HomeCatalogResponse> } | Partial<HomeCatalogResponse>;
+  };
+  if (win.__INITIAL_HOME__ && hasHomeItems(win.__INITIAL_HOME__)) {
+    return win.__INITIAL_HOME__;
+  }
+  const initData = win.__INITIAL_DATA__;
+  if (initData && typeof initData === 'object') {
+    if ('home' in initData && initData.home && hasHomeItems(initData.home)) {
+      return initData.home;
+    }
+    if (hasHomeItems(initData as Partial<HomeCatalogResponse>)) {
+      return initData as Partial<HomeCatalogResponse>;
+    }
+  }
+  return null;
+}
+
 export function peekSsrHomeBootstrap(
   provider: ProviderId = 'All'
 ): HomeCatalogResponse | null {
   if (typeof window === 'undefined') return null;
   try {
-    const ssrHome = (window as Window & { __INITIAL_HOME__?: HomeCatalogResponse })
-      .__INITIAL_HOME__;
+    const ssrHome = readWindowSsrHomeObject();
     if (
       ssrHome &&
       typeof ssrHome === 'object' &&
@@ -146,8 +166,7 @@ function hydrateFromSsrBootstrap(
 ): StoredClientHomeEntry | null {
   if (typeof window === 'undefined') return null;
   try {
-    const ssrHome = (window as Window & { __INITIAL_HOME__?: HomeCatalogResponse })
-      .__INITIAL_HOME__;
+    const ssrHome = readWindowSsrHomeObject();
     if (
       ssrHome &&
       typeof ssrHome === 'object' &&

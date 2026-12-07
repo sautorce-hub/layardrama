@@ -101,7 +101,7 @@ test('T1. /api/tg/* Spin endpoints reject regular web sessions and accept verifi
     };
     assert.equal(cfgJson.ok, true);
     assert.equal(cfgJson.minGramWithdraw, 5);
-    assert.ok(Array.isArray(cfgJson.segments) && cfgJson.segments.length === 8);
+    assert.ok(Array.isArray(cfgJson.segments) && cfgJson.segments.length === 11);
     for (const seg of cfgJson.segments) {
       assert.equal('weight' in seg, false, 'Public spin segments must not expose weight');
     }
@@ -255,7 +255,7 @@ test('T1. /api/tg/* Spin endpoints reject regular web sessions and accept verifi
     };
     assert.equal(spinJson.ok, true);
     assert.ok(spinJson.spin.segmentId);
-    assert.ok(spinJson.segmentIndex >= 0 && spinJson.segmentIndex < 8);
+    assert.ok(spinJson.segmentIndex >= 0 && spinJson.segmentIndex < 11);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

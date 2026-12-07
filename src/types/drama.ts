@@ -465,6 +465,9 @@ export interface SpinSegmentItem {
   accentColor?: string;
   accent?: string;
   isWin?: boolean;
+  jackpotTier?: 'jackpot_3' | 'jackpot_10' | 'mega_jackpot_100';
+  badgeText?: string;
+  winRateLabel?: string;
 }
 
 export interface TgSpinHistoryRecord {
@@ -504,6 +507,8 @@ export interface MiniAppReferralItem {
   spinQualifiedAt: string | null;
   spinsAwarded: number;
   status: string;
+  riskFlag?: string;
+  suspiciousReason?: string;
   createdAt: string;
 }
 
@@ -531,6 +536,9 @@ export interface TgWalletSummary {
   referralCode: string;
   hasReferrer?: boolean;
   referredByCode?: string | null;
+  referredByStatus?: 'pending_watch' | 'qualified' | 'rejected_fraud' | null;
+  referredByReason?: string | null;
+  referredByCreatedAt?: string | null;
   spinTickets: number;
   gramBalanceMicros: number;
   gramBalance: number;
@@ -541,8 +549,10 @@ export interface TgWalletSummary {
   todayWatchSeconds?: number;
   referralStats: {
     totalInvited: number;
+    pendingCount?: number;
     validSpinCount: number;
     qualifiedCount: number;
+    rejectedCount?: number;
     totalSpinsEarned: number;
   };
   referrals: MiniAppReferralItem[];

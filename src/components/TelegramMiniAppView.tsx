@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Award,
   CalendarCheck,
@@ -27,6 +28,7 @@ import {
   Trophy,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
 import {
@@ -38,14 +40,22 @@ import {
   claimDailyWatchSpinApi,
   claimGramBalanceApi,
   claimReferralMilestoneSpinApi,
+  clearPendingReferralCode,
+  fetchReferralSummaryApi,
   fetchTelegramConfig,
   fetchTelegramLeaderboardApi,
+  fetchTelegramWallet,
+  formatReferralBindReasonMessage,
+  getClientDeviceFingerprint,
   getPendingReferralCode,
   getTelegramMiniAppLink,
+  parseTelegramStartParam,
   PRODUCTION_SITE_ORIGIN,
   readTelegramDramaLaunchTarget,
+  shouldClearPendingReferralReason,
   spinLuckyWheelApi,
   verifyTelegramChannelApi,
+  type WebReferralSummaryPayload,
 } from '../config/auth';
 import { formatCanonicalTime } from '../i18n/helpers';
 import { toBrowserPosterUrl } from '../utils/posterUrl';
@@ -99,18 +109,35 @@ interface TelegramMiniAppViewProps {
 type MiniAppTabId = 'drama' | 'spin' | 'referral';
 
 const DEFAULT_SEGMENTS: SpinSegmentItem[] = [
-  { id: 'gram_001', label: '0.01 GRAM', rewardType: 'gram', gramMicros: 10000, gramAmount: 0.01, spinsAwarded: 0, color: '#1A1033', accentColor: '#C084FC', isWin: true },
-  { id: 'free_spin_1', label: 'Putar +1', rewardType: 'spin', gramMicros: 0, gramAmount: 0, spinsAwarded: 1, color: '#261447', accentColor: '#E879F9', isWin: true },
-  { id: 'gram_002', label: '0.02 GRAM', rewardType: 'gram', gramMicros: 20000, gramAmount: 0.02, spinsAwarded: 0, color: '#1E113A', accentColor: '#A855F7', isWin: true },
-  { id: 'gram_003', label: '0.03 GRAM', rewardType: 'gram', gramMicros: 30000, gramAmount: 0.03, spinsAwarded: 0, color: '#2B1450', accentColor: '#8B5CF6', isWin: true },
+  { id: 'gram_001', label: '0.01 GRAM', rewardType: 'gram', gramMicros: 10000, gramAmount: 0.01, spinsAwarded: 0, color: '#1A1033', accentColor: '#F59E0B', isWin: true },
+  { id: 'free_spin_1', label: 'Putar +1', rewardType: 'spin', gramMicros: 0, gramAmount: 0, spinsAwarded: 1, color: '#261447', accentColor: '#38BDF8', isWin: true },
+  { id: 'gram_002', label: '0.02 GRAM', rewardType: 'gram', gramMicros: 20000, gramAmount: 0.02, spinsAwarded: 0, color: '#1E113A', accentColor: '#EC4899', isWin: true },
+  { id: 'gram_003', label: '0.03 GRAM', rewardType: 'gram', gramMicros: 30000, gramAmount: 0.03, spinsAwarded: 0, color: '#2B1450', accentColor: '#A855F7', isWin: true },
   { id: 'gram_005', label: '0.05 GRAM', rewardType: 'gram', gramMicros: 50000, gramAmount: 0.05, spinsAwarded: 0, color: '#1A1033', accentColor: '#10B981', isWin: true },
   { id: 'retry', label: 'Coba Lagi', rewardType: 'retry', gramMicros: 0, gramAmount: 0, spinsAwarded: 0, color: '#150D26', accentColor: '#94A3B8', isWin: false },
   { id: 'gram_05', label: '0.5 GRAM', rewardType: 'gram', gramMicros: 500000, gramAmount: 0.5, spinsAwarded: 0, color: '#3B0764', accentColor: '#FDE047', isWin: true },
   { id: 'gram_1', label: '1 GRAM', rewardType: 'gram', gramMicros: 1000000, gramAmount: 1, spinsAwarded: 0, color: '#4C1D95', accentColor: '#FBBF24', isWin: true },
+  { id: 'gram_3', label: '3 GRAM', rewardType: 'gram', gramMicros: 3000000, gramAmount: 3, spinsAwarded: 0, color: '#713F12', accentColor: '#FACC15', isWin: true, jackpotTier: 'jackpot_3', badgeText: 'JACKPOT 3G', winRateLabel: '1 dari 500.000 spin' },
+  { id: 'gram_10', label: '10 GRAM', rewardType: 'gram', gramMicros: 10000000, gramAmount: 10, spinsAwarded: 0, color: '#92400E', accentColor: '#FEF08A', isWin: true, jackpotTier: 'jackpot_10', badgeText: 'JACKPOT', winRateLabel: '1 dari 1.000.000 spin' },
+  { id: 'gram_100', label: '100 GRAM', rewardType: 'gram', gramMicros: 100000000, gramAmount: 100, spinsAwarded: 0, color: '#991B1B', accentColor: '#FFD700', isWin: true, jackpotTier: 'mega_jackpot_100', badgeText: 'MEGA JACKPOT', winRateLabel: '1 dari 1.000.000.000 spin' },
 ];
 
-// Clockwise outer perimeter indices around center cell (-1) in a 3x3 grid
-const GRID_RING_POSITIONS = [0, 1, 2, 7, -1, 3, 6, 5, 4] as const;
+// Clockwise outer perimeter positions for 11 segments around center PUTAR (-1):
+// Top row (4): [10, 0, 1, 2], Middle row: [9, -1 (col-span-2), 3], Bottom row (5): [8, 7, 6, 5, 4]
+const GRID_RING_POSITIONS = [10, 0, 1, 2, 9, -1, 3, 8, 7, 6, 5, 4] as const;
+
+const JACKPOT_CONFETTI_ITEMS = [
+  { left: '8%', x: '-18px', dur: '2.1s', delay: '0s', bg: '#FFD700' },
+  { left: '16%', x: '22px', dur: '2.5s', delay: '0.2s', bg: '#FACC15' },
+  { left: '24%', x: '-12px', dur: '2.2s', delay: '0.45s', bg: '#EF4444' },
+  { left: '34%', x: '16px', dur: '2.6s', delay: '0.1s', bg: '#FDE047' },
+  { left: '44%', x: '-20px', dur: '2.0s', delay: '0.35s', bg: '#F59E0B' },
+  { left: '54%', x: '24px', dur: '2.4s', delay: '0.15s', bg: '#FFFFFF' },
+  { left: '64%', x: '-14px', dur: '2.3s', delay: '0.5s', bg: '#FFD700' },
+  { left: '74%', x: '18px', dur: '2.1s', delay: '0.25s', bg: '#F97316' },
+  { left: '84%', x: '-22px', dur: '2.7s', delay: '0.05s', bg: '#FEF08A' },
+  { left: '92%', x: '14px', dur: '2.2s', delay: '0.4s', bg: '#FACC15' },
+] as const;
 
 const CLAIM_METHOD_OPTIONS = [
   { id: 'telegram_wallet', label: 'Telegram Wallet (@wallet / @username)' },
@@ -190,6 +217,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   catalogItems = [],
 }) => {
   const {
+    user,
     authToken,
     language,
     openAuthModal,
@@ -205,6 +233,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const [activeMiniTab, setActiveMiniTab] = useState<MiniAppTabId>(readInitialMiniAppTab);
   const [config, setConfig] = useState<TgRuntimeConfig | null>(null);
   const [wallet, setWallet] = useState<TgWalletSummary | null>(null);
+  const [webReferralSummary, setWebReferralSummary] = useState<WebReferralSummaryPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [authMode, setAuthMode] = useState<'telegram_webapp' | 'web_session' | 'guest'>('guest');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -215,11 +244,19 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const [autoSpinActive, setAutoSpinActive] = useState(false);
   const [wheelAngle, setWheelAngle] = useState(0);
   const [lastSpinOutcome, setLastSpinOutcome] = useState<{
+    segmentId: string;
     label: string;
     rewardType: string;
     gramAmount: number;
     spinsAwarded: number;
+    newBalance: number;
     isWin: boolean;
+  } | null>(null);
+  const [jackpotCelebration, setJackpotCelebration] = useState<{
+    segmentId: string;
+    label: string;
+    gramAmount: number;
+    newBalance: number;
   } | null>(null);
 
   const [verifyingChannel, setVerifyingChannel] = useState(false);
@@ -406,14 +443,29 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
       if (!tgInitData) {
         setWallet(null);
-        setAuthMode('guest');
+        if (user || authToken) {
+          setAuthMode('web_session');
+          try {
+            const summary = await fetchReferralSummaryApi(authToken);
+            setWebReferralSummary(summary);
+          } catch {
+            setWebReferralSummary(null);
+          }
+        } else {
+          setAuthMode('guest');
+          setWebReferralSummary(null);
+        }
         return;
       }
 
       if (!telegramAuthAttemptedRef.current || !walletRef.current) {
         telegramAuthAttemptedRef.current = true;
         const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
-        const refCode = getPendingReferralCode() || startParam || undefined;
+        const refCode =
+          parseTelegramStartParam(startParam).referralCode ||
+          captureReferralCodeFromUrl() ||
+          getPendingReferralCode() ||
+          undefined;
         const authRes = await authenticateTelegramMiniApp(
           tgInitData,
           refCode,
@@ -425,6 +477,31 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         });
         setWallet(authRes.wallet!);
         setAuthMode('telegram_webapp');
+
+        if (authRes.referralBindResult) {
+          if (authRes.referralBindResult.bound) {
+            clearPendingReferralCode();
+            pushToast(
+              isId
+                ? `Kode referral ${refCode || ''} terhubung! Status: Masuk (tonton 15m untuk +1 Spin pengundang).`
+                : `Referral ${refCode || ''} linked! Watch 15m to grant inviter +1 Spin.`,
+              'purple'
+            );
+          } else {
+            if (shouldClearPendingReferralReason(authRes.referralBindResult.reason)) {
+              clearPendingReferralCode();
+            }
+            if (
+              authRes.referralBindResult.reason &&
+              authRes.referralBindResult.reason !== 'already_referred'
+            ) {
+              pushToast(
+                formatReferralBindReasonMessage(authRes.referralBindResult.reason, isId),
+                'error'
+              );
+            }
+          }
+        }
       }
     } catch (err) {
       const msg =
@@ -441,8 +518,10 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     authToken,
     applyTelegramAuthSession,
     isId,
+    pushToast,
     tgInitData,
     tgWebApp?.initDataUnsafe?.start_param,
+    user,
   ]);
 
   useEffect(() => {
@@ -786,7 +865,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       if (spinMode === 'wheel') {
         const sliceDeg = 360 / segments.length;
         const targetSliceCenter = targetIndex * sliceDeg + sliceDeg / 2;
-        const desiredMod = (360 - targetSliceCenter) % 360;
+        const desiredMod = (((360 - targetSliceCenter) % 360) + 360) % 360;
         const currentMod = ((wheelAngle % 360) + 360) % 360;
         let delta = desiredMod - currentMod;
         if (delta <= 0) delta += 360;
@@ -816,15 +895,45 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         setSpinning(false);
         setWallet(updatedWallet);
         void loadLeaderboard();
+        const wonGramAmount = wonSpin.gramAmount || 0;
+        const newBal = updatedWallet.gramBalance ?? 0;
         setLastSpinOutcome({
+          segmentId: wonSpin.segmentId,
           label: wonSpin.segmentLabel,
           rewardType,
-          gramAmount: wonSpin.gramAmount || 0,
+          gramAmount: wonGramAmount,
           spinsAwarded: wonSpin.spinsAwarded || 0,
+          newBalance: newBal,
           isWin: Boolean(wonSpin.isWin),
         });
 
-        if (wonSpin.isWin) {
+        const isJackpotWin =
+          wonSpin.segmentId === 'gram_3' ||
+          wonSpin.segmentId === 'gram_10' ||
+          wonSpin.segmentId === 'gram_100' ||
+          wonSpin.gramMicros >= 3_000_000;
+
+        if (isJackpotWin) {
+          setJackpotCelebration({
+            segmentId: wonSpin.segmentId,
+            label: wonSpin.segmentLabel,
+            gramAmount: wonGramAmount,
+            newBalance: newBal,
+          });
+          const jackpotToastText =
+            wonSpin.segmentId === 'gram_100'
+              ? isId
+                ? `MEGA JACKPOT 100 GRAM! Saldo baru: ${formatGramDisplay(newBal)} GRAM`
+                : `MEGA JACKPOT 100 GRAM! New balance: ${formatGramDisplay(newBal)} GRAM`
+              : wonSpin.segmentId === 'gram_10'
+                ? isId
+                  ? `JACKPOT 10 GRAM! Saldo baru: ${formatGramDisplay(newBal)} GRAM`
+                  : `JACKPOT 10 GRAM! New balance: ${formatGramDisplay(newBal)} GRAM`
+                : isId
+                  ? `JACKPOT 3 GRAM! Saldo baru: ${formatGramDisplay(newBal)} GRAM`
+                  : `JACKPOT 3 GRAM! New balance: ${formatGramDisplay(newBal)} GRAM`;
+          pushToast(jackpotToastText, 'purple');
+        } else if (wonSpin.isWin) {
           pushToast(
             isId
               ? `Selamat! Kamu mendapatkan ${wonSpin.segmentLabel}!`
@@ -922,11 +1031,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   const handleManualBindReferral = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wallet) {
+    if (!wallet && !user && !authToken) {
       openAuthModal();
       return;
     }
-    const cleanCode = bindCodeInput.trim().toUpperCase();
+    const cleanCode =
+      parseTelegramStartParam(bindCodeInput).referralCode ||
+      bindCodeInput.trim().toUpperCase().replace(/^REF_/i, '');
     if (!cleanCode) return;
     setBindingRef(true);
     try {
@@ -937,27 +1048,51 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
           'Content-Type': 'application/json',
           'X-Requested-With': 'LayarDrama',
         }),
-        body: JSON.stringify({ referralCode: cleanCode }),
+        body: JSON.stringify({
+          referralCode: cleanCode,
+          deviceFingerprint: getClientDeviceFingerprint(),
+        }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        bound?: boolean;
+        status?: string;
+        reason?: string;
+        error?: string;
+      };
       if (!res.ok || !data?.ok || !data?.bound) {
+        if (shouldClearPendingReferralReason(data?.reason)) {
+          clearPendingReferralCode();
+        }
         throw new Error(
-          data?.reason ||
-            data?.error ||
-            (isId ? 'Kode referral tidak valid atau sudah terikat.' : 'Invalid or already bound code.')
+          data?.reason
+            ? formatReferralBindReasonMessage(data.reason, isId)
+            : data?.error ||
+                (isId ? 'Kode referral tidak valid atau sudah terikat.' : 'Invalid or already bound code.')
         );
       }
+      clearPendingReferralCode();
       setBindCodeInput('');
-      const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
-      const authRes = await authenticateTelegramMiniApp(
-        tgInitData,
-        startParam || undefined,
-        authToken
-      );
-      setWallet(authRes.wallet!);
+      if (tgInitData) {
+        const refreshedWallet = await fetchTelegramWallet(authToken).catch(async () => {
+          const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
+          const authRes = await authenticateTelegramMiniApp(
+            tgInitData,
+            startParam || undefined,
+            authToken
+          );
+          return authRes.wallet!;
+        });
+        setWallet(refreshedWallet);
+      } else {
+        const refreshedSummary = await fetchReferralSummaryApi(authToken).catch(() => null);
+        if (refreshedSummary) {
+          setWebReferralSummary(refreshedSummary);
+        }
+      }
       pushToast(
         isId
-          ? `Berhasil terhubung ke kode ${cleanCode}! Nonton ${referralSpinQualifyMinutes} menit memberi pengundang +1 Spin.`
+          ? `Berhasil terhubung ke kode ${cleanCode}! Status: Masuk. Nonton ${referralSpinQualifyMinutes} menit memberi pengundang +1 Spin.`
           : `Bound to referral code ${cleanCode}! Watching ${referralSpinQualifyMinutes} min awards +1 Spin.`,
         'purple'
       );
@@ -976,8 +1111,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   };
 
   const handleCopyReferral = async () => {
-    if (!wallet) return;
-    const link = getTelegramMiniAppLink(wallet.referralCode, botUsername);
+    const activeCode = wallet?.referralCode || webReferralSummary?.referralCode;
+    if (!activeCode) return;
+    const link = getTelegramMiniAppLink(activeCode, botUsername);
     try {
       await navigator.clipboard.writeText(link);
       setCopiedRef(true);
@@ -1102,7 +1238,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   const pendingReferralCount = Math.max(
     0,
-    (wallet?.referralStats?.totalInvited ?? 0) - (wallet?.referralStats?.validSpinCount ?? 0)
+    wallet?.referralStats?.pendingCount ??
+      ((wallet?.referralStats?.totalInvited ?? 0) - (wallet?.referralStats?.validSpinCount ?? 0))
+  );
+  const rejectedReferralCount = Math.max(
+    0,
+    wallet?.referralStats?.rejectedCount ?? 0
   );
 
   const miniTabs: Array<{
@@ -1128,8 +1269,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       label: isId ? 'Undang & Profil' : 'Invite & Profile',
       icon: <Users className="w-4 h-4" />,
       badge:
-        (wallet?.referralStats?.validSpinCount ?? 0) > 0
-          ? String(wallet!.referralStats.validSpinCount)
+        (wallet?.referralStats?.totalInvited ?? 0) > 0
+          ? String(wallet!.referralStats.totalInvited)
           : undefined,
     },
   ];
@@ -1234,6 +1375,145 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             </button>
           </div>
         </section>
+
+        {webReferralSummary && (
+          <section className="rounded-2xl border border-violet-500/25 bg-[#120B24] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <Users className="w-4 h-4 text-fuchsia-400" />
+                  <span>
+                    {isId ? 'Status Referral Akun Web' : 'Web Account Referral Status'}
+                  </span>
+                </h2>
+                <p className="text-xs text-violet-200/75 mt-0.5">
+                  {isId
+                    ? `Kode Anda: ${webReferralSummary.referralCode} · Teman masuk otomatis tercatat dan jadi Valid (+1 Spin) setelah nonton ${referralSpinQualifyMinutes} menit.`
+                    : `Your code: ${webReferralSummary.referralCode} · Invited friends appear immediately and become Valid (+1 Spin) after ${referralSpinQualifyMinutes} min watch.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyReferral()}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-extrabold"
+              >
+                {copiedRef ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedRef ? (isId ? 'Disalin' : 'Copied') : (isId ? 'Salin Link Undang' : 'Copy Invite Link')}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="rounded-xl bg-[#1A1033] border border-violet-500/20 p-3">
+                <p className="text-[11px] text-violet-200/70">{isId ? 'Total Masuk' : 'Total Joined'}</p>
+                <p className="text-lg font-extrabold text-white tabular-nums mt-0.5">
+                  {webReferralSummary.stats.totalInvited}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#1A1033] border border-violet-400/25 p-3">
+                <p className="text-[11px] text-violet-200">{isId ? 'Masuk (<15m)' : 'Pending (<15m)'}</p>
+                <p className="text-lg font-extrabold text-violet-300 tabular-nums mt-0.5">
+                  {webReferralSummary.stats.pendingCount}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#1A1033] border border-fuchsia-500/30 p-3">
+                <p className="text-[11px] text-fuchsia-300">{`Valid (≥${referralSpinQualifyMinutes}m)`}</p>
+                <p className="text-lg font-extrabold text-fuchsia-300 tabular-nums mt-0.5">
+                  {webReferralSummary.stats.validSpinCount}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#1A1033] border border-emerald-500/30 p-3">
+                <p className="text-[11px] text-emerald-300">{isId ? 'Spin Referral' : 'Referral Spins'}</p>
+                <p className="text-lg font-extrabold text-emerald-400 tabular-nums mt-0.5">
+                  +{webReferralSummary.stats.totalSpinsEarned}
+                </p>
+              </div>
+            </div>
+
+            {webReferralSummary.referrals.length > 0 && (
+              <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
+                {webReferralSummary.referrals.map((ref) => {
+                  const watchedSec = Math.max(0, ref.watchSeconds || 0);
+                  const mins = Math.floor(watchedSec / 60);
+                  const secs = watchedSec % 60;
+                  const targetSec = Math.max(60, ref.spinQualifySeconds || referralSpinQualifySeconds);
+                  const targetMin = Math.max(1, Math.round(targetSec / 60));
+                  const isRejected = ref.status === 'rejected_fraud';
+                  const isValidSpin = !isRejected && Boolean(ref.spinRewardGranted || watchedSec >= targetSec);
+                  return (
+                    <div
+                      key={ref.id}
+                      className="rounded-xl bg-[#1A1033] border border-violet-500/20 p-3 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-bold text-white truncate">{ref.maskedReferee}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold tabular-nums ${
+                          isRejected
+                            ? 'bg-rose-500/15 border border-rose-400/35 text-rose-300'
+                            : isValidSpin
+                            ? 'bg-emerald-500/15 border border-emerald-400/35 text-emerald-300'
+                            : 'bg-violet-500/15 border border-violet-400/35 text-violet-200'
+                        }`}
+                      >
+                        {isRejected
+                          ? isId
+                            ? 'Ditolak · Anti-Cheat'
+                            : 'Rejected · Anti-Cheat'
+                          : isValidSpin
+                          ? 'Valid Referral · +1 Spin'
+                          : isId
+                          ? `Masuk · ${mins}m ${secs}d / ${targetMin}m`
+                          : `Joined · ${mins}m ${secs}s / ${targetMin}m`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {webReferralSummary.hasReferrer && webReferralSummary.referredBy ? (
+              <div
+                className={`rounded-xl p-3.5 text-xs flex items-start gap-2.5 border ${
+                  webReferralSummary.referredBy.status === 'rejected_fraud'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                }`}
+              >
+                {webReferralSummary.referredBy.status === 'rejected_fraud' ? (
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                )}
+                <span>
+                  {webReferralSummary.referredBy.status === 'rejected_fraud'
+                    ? isId
+                      ? `Kode ${webReferralSummary.referredBy.referralCode} ditolak anti-cheat${webReferralSummary.referredBy.suspiciousReason ? ` (${webReferralSummary.referredBy.suspiciousReason})` : ''}.`
+                      : `Code ${webReferralSummary.referredBy.referralCode} rejected by anti-cheat.`
+                    : isId
+                    ? `Terhubung ke kode ${webReferralSummary.referredBy.referralCode} (${webReferralSummary.referredBy.status === 'qualified' ? 'Valid · +1 Spin terkirim' : 'Masuk · menonton menuju 15m'}).`
+                    : `Connected to ${webReferralSummary.referredBy.referralCode}.`}
+                </span>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleManualBindReferral(e)} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={bindCodeInput}
+                  onChange={(e) => setBindCodeInput(e.target.value.toUpperCase())}
+                  placeholder="LDXXXXXXXX"
+                  maxLength={20}
+                  className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-lg bg-[#0B0618] border border-violet-500/30 text-xs font-mono text-white uppercase focus:outline-none focus:border-fuchsia-400"
+                />
+                <button
+                  type="submit"
+                  disabled={bindingRef || !bindCodeInput.trim()}
+                  className="min-h-[42px] px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-extrabold disabled:opacity-50 shrink-0"
+                >
+                  {bindingRef ? '...' : isId ? 'Hubungkan' : 'Connect'}
+                </button>
+              </form>
+            )}
+          </section>
+        )}
       </div>
     );
   }
@@ -1305,8 +1585,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
             <p className="text-xs md:text-sm text-violet-100/80 leading-relaxed">
               {isId
-                ? `Bagikan link drama & undang teman menonton minimal ${referralSpinQualifyMinutes} menit untuk +1 Tiket Spin otomatis, lalu putar hadiah hingga 1 Token GRAM Telegram (min. tarik ${minClaimGram} GRAM).`
-                : `Share drama links & invite friends to watch at least ${referralSpinQualifyMinutes} minutes for +1 automatic Spin Ticket, then spin to win up to 1 Telegram GRAM Token (min. withdraw ${minClaimGram} GRAM).`}
+                ? `Bagikan link drama & undang teman menonton minimal ${referralSpinQualifyMinutes} menit untuk +1 Tiket Spin otomatis, lalu putar hadiah hingga 100 GRAM Telegram (min. tarik ${minClaimGram} GRAM).`
+                : `Share drama links & invite friends to watch at least ${referralSpinQualifyMinutes} minutes for +1 automatic Spin Ticket, then spin to win up to 100 GRAM (min. withdraw ${minClaimGram} GRAM).`}
             </p>
           </div>
 
@@ -1853,83 +2133,248 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 </div>
               </div>
 
-              {/* Mode 1: Putar 3x3 Neon Prize Grid */}
+              {/* Mode 1: Putar 11-Segmen Neon Prize Grid (4 + 3 + 5 Ring) */}
               {spinMode === 'grid' ? (
-                <div className="w-full max-w-[360px] grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#0A0416] border border-violet-500/35 shadow-[inset_0_0_30px_rgba(139,92,246,0.2)]">
-                  {GRID_RING_POSITIONS.map((segIdx, cellIdx) => {
-                    if (segIdx === -1) {
+                <div className="w-full max-w-[390px] space-y-2 p-2.5 sm:p-3 rounded-2xl bg-[#0A0416] border border-violet-500/35 shadow-[inset_0_0_30px_rgba(139,92,246,0.2)]">
+                  {/* Top Row: 4 Tiles */}
+                  <div className="grid grid-cols-4 gap-2">
+                    {GRID_RING_POSITIONS.slice(0, 4).map((segIdx, cellIdx) => {
+                      const seg = segments[segIdx] || segments[0];
+                      const isActive = highlightedTileIdx === segIdx;
+                      const isMega = seg?.id === 'gram_100';
+                      const isJackpot10 = seg?.id === 'gram_10';
+                      const isJackpot3 = seg?.id === 'gram_3';
+                      const rType =
+                        seg?.rewardType === 'spin' || seg?.spinsAwarded || seg?.spinsReward
+                          ? 'spin'
+                          : seg?.gramMicros > 0
+                            ? 'gram'
+                            : 'retry';
                       return (
-                        <button
-                          key={`center-${cellIdx}`}
-                          type="button"
-                          onClick={() => void handleSpinWheel()}
-                          disabled={spinning}
-                          className="aspect-square rounded-2xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-indigo-700 border-2 border-fuchsia-300/75 shadow-[0_0_24px_rgba(217,70,239,0.5)] flex flex-col items-center justify-center gap-1 p-2 text-center hover:brightness-110 active:scale-95 disabled:opacity-65 transition-all"
-                        >
-                          {spinning ? (
-                            <Loader2 className="w-6 h-6 text-white animate-spin" />
-                          ) : (
-                            <RotateCw className="w-5 h-5 text-white" />
-                          )}
-                          <span className="text-xs font-black tracking-wider text-white uppercase">
-                            {spinning ? '...' : 'PUTAR'}
-                          </span>
-                          <span className="text-[10px] font-bold text-fuchsia-200 tabular-nums">
-                            {wallet?.spinTickets ?? 0}x
-                          </span>
-                        </button>
-                      );
-                    }
-
-                    const seg = segments[segIdx] || segments[0];
-                    const isActive = highlightedTileIdx === segIdx;
-                    const rType =
-                      seg?.rewardType === 'spin' || seg?.spinsAwarded || seg?.spinsReward
-                        ? 'spin'
-                        : seg?.gramMicros > 0
-                          ? 'gram'
-                          : 'retry';
-                    return (
-                      <div
-                        key={seg?.id || `tile-${cellIdx}`}
-                        className={`aspect-square rounded-2xl p-2 border flex flex-col items-center justify-center text-center gap-1 transition-all duration-150 ${
-                          isActive
-                            ? 'bg-gradient-to-br from-fuchsia-600/45 to-violet-700/55 border-fuchsia-300 ring-2 ring-fuchsia-300/80 shadow-[0_0_22px_rgba(217,70,239,0.55)] scale-[1.03]'
-                            : 'bg-[#170D2D] border-violet-500/30'
-                        }`}
-                      >
                         <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                            rType === 'gram'
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : rType === 'spin'
-                                ? 'bg-fuchsia-500/20 text-fuchsia-300'
-                                : 'bg-slate-500/20 text-slate-300'
+                          key={seg?.id || `top-tile-${cellIdx}`}
+                          className={`relative min-h-[76px] rounded-xl p-1.5 border flex flex-col items-center justify-center text-center gap-0.5 transition-all duration-150 ${
+                            isActive
+                              ? 'bg-gradient-to-br from-amber-500/45 to-fuchsia-700/55 border-amber-300 ring-2 ring-amber-300/85 shadow-[0_0_22px_rgba(250,204,21,0.55)] scale-[1.03]'
+                              : isMega
+                                ? 'bg-gradient-to-br from-red-700/65 via-amber-500/40 to-yellow-500/35 border-amber-300/85 shadow-[0_0_18px_rgba(251,191,36,0.3)]'
+                                : isJackpot10
+                                  ? 'bg-gradient-to-br from-amber-700/55 via-yellow-600/35 to-amber-900/75 border-yellow-300/80'
+                                  : isJackpot3
+                                    ? 'bg-gradient-to-br from-amber-900/55 to-yellow-900/55 border-yellow-400/65'
+                                    : 'bg-[#170D2D] border-violet-500/30'
                           }`}
                         >
-                          {rType === 'gram' ? (
-                            <Gem className="w-4 h-4" />
-                          ) : rType === 'spin' ? (
-                            <Ticket className="w-4 h-4" />
-                          ) : (
-                            <RotateCw className="w-3.5 h-3.5" />
+                          {(isMega || isJackpot10 || isJackpot3) && (
+                            <span
+                              className={`px-1 py-0.2 rounded text-[7.5px] font-black uppercase tracking-wider leading-tight ${
+                                isMega
+                                  ? 'bg-gradient-to-r from-amber-300 to-yellow-200 text-red-950'
+                                  : 'bg-amber-300/20 text-amber-200 border border-amber-300/40'
+                              }`}
+                            >
+                              {isMega ? 'MEGA JACKPOT' : isJackpot10 ? 'JACKPOT' : 'JACKPOT 3G'}
+                            </span>
                           )}
+                          <div
+                            className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                              isMega
+                                ? 'bg-amber-300/25 text-amber-200'
+                                : isJackpot10 || isJackpot3
+                                  ? 'bg-yellow-400/20 text-yellow-200'
+                                  : rType === 'gram'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : rType === 'spin'
+                                      ? 'bg-fuchsia-500/20 text-fuchsia-300'
+                                      : 'bg-slate-500/20 text-slate-300'
+                            }`}
+                          >
+                            {isMega ? (
+                              <Crown className="w-3.5 h-3.5" />
+                            ) : isJackpot10 || isJackpot3 ? (
+                              <Award className="w-3.5 h-3.5" />
+                            ) : rType === 'gram' ? (
+                              <Gem className="w-3.5 h-3.5" />
+                            ) : rType === 'spin' ? (
+                              <Ticket className="w-3.5 h-3.5" />
+                            ) : (
+                              <RotateCw className="w-3 h-3" />
+                            )}
+                          </div>
+                          <span
+                            className={`text-[10px] font-extrabold leading-tight tabular-nums ${
+                              isMega || isJackpot10 || isJackpot3 ? 'text-amber-100' : 'text-white'
+                            }`}
+                          >
+                            {seg?.label}
+                          </span>
                         </div>
-                        <span className="text-[11px] font-extrabold text-white leading-tight line-clamp-2 tabular-nums">
-                          {seg?.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                /* Mode 2: Roda Melingkar 8 Segmen */
-                <div className="relative w-[290px] h-[290px] sm:w-[340px] sm:h-[340px] my-1 select-none">
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
-                    <div className="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[22px] border-t-fuchsia-400 drop-shadow-[0_2px_8px_rgba(232,121,249,0.9)]" />
+                      );
+                    })}
                   </div>
 
-                  <div className="w-full h-full rounded-full p-2 bg-gradient-to-b from-fuchsia-400 via-violet-600 to-purple-950 shadow-[0_0_45px_rgba(192,132,252,0.3)]">
+                  {/* Middle Row: Left Tile + Center PUTAR (2 cols) + Right Tile */}
+                  <div className="grid grid-cols-4 gap-2">
+                    {GRID_RING_POSITIONS.slice(4, 7).map((segIdx, cellIdx) => {
+                      if (segIdx === -1) {
+                        return (
+                          <button
+                            key={`center-${cellIdx}`}
+                            type="button"
+                            onClick={() => void handleSpinWheel()}
+                            disabled={spinning}
+                            className="col-span-2 min-h-[76px] rounded-xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-indigo-700 border-2 border-fuchsia-300/75 shadow-[0_0_24px_rgba(217,70,239,0.5)] flex flex-col items-center justify-center gap-0.5 p-2 text-center hover:brightness-110 active:scale-95 disabled:opacity-65 transition-all"
+                          >
+                            {spinning ? (
+                              <Loader2 className="w-5 h-5 text-white animate-spin" />
+                            ) : (
+                              <RotateCw className="w-5 h-5 text-white" />
+                            )}
+                            <span className="text-xs font-black tracking-wider text-white uppercase">
+                              {spinning ? '...' : 'PUTAR'}
+                            </span>
+                            <span className="text-[10px] font-bold text-fuchsia-200 tabular-nums">
+                              {wallet?.spinTickets ?? 0}x
+                            </span>
+                          </button>
+                        );
+                      }
+
+                      const seg = segments[segIdx] || segments[0];
+                      const isActive = highlightedTileIdx === segIdx;
+                      const isMega = seg?.id === 'gram_100';
+                      const isJackpot10 = seg?.id === 'gram_10';
+                      const isJackpot3 = seg?.id === 'gram_3';
+                      const rType =
+                        seg?.rewardType === 'spin' || seg?.spinsAwarded || seg?.spinsReward
+                          ? 'spin'
+                          : seg?.gramMicros > 0
+                            ? 'gram'
+                            : 'retry';
+                      return (
+                        <div
+                          key={seg?.id || `mid-tile-${cellIdx}`}
+                          className={`relative min-h-[76px] rounded-xl p-1.5 border flex flex-col items-center justify-center text-center gap-0.5 transition-all duration-150 ${
+                            isActive
+                              ? 'bg-gradient-to-br from-amber-500/45 to-fuchsia-700/55 border-amber-300 ring-2 ring-amber-300/85 shadow-[0_0_22px_rgba(250,204,21,0.55)] scale-[1.03]'
+                              : isMega
+                                ? 'bg-gradient-to-br from-red-700/65 via-amber-500/40 to-yellow-500/35 border-amber-300/85'
+                                : isJackpot10
+                                  ? 'bg-gradient-to-br from-amber-700/55 via-yellow-600/35 to-amber-900/75 border-yellow-300/85 shadow-[0_0_16px_rgba(253,224,71,0.25)]'
+                                  : isJackpot3
+                                    ? 'bg-gradient-to-br from-amber-900/55 to-yellow-900/55 border-yellow-400/65'
+                                    : 'bg-[#170D2D] border-violet-500/30'
+                          }`}
+                        >
+                          {(isMega || isJackpot10 || isJackpot3) && (
+                            <span className="px-1 py-0.2 rounded text-[7.5px] font-black uppercase tracking-wider bg-amber-300/20 text-amber-200 border border-amber-300/40">
+                              {isMega ? 'MEGA JACKPOT' : isJackpot10 ? 'JACKPOT' : 'JACKPOT 3G'}
+                            </span>
+                          )}
+                          <div
+                            className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                              isJackpot10 || isMega || isJackpot3
+                                ? 'bg-yellow-400/20 text-yellow-200'
+                                : rType === 'gram'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : rType === 'spin'
+                                    ? 'bg-fuchsia-500/20 text-fuchsia-300'
+                                    : 'bg-slate-500/20 text-slate-300'
+                            }`}
+                          >
+                            {isMega ? (
+                              <Crown className="w-3.5 h-3.5" />
+                            ) : isJackpot10 || isJackpot3 ? (
+                              <Award className="w-3.5 h-3.5" />
+                            ) : rType === 'gram' ? (
+                              <Gem className="w-3.5 h-3.5" />
+                            ) : rType === 'spin' ? (
+                              <Ticket className="w-3.5 h-3.5" />
+                            ) : (
+                              <RotateCw className="w-3 h-3" />
+                            )}
+                          </div>
+                          <span
+                            className={`text-[10px] font-extrabold leading-tight tabular-nums ${
+                              isMega || isJackpot10 || isJackpot3 ? 'text-amber-100' : 'text-white'
+                            }`}
+                          >
+                            {seg?.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Bottom Row: 5 Tiles */}
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {GRID_RING_POSITIONS.slice(7, 12).map((segIdx, cellIdx) => {
+                      const seg = segments[segIdx] || segments[0];
+                      const isActive = highlightedTileIdx === segIdx;
+                      const isJackpot3 = seg?.id === 'gram_3';
+                      const rType =
+                        seg?.rewardType === 'spin' || seg?.spinsAwarded || seg?.spinsReward
+                          ? 'spin'
+                          : seg?.gramMicros > 0
+                            ? 'gram'
+                            : 'retry';
+                      return (
+                        <div
+                          key={seg?.id || `bot-tile-${cellIdx}`}
+                          className={`relative min-h-[72px] rounded-xl p-1 border flex flex-col items-center justify-center text-center gap-0.5 transition-all duration-150 ${
+                            isActive
+                              ? 'bg-gradient-to-br from-amber-500/45 to-fuchsia-700/55 border-amber-300 ring-2 ring-amber-300/85 shadow-[0_0_22px_rgba(250,204,21,0.55)] scale-[1.03]'
+                              : isJackpot3
+                                ? 'bg-gradient-to-br from-amber-800/60 via-yellow-700/35 to-amber-950/80 border-yellow-400/75 shadow-[0_0_12px_rgba(250,204,21,0.22)]'
+                                : 'bg-[#170D2D] border-violet-500/30'
+                          }`}
+                        >
+                          {isJackpot3 && (
+                            <span className="px-1 rounded text-[7px] font-black uppercase tracking-wider bg-yellow-400/20 text-yellow-200 border border-yellow-300/40">
+                              3G JP
+                            </span>
+                          )}
+                          <div
+                            className={`w-5 h-5 rounded-md flex items-center justify-center ${
+                              isJackpot3
+                                ? 'bg-yellow-400/20 text-yellow-200'
+                                : rType === 'gram'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : rType === 'spin'
+                                    ? 'bg-fuchsia-500/20 text-fuchsia-300'
+                                    : 'bg-slate-500/20 text-slate-300'
+                            }`}
+                          >
+                            {isJackpot3 ? (
+                              <Award className="w-3 h-3" />
+                            ) : rType === 'gram' ? (
+                              <Gem className="w-3 h-3" />
+                            ) : rType === 'spin' ? (
+                              <Ticket className="w-3 h-3" />
+                            ) : (
+                              <RotateCw className="w-3 h-3" />
+                            )}
+                          </div>
+                          <span
+                            className={`text-[9.5px] font-extrabold leading-tight tabular-nums ${
+                              isJackpot3 ? 'text-yellow-100' : 'text-white'
+                            }`}
+                          >
+                            {seg?.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                /* Mode 2: Roda Melingkar 11 Segmen */
+                <div className="relative w-[300px] h-[300px] sm:w-[350px] sm:h-[350px] my-1 select-none">
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+                    <div className="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[22px] border-t-amber-300 drop-shadow-[0_2px_8px_rgba(250,204,21,0.9)]" />
+                  </div>
+
+                  <div className="w-full h-full rounded-full p-2 bg-gradient-to-b from-amber-300 via-fuchsia-500 to-purple-950 shadow-[0_0_45px_rgba(250,204,21,0.28)]">
                     <div
                       className="w-full h-full rounded-full overflow-hidden bg-[#0D051B]"
                       style={{
@@ -1940,20 +2385,46 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                       }}
                     >
                       <svg viewBox="0 0 320 320" className="w-full h-full">
+                        <defs>
+                          <linearGradient id="megaJackpotGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#DC2626" />
+                            <stop offset="50%" stopColor="#F59E0B" />
+                            <stop offset="100%" stopColor="#FDE047" />
+                          </linearGradient>
+                          <linearGradient id="jackpot10Grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#92400E" />
+                            <stop offset="100%" stopColor="#F59E0B" />
+                          </linearGradient>
+                          <linearGradient id="jackpot3Grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#713F12" />
+                            <stop offset="100%" stopColor="#CA8A04" />
+                          </linearGradient>
+                        </defs>
                         {segments.map((seg, idx) => {
                           const sliceDeg = 360 / segments.length;
                           const startAngle = idx * sliceDeg;
                           const endAngle = startAngle + sliceDeg;
                           const midAngle = startAngle + sliceDeg / 2;
-                          const textPos = polarToCartesian(160, 160, 102, midAngle);
-                          const isJackpot = seg.gramMicros >= 500000;
+                          const textPos = polarToCartesian(160, 160, 104, midAngle);
+                          const subPos = polarToCartesian(160, 160, 134, midAngle);
+                          const isMega = seg.id === 'gram_100';
+                          const isJackpot10 = seg.id === 'gram_10';
+                          const isJackpot3 = seg.id === 'gram_3';
+                          const isHighJackpot = isMega || isJackpot10 || isJackpot3;
+                          const sliceFill = isMega
+                            ? 'url(#megaJackpotGrad)'
+                            : isJackpot10
+                              ? 'url(#jackpot10Grad)'
+                              : isJackpot3
+                                ? 'url(#jackpot3Grad)'
+                                : seg.color || (idx % 2 === 0 ? '#1E1B4B' : '#3B0764');
                           return (
                             <g key={seg.id}>
                               <path
                                 d={describeWheelSlice(160, 160, 158, startAngle, endAngle)}
-                                fill={seg.color || (idx % 2 === 0 ? '#1E1B4B' : '#3B0764')}
-                                stroke="#A855F7"
-                                strokeWidth="1.5"
+                                fill={sliceFill}
+                                stroke={isHighJackpot ? '#FEF08A' : '#A855F7'}
+                                strokeWidth={isHighJackpot ? '2' : '1.4'}
                               />
                               <text
                                 x={textPos.x}
@@ -1961,11 +2432,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                                 fill={
                                   seg.rewardType === 'retry'
                                     ? '#CBD5E1'
-                                    : isJackpot
-                                      ? '#FDE047'
-                                      : '#F5F3FF'
+                                    : isMega
+                                      ? '#FFFFFF'
+                                      : isHighJackpot || seg.gramMicros >= 500000
+                                        ? '#FEF08A'
+                                        : '#F5F3FF'
                                 }
-                                fontSize="9.8"
+                                fontSize={isHighJackpot ? '9.2' : '8.5'}
                                 fontWeight="800"
                                 textAnchor="middle"
                                 dominantBaseline="middle"
@@ -1973,10 +2446,24 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                               >
                                 {seg.label}
                               </text>
+                              {(isMega || isJackpot10) && (
+                                <text
+                                  x={subPos.x}
+                                  y={subPos.y}
+                                  fill="#FFFFFF"
+                                  fontSize="6.4"
+                                  fontWeight="900"
+                                  textAnchor="middle"
+                                  dominantBaseline="middle"
+                                  transform={`rotate(${midAngle - 90}, ${subPos.x}, ${subPos.y})`}
+                                >
+                                  {isMega ? 'MEGA' : 'JACKPOT'}
+                                </text>
+                              )}
                             </g>
                           );
                         })}
-                        <circle cx="160" cy="160" r="30" fill="#120624" stroke="#E879F9" strokeWidth="3" />
+                        <circle cx="160" cy="160" r="30" fill="#120624" stroke="#FACC15" strokeWidth="3" />
                       </svg>
                     </div>
                   </div>
@@ -1985,7 +2472,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     type="button"
                     onClick={() => void handleSpinWheel()}
                     disabled={spinning}
-                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-16 h-16 rounded-full bg-gradient-to-b from-fuchsia-400 via-violet-600 to-purple-900 text-white font-black text-[11px] tracking-wider shadow-lg border-2 border-fuchsia-200 hover:scale-105 active:scale-95 disabled:opacity-60 transition-transform"
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-16 h-16 rounded-full bg-gradient-to-b from-fuchsia-400 via-violet-600 to-purple-900 text-white font-black text-[11px] tracking-wider shadow-lg border-2 border-amber-200 hover:scale-105 active:scale-95 disabled:opacity-60 transition-transform"
                   >
                     {spinning ? '...' : 'PUTAR'}
                   </button>
@@ -2029,23 +2516,76 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
               {lastSpinOutcome && (
                 <div
-                  className={`w-full rounded-xl border p-3.5 text-center ${
-                    lastSpinOutcome.isWin
-                      ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-200'
-                      : 'border-violet-500/30 bg-[#140A26] text-violet-200'
+                  className={`w-full rounded-xl border p-3.5 text-center space-y-1 ${
+                    lastSpinOutcome.gramAmount >= 3
+                      ? 'border-amber-300/75 bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-red-500/20 text-amber-100'
+                      : lastSpinOutcome.isWin
+                        ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-200'
+                        : 'border-violet-500/30 bg-[#140A26] text-violet-200'
                   }`}
                 >
-                  <p className="text-sm font-bold">
-                    {lastSpinOutcome.isWin
-                      ? isId
-                        ? `Hadiah Masuk: ${lastSpinOutcome.label}!`
-                        : `Prize Won: ${lastSpinOutcome.label}!`
-                      : isId
-                        ? 'Hasil Putaran: Coba Lagi'
-                        : 'Spin Result: Try Again'}
+                  <p className="text-sm font-extrabold">
+                    {lastSpinOutcome.segmentId === 'gram_100'
+                      ? 'MEGA JACKPOT 100 GRAM!'
+                      : lastSpinOutcome.segmentId === 'gram_10'
+                        ? 'JACKPOT 10 GRAM!'
+                        : lastSpinOutcome.segmentId === 'gram_3'
+                          ? 'JACKPOT 3 GRAM!'
+                          : lastSpinOutcome.isWin
+                            ? isId
+                              ? `Hadiah Masuk: ${lastSpinOutcome.label}!`
+                              : `Prize Won: ${lastSpinOutcome.label}!`
+                            : isId
+                              ? 'Hasil Putaran: Coba Lagi'
+                              : 'Spin Result: Try Again'}
                   </p>
+                  {lastSpinOutcome.gramAmount > 0 && (
+                    <p className="text-[11px] opacity-90 tabular-nums">
+                      {isId
+                        ? `+${formatGramDisplay(lastSpinOutcome.gramAmount)} GRAM · Saldo baru: ${formatGramDisplay(lastSpinOutcome.newBalance)} GRAM`
+                        : `+${formatGramDisplay(lastSpinOutcome.gramAmount)} GRAM · New balance: ${formatGramDisplay(lastSpinOutcome.newBalance)} GRAM`}
+                    </p>
+                  )}
                 </div>
               )}
+
+              {/* Daftar Hadiah Jackpot & Peluang Menang (WR) */}
+              <div className="w-full rounded-xl bg-[#0B0517]/90 border border-amber-400/30 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-amber-300" />
+                    <span>{isId ? 'Peluang Jackpot & Hadiah Utama' : 'Jackpot Win Rates'}</span>
+                  </p>
+                  <span className="text-[10px] font-semibold text-violet-200/70">
+                    {isId ? '11 Segmen Roda' : '11 Wheel Segments'}
+                  </span>
+                </div>
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 border border-amber-400/25 px-2.5 py-1.5">
+                    <span className="font-bold text-yellow-200">3 GRAM</span>
+                    <span className="text-amber-100/90 tabular-nums">
+                      {isId ? '3 GRAM • 1 dari 500.000 spin' : '3 GRAM • 1 in 500,000 spins'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/15 border border-yellow-300/35 px-2.5 py-1.5">
+                    <span className="font-extrabold text-amber-200">10 GRAM • JACKPOT</span>
+                    <span className="text-yellow-100 tabular-nums">
+                      {isId ? '10 GRAM • 1 dari 1.000.000 spin' : '10 GRAM • 1 in 1,000,000 spins'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-gradient-to-r from-red-600/25 via-amber-500/20 to-yellow-500/20 border border-amber-300/60 px-2.5 py-1.5">
+                    <span className="font-black text-amber-200">100 GRAM • MEGA JACKPOT</span>
+                    <span className="text-white font-semibold tabular-nums">
+                      {isId ? '100 GRAM • 1 dari 1.000.000.000 spin (MEGA JACKPOT)' : '100 GRAM • 1 in 1,000,000,000 spins (MEGA JACKPOT)'}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-violet-200/65 pt-0.5 leading-relaxed">
+                    {isId
+                      ? 'Hadiah reguler (0.01 – 1 GRAM, Putar +1, Coba Lagi) membagi sisa peluang 99,9996999% secara proporsional (1 GRAM ≈ 1 dari 100 spin).'
+                      : 'Regular rewards (0.01 – 1 GRAM, Spin +1, Try Again) share the remaining 99.9996999% proportionally (1 GRAM ≈ 1 in 100 spins).'}
+                  </p>
+                </div>
+              </div>
             </section>
 
             {/* Right: 3 Strict Spin Ticket Sources */}
@@ -2887,11 +3427,19 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="rounded-xl bg-[#1A1033] border border-violet-500/20 p-3">
-                <p className="text-[11px] text-violet-200/70">{isId ? 'Total Diundang' : 'Invited'}</p>
+                <p className="text-[11px] text-violet-200/70">{isId ? 'Total Masuk' : 'Invited'}</p>
                 <p className="text-lg font-extrabold text-white tabular-nums mt-0.5">
                   {wallet?.referralStats?.totalInvited ?? 0}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#1A1033] border border-violet-400/25 p-3">
+                <p className="text-[11px] text-violet-200">
+                  {isId ? `Masuk (<${referralSpinQualifyMinutes}m)` : `Joined (<${referralSpinQualifyMinutes}m)`}
+                </p>
+                <p className="text-lg font-extrabold text-violet-300 tabular-nums mt-0.5">
+                  {pendingReferralCount}
                 </p>
               </div>
               <div className="rounded-xl bg-[#1A1033] border border-fuchsia-500/30 p-3">
@@ -2910,6 +3458,17 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               </div>
             </div>
 
+            {rejectedReferralCount > 0 && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-[11px] text-rose-200 flex items-center gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>
+                  {isId
+                    ? `${rejectedReferralCount} undangan ditandai ditolak oleh anti-cheat (perangkat/profil browser identik dengan pengundang).`
+                    : `${rejectedReferralCount} referral(s) rejected by anti-cheat (identical device/browser profile).`}
+                </span>
+              </div>
+            )}
+
             <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
               {(wallet?.referrals ?? []).length === 0 ? (
                 <p className="text-xs text-violet-200/65 py-6 text-center">
@@ -2924,7 +3483,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   const secs = watchedSec % 60;
                   const targetSec = Math.max(60, ref.spinQualifySeconds || referralSpinQualifySeconds);
                   const targetMin = Math.max(1, Math.round(targetSec / 60));
-                  const isValidSpin = Boolean(ref.spinRewardGranted || watchedSec >= targetSec);
+                  const isRejected = ref.status === 'rejected_fraud';
+                  const isValidSpin =
+                    !isRejected && Boolean(ref.spinRewardGranted || watchedSec >= targetSec);
                   const pct = isValidSpin
                     ? 100
                     : Math.min(99, Math.round((watchedSec / targetSec) * 100));
@@ -2932,34 +3493,58 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   return (
                     <div
                       key={ref.id}
-                      className="rounded-xl bg-[#1A1033] border border-violet-500/20 p-3 space-y-2"
+                      className={`rounded-xl bg-[#1A1033] border p-3 space-y-2 ${
+                        isRejected ? 'border-rose-500/30' : 'border-violet-500/20'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-white truncate">
-                          {friendName}
-                        </span>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-white truncate block">
+                            {friendName}
+                          </span>
+                          {ref.createdAt && (
+                            <span className="text-[10px] text-violet-200/55">
+                              {formatMiniAppTimestamp(ref.createdAt, language)}
+                            </span>
+                          )}
+                        </div>
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold tabular-nums ${
-                            isValidSpin
-                              ? 'bg-emerald-500/15 border border-emerald-400/35 text-emerald-300'
-                              : 'bg-violet-500/15 border border-violet-400/35 text-violet-200'
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold tabular-nums shrink-0 ${
+                            isRejected
+                              ? 'bg-rose-500/15 border border-rose-400/35 text-rose-300'
+                              : isValidSpin
+                                ? 'bg-emerald-500/15 border border-emerald-400/35 text-emerald-300'
+                                : 'bg-violet-500/15 border border-violet-400/35 text-violet-200'
                           }`}
                         >
-                          {isValidSpin
-                            ? 'Valid Referral · +1 Spin'
-                            : isId
-                              ? `${mins}m ${secs}d / ${targetMin}m`
-                              : `${mins}m ${secs}s / ${targetMin}m`}
+                          {isRejected
+                            ? isId
+                              ? 'Ditolak · Anti-Cheat'
+                              : 'Rejected · Anti-Cheat'
+                            : isValidSpin
+                              ? 'Valid Referral · +1 Spin'
+                              : isId
+                                ? `Masuk · ${mins}m ${secs}d / ${targetMin}m`
+                                : `Joined · ${mins}m ${secs}s / ${targetMin}m`}
                         </span>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-violet-950/90 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isValidSpin ? 'bg-emerald-400' : 'bg-gradient-to-r from-violet-500 to-fuchsia-500'
-                          }`}
-                          style={{ width: `${Math.max(4, pct)}%` }}
-                        />
-                      </div>
+                      {isRejected ? (
+                        <p className="text-[11px] text-rose-200/80">
+                          {ref.suspiciousReason ||
+                            (isId
+                              ? 'Terdeteksi perangkat/browser yang sama dengan akun pengundang.'
+                              : 'Detected same device/browser as inviter.')}
+                        </p>
+                      ) : (
+                        <div className="w-full h-1.5 rounded-full bg-violet-950/90 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isValidSpin ? 'bg-emerald-400' : 'bg-gradient-to-r from-violet-500 to-fuchsia-500'
+                            }`}
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -2975,12 +3560,30 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             </h2>
 
             {wallet?.hasReferrer ? (
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex items-center gap-2.5 text-xs text-emerald-200">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div
+                className={`rounded-xl p-4 flex items-start gap-2.5 text-xs border ${
+                  wallet.referredByStatus === 'rejected_fraud'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                }`}
+              >
+                {wallet.referredByStatus === 'rejected_fraud' ? (
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                )}
                 <span>
-                  {isId
-                    ? `Akun sudah terhubung ke kode ${wallet.referredByCode || 'pengundang'}.`
-                    : `Connected to inviter code ${wallet.referredByCode || ''}.`}
+                  {wallet.referredByStatus === 'rejected_fraud'
+                    ? isId
+                      ? `Kode ${wallet.referredByCode || ''} ditolak oleh sistem anti-cheat${wallet.referredByReason ? ` (${wallet.referredByReason})` : ''}.`
+                      : `Code ${wallet.referredByCode || ''} was rejected by anti-cheat.`
+                    : wallet.referredByStatus === 'qualified'
+                      ? isId
+                        ? `Akun terhubung ke kode ${wallet.referredByCode || 'pengundang'} · Status Valid (+1 Spin sudah terkirim ke pengundang).`
+                        : `Connected to inviter code ${wallet.referredByCode || ''} · Qualified (+1 Spin granted).`
+                      : isId
+                        ? `Akun sudah masuk & terhubung ke kode ${wallet.referredByCode || 'pengundang'}. Tonton video aktif ${referralSpinQualifyMinutes} menit agar pengundang mendapat +1 Spin.`
+                        : `Connected to inviter code ${wallet.referredByCode || ''}. Watch ${referralSpinQualifyMinutes} min actively to award +1 Spin.`}
                 </span>
               </div>
             ) : (
@@ -3010,6 +3613,96 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               </form>
             )}
           </section>
+        </div>
+      )}
+
+      {/* Jackpot Celebration Modal (3 GRAM, 10 GRAM JACKPOT, 100 GRAM MEGA JACKPOT) */}
+      {jackpotCelebration && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+        >
+          <div
+            className={`relative w-full max-w-sm overflow-hidden rounded-2xl border p-6 text-center space-y-4 ${
+              jackpotCelebration.segmentId === 'gram_100'
+                ? 'bg-gradient-to-b from-[#3A0B0B] via-[#1B091D] to-[#0D0519] border-amber-300 jackpot-modal-glow'
+                : jackpotCelebration.segmentId === 'gram_10'
+                  ? 'bg-gradient-to-b from-[#2B1907] via-[#190A2B] to-[#0D0519] border-yellow-300 jackpot-modal-glow'
+                  : 'bg-gradient-to-b from-[#241608] via-[#160B2A] to-[#0D0519] border-yellow-400/80'
+            }`}
+          >
+            {(jackpotCelebration.segmentId === 'gram_10' ||
+              jackpotCelebration.segmentId === 'gram_100') && (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                {JACKPOT_CONFETTI_ITEMS.map((c, idx) => (
+                  <span
+                    key={idx}
+                    className="jackpot-confetti-piece absolute top-0 w-2 h-3 rounded-sm"
+                    style={
+                      {
+                        left: c.left,
+                        backgroundColor: c.bg,
+                        '--confetti-x': c.x,
+                        '--confetti-dur': c.dur,
+                        '--confetti-delay': c.delay,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setJackpotCelebration(null)}
+              aria-label={isId ? 'Tutup modal jackpot' : 'Close jackpot modal'}
+              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="relative z-10 mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-600 text-amber-950 flex items-center justify-center shadow-[0_0_24px_rgba(250,204,21,0.6)]">
+              {jackpotCelebration.segmentId === 'gram_100' ? (
+                <Crown className="w-8 h-8" />
+              ) : (
+                <Trophy className="w-8 h-8" />
+              )}
+            </div>
+
+            <div className="relative z-10 space-y-1.5">
+              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-amber-300">
+                {jackpotCelebration.segmentId === 'gram_100'
+                  ? 'MEGA JACKPOT'
+                  : jackpotCelebration.segmentId === 'gram_10'
+                    ? 'JACKPOT'
+                    : 'JACKPOT REWARD'}
+              </p>
+              <h3 className="text-2xl font-black text-white tracking-tight">
+                {jackpotCelebration.segmentId === 'gram_100'
+                  ? 'MEGA JACKPOT 100 GRAM!'
+                  : jackpotCelebration.segmentId === 'gram_10'
+                    ? 'JACKPOT 10 GRAM!'
+                    : 'JACKPOT 3 GRAM!'}
+              </h3>
+              <p className="text-sm font-bold text-amber-200 tabular-nums">
+                {`+${formatGramDisplay(jackpotCelebration.gramAmount)} GRAM`}
+              </p>
+              <p className="text-xs text-violet-100/85 tabular-nums pt-1">
+                {isId
+                  ? `Saldo baru kamu: ${formatGramDisplay(jackpotCelebration.newBalance)} GRAM`
+                  : `Your new balance: ${formatGramDisplay(jackpotCelebration.newBalance)} GRAM`}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setJackpotCelebration(null)}
+              className="relative z-10 w-full min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-amber-950 font-black text-xs uppercase tracking-wider hover:brightness-110"
+            >
+              {isId ? 'Mantap, Lanjutkan' : 'Awesome, Continue'}
+            </button>
+          </div>
         </div>
       )}
     </div>

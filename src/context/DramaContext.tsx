@@ -16,6 +16,7 @@ import {
   loginWithEmail,
   preloadGoogleAuth,
   registerWithEmail,
+  shouldClearPendingReferralReason,
   signInWithRealGoogle,
   signOutRealGoogle,
   type GoogleAuthResult,
@@ -936,6 +937,11 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           const data = (await res.json()) as {
             ok?: boolean;
             gmailLoginCount?: number;
+            referralBindResult?: {
+              bound?: boolean;
+              status?: string;
+              reason?: string;
+            } | null;
             user?: {
               displayName?: string;
               bio?: string;
@@ -950,6 +956,13 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
               isVip?: boolean;
             } | null;
           };
+          if (
+            data.referralBindResult &&
+            (data.referralBindResult.bound ||
+              shouldClearPendingReferralReason(data.referralBindResult.reason))
+          ) {
+            clearPendingReferralCode();
+          }
           if (typeof data.gmailLoginCount === 'number') {
             setGmailLoginCount(Math.max(0, Math.floor(data.gmailLoginCount)));
           } else if (isLoginEvent) {
@@ -1297,7 +1310,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const bindPendingReferralIfAny = useCallback(async () => {
     const pendingRef = getPendingReferralCode();
-    if (!pendingRef) return;
+    if (!pendingRef) return null;
     try {
       const res = await fetch('/api/referrals/bind', {
         method: 'POST',
@@ -1308,16 +1321,22 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           deviceFingerprint: getClientDeviceFingerprint(),
         }),
       });
-      if (!res.ok) return;
       const data = (await res.json().catch(() => null)) as {
         bound?: boolean;
+        status?: string;
         reason?: string;
+        code?: string;
       } | null;
-      if (data && (data.bound || data.reason)) {
+      if (res.status >= 500 || res.status === 429 || data?.code === 'DATABASE_UNAVAILABLE' || data?.reason === 'db_unavailable') {
+        return { bound: false, reason: 'db_unavailable' };
+      }
+      if (data && (data.bound || shouldClearPendingReferralReason(data.reason))) {
         clearPendingReferralCode();
       }
+      return data;
     } catch {
       // Retry on next session check
+      return null;
     }
   }, [getAuthHeaders]);
 
@@ -1375,9 +1394,14 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
             setMovieListItemsRaw(cachedUserMovies);
           }
           if (!popupLoginInFlightRef.current) {
-            void syncUserStreak(mapped, { isLoginEvent: false });
+            void syncUserStreak(mapped, { isLoginEvent: false }).finally(() => {
+              if (!cancelled && getPendingReferralCode()) {
+                void bindPendingReferralIfAny();
+              }
+            });
+          } else if (getPendingReferralCode()) {
+            void bindPendingReferralIfAny();
           }
-          void bindPendingReferralIfAny();
           void hydrateUserLibraryFromPostgres(mapped.uid);
         } else {
           activeActorUidRef.current = null;
@@ -1864,9 +1888,12 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
           : EMPTY_STREAK;
       setStreak(resolvedStreak);
 
-      if (result.referralBindResult) {
+      if (
+        result.referralBindResult?.bound ||
+        shouldClearPendingReferralReason(result.referralBindResult?.reason)
+      ) {
         clearPendingReferralCode();
-      } else {
+      } else if (getPendingReferralCode()) {
         void bindPendingReferralIfAny();
       }
       void hydrateUserLibraryFromPostgres(mapped.uid);

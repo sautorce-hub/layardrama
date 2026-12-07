@@ -23,16 +23,19 @@ export interface ServerAuthenticatedUser {
   referralCode?: string;
 }
 
+export interface ReferralBindOutcome {
+  bound: boolean;
+  status?: 'pending_watch' | 'qualified' | 'rejected_fraud';
+  reason?: string;
+}
+
 export interface GoogleAuthResult {
   sessionToken: string | null;
   user: ServerAuthenticatedUser;
   gmailLoginCount: number;
   antiCheatBlocked?: boolean;
   antiCheatReason?: string;
-  referralBindResult?: {
-    bound: boolean;
-    reason?: string;
-  };
+  referralBindResult?: ReferralBindOutcome;
 }
 
 interface GoogleTokenClientResponse {
@@ -226,15 +229,48 @@ export function extractReferralCodeFromCurrentUrl(): string {
   if (typeof window === 'undefined') return '';
   try {
     const params = new URLSearchParams(window.location.search);
-    const refDirect = normalizeReferralCodeValue(params.get('ref'));
+    const refDirect = normalizeReferralCodeValue(
+      params.get('ref') || params.get('referral')
+    );
     if (refDirect) return refDirect;
+
     const startRaw =
       params.get('tgWebAppStartParam') ||
       params.get('startapp') ||
       params.get('start') ||
+      (
+        window as Window & {
+          Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string } } };
+        }
+      ).Telegram?.WebApp?.initDataUnsafe?.start_param ||
       '';
     const parsedStart = parseTelegramStartParam(startRaw);
     if (parsedStart.referralCode) return parsedStart.referralCode;
+
+    const rawHash = (window.location.hash || '').replace(/^#/, '');
+    if (rawHash) {
+      const hashQueryIdx = rawHash.indexOf('?');
+      const hashQueryStr =
+        hashQueryIdx >= 0
+          ? rawHash.slice(hashQueryIdx + 1)
+          : rawHash.includes('=')
+          ? rawHash
+          : '';
+      if (hashQueryStr) {
+        const hashParams = new URLSearchParams(hashQueryStr);
+        const hashRef = normalizeReferralCodeValue(
+          hashParams.get('ref') || hashParams.get('referral')
+        );
+        if (hashRef) return hashRef;
+        const hashStart =
+          hashParams.get('tgWebAppStartParam') ||
+          hashParams.get('startapp') ||
+          hashParams.get('start') ||
+          '';
+        const parsedHashStart = parseTelegramStartParam(hashStart);
+        if (parsedHashStart.referralCode) return parsedHashStart.referralCode;
+      }
+    }
   } catch {
     // Ignore
   }
@@ -274,28 +310,12 @@ export function getClientDeviceFingerprint(): string {
 export function captureReferralCodeFromUrl(): string {
   if (typeof window === 'undefined') return '';
   try {
-    const params = new URLSearchParams(window.location.search);
-    const refParam = normalizeReferralCodeValue(params.get('ref'));
-    if (refParam) {
-      localStorage.setItem(PENDING_REF_STORAGE_KEY, refParam);
-      return refParam;
+    const extracted = extractReferralCodeFromCurrentUrl();
+    if (extracted) {
+      localStorage.setItem(PENDING_REF_STORAGE_KEY, extracted);
+      return extracted;
     }
-    const startRaw =
-      params.get('tgWebAppStartParam') ||
-      params.get('startapp') ||
-      params.get('start') ||
-      (
-        window as Window & {
-          Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string } } };
-        }
-      ).Telegram?.WebApp?.initDataUnsafe?.start_param ||
-      '';
-    const parsedStart = parseTelegramStartParam(startRaw);
-    if (parsedStart.referralCode) {
-      localStorage.setItem(PENDING_REF_STORAGE_KEY, parsedStart.referralCode);
-      return parsedStart.referralCode;
-    }
-    return normalizeReferralCodeValue(localStorage.getItem(PENDING_REF_STORAGE_KEY));
+    return getPendingReferralCode();
   } catch {
     return '';
   }
@@ -304,10 +324,7 @@ export function captureReferralCodeFromUrl(): string {
 export function getPendingReferralCode(): string {
   if (typeof window === 'undefined') return '';
   try {
-    const val = (localStorage.getItem(PENDING_REF_STORAGE_KEY) || '')
-      .trim()
-      .toUpperCase();
-    return /^(?:LD|KD)[A-F0-9]{6,12}$/.test(val) ? val : '';
+    return normalizeReferralCodeValue(localStorage.getItem(PENDING_REF_STORAGE_KEY));
   } catch {
     return '';
   }
@@ -319,6 +336,66 @@ export function clearPendingReferralCode(): void {
     localStorage.removeItem(PENDING_REF_STORAGE_KEY);
   } catch {
     // Ignore
+  }
+}
+
+const TERMINAL_REFERRAL_REASONS = new Set([
+  'already_referred',
+  'self_referral',
+  'invalid_code',
+  'account_not_new',
+  'rejected_fraud',
+  'fraud_signal_match',
+]);
+
+export function shouldClearPendingReferralReason(reason?: string | null): boolean {
+  if (!reason) return false;
+  return TERMINAL_REFERRAL_REASONS.has(reason.trim().toLowerCase());
+}
+
+export function formatReferralBindReasonMessage(
+  reason?: string | null,
+  isId = true
+): string {
+  const key = (reason || '').trim().toLowerCase();
+  switch (key) {
+    case 'invalid_code':
+      return isId
+        ? 'Kode referral tidak ditemukan atau formatnya salah.'
+        : 'Referral code was not found or has an invalid format.';
+    case 'self_referral':
+      return isId
+        ? 'Tidak bisa memakai kode referral milik akun sendiri.'
+        : 'You cannot apply your own referral code.';
+    case 'already_referred':
+      return isId
+        ? 'Akun ini sudah terhubung ke kode referral sebelumnya.'
+        : 'This account is already linked to an inviter referral code.';
+    case 'account_not_new':
+      return isId
+        ? 'Akun sudah memiliki riwayat tontonan lama, hanya akun baru yang bisa dihubungkan.'
+        : 'Only new accounts without prior watch history can bind a referral code.';
+    case 'fraud_signal_match':
+    case 'rejected_fraud':
+      return isId
+        ? 'Referral ditolak karena terdeteksi memakai perangkat/browser yang sama dengan pengundang.'
+        : 'Referral was rejected because the same device or browser profile was detected.';
+    case 'daily_limit':
+      return isId
+        ? 'Kuota referral harian pengundang sudah penuh. Coba lagi besok.'
+        : 'The inviter reached their daily referral quota. Try again tomorrow.';
+    case 'weekly_limit':
+      return isId
+        ? 'Kuota referral mingguan pengundang sudah penuh.'
+        : 'The inviter reached their weekly referral quota.';
+    case 'db_unavailable':
+      return isId
+        ? 'Koneksi database sedang sibuk. Sistem akan mencoba menghubungkan ulang otomatis.'
+        : 'Database is temporarily busy. We will retry linking your referral automatically.';
+    default:
+      return isId
+        ? 'Kode referral gagal dihubungkan. Silakan coba lagi.'
+        : 'Failed to bind referral code. Please try again.';
   }
 }
 
@@ -481,10 +558,7 @@ export async function exchangeGoogleCredentialWithBackend(payload: {
     gmailLoginCount?: number;
     antiCheatBlocked?: boolean;
     antiCheatReason?: string;
-    referralBindResult?: {
-      bound: boolean;
-      reason?: string;
-    };
+    referralBindResult?: ReferralBindOutcome;
   };
 
   if (!res.ok || !data.ok || !data.user) {
@@ -569,10 +643,7 @@ export async function loginWithEmail(payload: {
     gmailLoginCount?: number;
     antiCheatBlocked?: boolean;
     antiCheatReason?: string;
-    referralBindResult?: {
-      bound: boolean;
-      reason?: string;
-    };
+    referralBindResult?: ReferralBindOutcome;
   };
 
   if (!res.ok || !data.ok || !data.user) {
@@ -627,10 +698,7 @@ export async function registerWithEmail(payload: {
     gmailLoginCount?: number;
     antiCheatBlocked?: boolean;
     antiCheatReason?: string;
-    referralBindResult?: {
-      bound: boolean;
-      reason?: string;
-    };
+    referralBindResult?: ReferralBindOutcome;
   };
 
   if (!res.ok || !data.ok || !data.user) {
@@ -872,10 +940,7 @@ export async function authenticateTelegramMiniApp(
     error?: string;
     reason?: string;
     sessionToken?: string;
-    referralBindResult?: {
-      bound: boolean;
-      reason?: string;
-    } | null;
+    referralBindResult?: ReferralBindOutcome | null;
     user?: ServerAuthenticatedUser & {
       telegramId?: number | null;
       telegramUsername?: string;
@@ -904,6 +969,49 @@ export async function fetchTelegramWallet(bearerToken?: string | null) {
     throw new Error(data.error || 'Failed to load Mini App wallet.');
   }
   return data.wallet;
+}
+
+export interface WebReferralSummaryPayload {
+  referralCode: string;
+  referralSpinQualifySeconds: number;
+  referralSpinRewardTickets: number;
+  hasReferrer: boolean;
+  referredBy: {
+    status: 'pending_watch' | 'qualified' | 'rejected_fraud';
+    referralCode: string;
+    suspiciousReason?: string;
+    createdAt: string;
+  } | null;
+  verifiedWatchSeconds: number;
+  todayWatchSeconds: number;
+  stats: {
+    totalInvited: number;
+    pendingCount: number;
+    validSpinCount: number;
+    rejectedCount: number;
+    totalSpinsEarned: number;
+  };
+  referrals: import('../types/drama').MiniAppReferralItem[];
+}
+
+export async function fetchReferralSummaryApi(
+  bearerToken?: string | null
+): Promise<WebReferralSummaryPayload> {
+  const res = await fetch('/api/referrals/me', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: buildTgHeaders(bearerToken, false),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    referralSummary?: WebReferralSummaryPayload;
+  };
+  if (!res.ok || !data.ok || !data.referralSummary) {
+    throw new Error(data.error || 'Failed to load referral summary.');
+  }
+  return data.referralSummary;
 }
 
 export function isTelegramMiniAppContext(): boolean {

@@ -98,6 +98,7 @@ import {
   API_DETAIL_CACHE_TTL_MS,
   attachLiveBadgesToItems,
   type CachedDramaItem,
+  type HomeCatalogPayload,
   clearHomeCatalogCache,
   fetchSpecializedCategoryFeed,
   findDramaBySlugInHomeCache,
@@ -266,6 +267,12 @@ import {
   notifyAdminTelegramNewUser,
   notifyAdminTelegramReferralQualified,
 } from './server/telegramNotify.ts';
+import {
+  buildFallbackInitialHomePayload,
+  buildSsrHomeShellProps,
+  injectHomePreloadsIntoHtml,
+  renderSsrHomeShellMarkup,
+} from './server/ssrHome.ts';
 import type {
   LanguageCode,
   LanguagePreference,
@@ -2751,6 +2758,12 @@ interface SsrRelatedLink {
   title: string;
   slug: string;
   provider: string;
+  bookId?: string;
+  cover?: string;
+  description?: string;
+  chapterCount?: number;
+  tags?: string[];
+  isVip?: boolean;
 }
 
 const SSR_CATALOG_PAGE_SIZE = 72;
@@ -4576,264 +4589,30 @@ interface SsrSectionCatalogItem {
   status?: string;
 }
 
+function serializeInlineScriptJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function buildSsrHomeRootHtml(
   ssrLang: LanguageCode,
   description: string,
-  featured?: HomeSsrFeaturedData
-): string {
-  const brandOrigin = DEFAULT_SITE_ORIGIN;
-  const homeCopyMap: Record<
-    LanguageCode,
-    {
-      h1: string;
-      home: string;
-      explore: string;
-      movies: string;
-      providers: string;
-      trending: string;
-      latest: string;
-      vip: string;
-      popularProviders: string;
-      curatedGenres: string;
-      popularTitle: string;
-    }
-  > = {
-    id: {
-      h1: 'LayarDrama — Nonton Drama Pendek, Serial Asia &amp; Film Sub Indo Gratis Tanpa Iklan',
-      home: 'Beranda LayarDrama',
-      explore: 'Jelajahi Semua Drama',
-      movies: 'Film &amp; Serial HD',
-      providers: 'Direktori Provider',
-      trending: 'Drama Trending',
-      latest: 'Rilis Terbaru',
-      vip: 'Koleksi VIP',
-      popularProviders: 'Platform &amp; Provider Populer',
-      curatedGenres: 'Streaming Drama Asia, Genre &amp; Koleksi Pilihan',
-      popularTitle: 'Nonton Drama Pendek Sub Indo &amp; Film Populer di LayarDrama',
-    },
-    en: {
-      h1: 'LayarDrama — Watch Short Dramas, Asian Series &amp; HD Movies Ad-Free',
-      home: 'LayarDrama Home',
-      explore: 'Explore All Dramas',
-      movies: 'HD Movies &amp; Cinema',
-      providers: 'Providers Directory',
-      trending: 'Trending Short Dramas',
-      latest: 'Latest Releases',
-      vip: 'VIP Selection',
-      popularProviders: 'Popular Drama Providers',
-      curatedGenres: 'Curated Genres &amp; Collections',
-      popularTitle: 'Popular Short Dramas &amp; Movies on LayarDrama',
-    },
-    cn: {
-      h1: 'LayarDrama — 免费无广告高清观看热门竖屏短剧、亚洲剧集与院线电影',
-      home: 'LayarDrama 首页',
-      explore: '探索全部短剧',
-      movies: '高清电影与剧集',
-      providers: '片源平台大全',
-      trending: '今日热播榜单',
-      latest: '最新上线',
-      vip: 'VIP 尊享专区',
-      popularProviders: '热门短剧片源平台',
-      curatedGenres: '精选题材与合集',
-      popularTitle: 'LayarDrama 热门短剧与电影推荐',
-    },
-    vi: {
-      h1: 'LayarDrama — Xem Phim Ngắn Dọc, Phim Bộ Châu Á &amp; Phim Lẻ HD Miễn Phí',
-      home: 'Trang chủ LayarDrama',
-      explore: 'Khám phá Tất cả Phim',
-      movies: 'Phim Chiếu Rạp HD',
-      providers: 'Danh bạ Nguồn phim',
-      trending: 'Phim Ngắn Thịnh Hành',
-      latest: 'Mới Phát Hành',
-      vip: 'Tuyển chọn VIP',
-      popularProviders: 'Nền tảng Phim Ngắn Phổ biến',
-      curatedGenres: 'Thể loại &amp; Bộ sưu tập Chọn lọc',
-      popularTitle: 'Phim Ngắn &amp; Phim Lẻ Nổi Bật trên LayarDrama',
-    },
-    es: {
-      h1: 'LayarDrama — Ver Dramas Cortos, Series Asiáticas y Películas HD Sin Anuncios',
-      home: 'Inicio LayarDrama',
-      explore: 'Explorar Todos los Dramas',
-      movies: 'Películas y Cine HD',
-      providers: 'Directorio de Plataformas',
-      trending: 'Dramas en Tendencia',
-      latest: 'Últimos Estrenos',
-      vip: 'Selección VIP',
-      popularProviders: 'Plataformas Populares de Dramas',
-      curatedGenres: 'Géneros y Colecciones Destacadas',
-      popularTitle: 'Dramas Cortos y Películas Populares en LayarDrama',
-    },
-    ko: {
-      h1: 'LayarDrama — 숏드라마, 아시아 시리즈 및 HD 영화 광고 없이 무료 감상',
-      home: 'LayarDrama 홈',
-      explore: '전체 드라마 탐색',
-      movies: 'HD 영화 &amp; 시네마',
-      providers: '플랫폼 디렉터리',
-      trending: '인기 숏드라마',
-      latest: '최신 공개작',
-      vip: 'VIP 셀렉션',
-      popularProviders: '인기 드라마 플랫폼',
-      curatedGenres: '추천 장르 &amp; 컬렉션',
-      popularTitle: 'LayarDrama 인기 숏드라마 &amp; 영화',
-    },
-    ja: {
-      h1: 'LayarDrama — ショートドラマ・アジアドラマ・HD映画を広告なしで無料視聴',
-      home: 'LayarDrama ホーム',
-      explore: 'すべてのドラマを探す',
-      movies: 'HD映画＆シネマ',
-      providers: '配信元一覧',
-      trending: '人気ショートドラマ',
-      latest: '新着リリース',
-      vip: 'VIPセレクション',
-      popularProviders: '人気のドラマ配信元',
-      curatedGenres: '注目ジャンル＆特集',
-      popularTitle: 'LayarDrama 人気のショートドラマ＆映画',
-    },
-    th: {
-      h1: 'LayarDrama — ดูมินิซีรีส์แนวตั้ง ซีรีส์เอเชีย และหนัง HD ฟรีไม่มีโฆษณา',
-      home: 'หน้าแรก LayarDrama',
-      explore: 'สำรวจซีรีส์ทั้งหมด',
-      movies: 'ภาพยนตร์ HD',
-      providers: 'รวมแพลตฟอร์ม',
-      trending: 'มินิซีรีส์ยอดนิยม',
-      latest: 'มาใหม่ล่าสุด',
-      vip: 'คอลเลกชัน VIP',
-      popularProviders: 'แพลตฟอร์มซีรีส์ยอดนิยม',
-      curatedGenres: 'แนวเรื่องและคอลเลกชันแนะนำ',
-      popularTitle: 'มินิซีรีส์และภาพยนตร์ยอดนิยมบน LayarDrama',
-    },
-    ms: {
-      h1: 'LayarDrama — Tonton Drama Pendek, Siri Asia &amp; Filem HD Tanpa Iklan',
-      home: 'Utama LayarDrama',
-      explore: 'Teroka Semua Drama',
-      movies: 'Filem &amp; Pawagam HD',
-      providers: 'Direktori Platform',
-      trending: 'Drama Pendek Trending',
-      latest: 'Keluaran Terkini',
-      vip: 'Pilihan VIP',
-      popularProviders: 'Platform Drama Popular',
-      curatedGenres: 'Genre &amp; Koleksi Pilihan',
-      popularTitle: 'Drama Pendek &amp; Filem Popular di LayarDrama',
-    },
-    tl: {
-      h1: 'LayarDrama — Manood ng Short Dramas, Asian Series at HD Movies Nang Walang Ads',
-      home: 'LayarDrama Home',
-      explore: 'Mag-explore ng Lahat ng Drama',
-      movies: 'HD Movies at Cinema',
-      providers: 'Direktoryo ng Platform',
-      trending: 'Trending Short Dramas',
-      latest: 'Pinakabagong Labas',
-      vip: 'VIP Selection',
-      popularProviders: 'Sikat na Drama Platforms',
-      curatedGenres: 'Mga Piling Genre at Koleksyon',
-      popularTitle: 'Sikat na Short Dramas at Pelikula sa LayarDrama',
-    },
+  featured?: HomeSsrFeaturedData,
+  initialHome?: HomeCatalogPayload | null
+): { html: string; shellProps: ReturnType<typeof buildSsrHomeShellProps> } {
+  const shellProps = buildSsrHomeShellProps(
+    ssrLang,
+    description,
+    featured,
+    initialHome
+  );
+  return {
+    html: renderSsrHomeShellMarkup(shellProps),
+    shellProps,
   };
-  const hCopy = homeCopyMap[ssrLang] || homeCopyMap.en;
-  const topProviders = [
-    { name: 'DramaBox V2', slug: 'dramaboxv2' },
-    { name: 'NetShort', slug: 'netshort' },
-    { name: 'MeloLo V2', slug: 'melolov2' },
-    { name: 'AnyReel', slug: 'anyreel' },
-    { name: 'ReelShort V2', slug: 'reelshortv2' },
-    { name: 'GoodShort', slug: 'goodshort' },
-    { name: 'DramaWave', slug: 'dramawave' },
-    { name: 'FreeReels', slug: 'freereels' },
-    { name: 'AnimeX', slug: 'animex' },
-    { name: 'FlickReels', slug: 'flickreels' },
-    { name: 'ShortMax', slug: 'shortmax' },
-    { name: 'FlexTV', slug: 'flextv' },
-  ];
-  const featuredItemsHtml =
-    featured && (featured.dramas.length > 0 || featured.movies.length > 0)
-      ? `<section aria-label="${hCopy.popularTitle}"><h2>${hCopy.popularTitle}</h2><ul>${featured.dramas
-          .slice(0, SSR_CATALOG_PAGE_SIZE)
-          .map(
-            (d) =>
-              `<li><a href="${brandOrigin}/${getProviderRouteSlug(d.provider)}/detail/${encodeURIComponent(d.slug)}">${escapeHtmlAttr(d.title)}</a></li>`
-          )
-          .join('')}${featured.movies
-          .slice(0, 12)
-          .map(
-            (m) =>
-              `<li><a href="${brandOrigin}/movie/detail/${encodeURIComponent(m.slug)}">${escapeHtmlAttr(m.title)}</a></li>`
-          )
-          .join('')}</ul><p><a href="${brandOrigin}/explore?page=2">${escapeHtmlAttr(hCopy.explore)} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a> · <a href="${brandOrigin}/trending?page=2">${escapeHtmlAttr(hCopy.trending)} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a> · <a href="${brandOrigin}/latest?page=2">${escapeHtmlAttr(hCopy.latest)} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></p></section>`
-      : '';
-
-  const homeSpotlightPool: SsrRelatedLink[] = [
-    ...(featured?.dramas ?? []),
-    ...(featured?.spotlightCandidates ?? []),
-  ];
-  const homeEditorialHtml =
-    ssrLang === 'id'
-      ? `<section aria-label="Sorotan Drama Pendek Pilihan">
-      <h2>${escapeHtmlAttr(HOME_EDITORIAL_INTRO_ID.heading)}</h2>
-      <h3>${escapeHtmlAttr(HOME_EDITORIAL_INTRO_ID.subheading)}</h3>
-      <p>${escapeHtmlAttr(HOME_EDITORIAL_INTRO_ID.description)}</p>
-      ${HOME_EDITORIAL_SPOTLIGHTS.map((item) => {
-        const matched = findMatchingCatalogItem(item.title, homeSpotlightPool);
-        const targetHref = matched
-          ? `${brandOrigin}/${getProviderRouteSlug(matched.provider)}/detail/${encodeURIComponent(matched.slug)}`
-          : `${brandOrigin}/explore?q=${encodeURIComponent(item.title)}`;
-        return `<article>
-        <a href="${escapeHtmlAttr(targetHref)}">
-          <h2>${escapeHtmlAttr(item.title)}</h2>
-          <p>${escapeHtmlAttr(item.description)}</p>
-          <span>Tonton Sekarang &rarr;</span>
-        </a>
-      </article>`;
-      }).join('\n      ')}
-    </section>`
-      : '';
-
-  return `<main class="max-w-6xl mx-auto px-4 py-8 text-[#FAFAFA]">
-    <header>
-      <h1>${hCopy.h1}</h1>
-      <p>${escapeHtmlAttr(description)}</p>
-    </header>
-    <nav aria-label="Main Categories">
-      <ul>
-        <li><a href="${brandOrigin}/">${hCopy.home}</a></li>
-        <li><a href="${brandOrigin}/explore">${hCopy.explore}</a></li>
-        <li><a href="${brandOrigin}/movies">${hCopy.movies}</a></li>
-        <li><a href="${brandOrigin}/providers">${hCopy.providers}</a></li>
-        <li><a href="${brandOrigin}/trending">${hCopy.trending}</a></li>
-        <li><a href="${brandOrigin}/latest">${hCopy.latest}</a></li>
-        <li><a href="${brandOrigin}/vip">${hCopy.vip}</a></li>
-        <li><a href="${brandOrigin}/explore?page=2">${hCopy.explore} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></li>
-        <li><a href="${brandOrigin}/trending?page=2">${hCopy.trending} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></li>
-        <li><a href="${brandOrigin}/latest?page=2">${hCopy.latest} (${ssrLang === 'id' ? 'Halaman 2' : 'Page 2'})</a></li>
-      </ul>
-    </nav>
-    <nav aria-label="Drama Providers">
-      <h2>${hCopy.popularProviders}</h2>
-      <ul>${topProviders
-        .map(
-          (p) =>
-            `<li><a href="${brandOrigin}/provider/${p.slug}">${escapeHtmlAttr(p.name)}</a></li>`
-        )
-        .join('')}</ul>
-    </nav>
-    <nav aria-label="Genres">
-      <h2>${hCopy.curatedGenres}</h2>
-      <ul>${CURATED_PROGRAMMATIC_PAGES.slice(0, 8)
-        .map((g) => {
-          const ssrDict = getDictionary(ssrLang);
-          return `<li><a href="${brandOrigin}/genre/${encodeURIComponent(g.slug)}">${escapeHtmlAttr(getLocalizedSubMenuLabel(g.slug, ssrDict, g.label))}</a></li>`;
-        })
-        .join('')}</ul>
-    </nav>
-    <nav aria-label="${ssrLang === 'id' ? 'Sub-Menu Kategori &amp; Kata Kunci' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}">
-      <h2>${ssrLang === 'id' ? 'Sub-Menu Kategori Nonton Drama Pendek &amp; Drama Pendek Sub Indo' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}</h2>
-      <ul>${KEYWORD_SUBMENU_PAGES.map((k) => {
-        const ssrDict = getDictionary(ssrLang);
-        return `<li><a href="${brandOrigin}/sub-menu/${encodeURIComponent(k.slug)}">${escapeHtmlAttr(getLocalizedSubMenuLabel(k.slug, ssrDict, k.label))}</a></li>`;
-      }).join('')}</ul>
-    </nav>
-    ${featuredItemsHtml}
-    ${homeEditorialHtml}
-  </main>`;
 }
 
 interface SsrPaginationMeta {
@@ -4860,7 +4639,8 @@ function injectPageMetadataIntoHtml(
   ssrLang: LanguageCode,
   homeFeatured?: HomeSsrFeaturedData,
   sectionItems?: SsrSectionCatalogItem[],
-  pagination?: SsrPaginationMeta
+  pagination?: SsrPaginationMeta,
+  initialHome?: HomeCatalogPayload | null
 ): string {
   const brandOrigin = DEFAULT_SITE_ORIGIN;
   const ogImage = `${brandOrigin}${DEFAULT_OG_IMAGE_PATH}`;
@@ -5161,10 +4941,17 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
   );
 
   if (page === 'home') {
-    return injectRootSsrMarkup(
-      withHead,
-      buildSsrHomeRootHtml(ssrLang, meta.description, homeFeatured)
+    const { html: homeRootHtml, shellProps } = buildSsrHomeRootHtml(
+      ssrLang,
+      meta.description,
+      homeFeatured,
+      initialHome
     );
+    const shellScript = `<script>window.__INITIAL_SSR_SHELL__=${serializeInlineScriptJson(
+      shellProps
+    )};</script>`;
+    const withShellHead = withHead.replace('</head>', `${shellScript}\n  </head>`);
+    return injectRootSsrMarkup(withShellHead, homeRootHtml);
   }
   if (!isPrivatePage) {
     const renderedSectionList =
@@ -8013,14 +7800,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         secSignal && hasBlockingAntiCheatRiskFlag(secSignal.riskFlag)
       );
 
-      const pendingRefCode = cleanText(req.body?.referralCode);
-      const referralBindResult = pendingRefCode
+      const rawPendingRefCode = cleanText(req.body?.referralCode);
+      const parsedPendingRef = parseTelegramStartParam(rawPendingRefCode).referralCode ||
+        rawPendingRefCode.toUpperCase().replace(/^REF_/i, '');
+      const referralBindResult = parsedPendingRef
         ? await bindReferralForUserInDb({
             refereeUid: uid,
-            referralCode: pendingRefCode,
+            referralCode: parsedPendingRef,
             ...secHashes,
             displayName: synced?.displayName || displayName,
-          }).catch(() => null)
+          }).catch((err) => {
+            console.warn(
+              '[ReferralBind] google auth bind failed:',
+              err instanceof Error ? err.message : String(err)
+            );
+            return { bound: false as const, reason: 'db_unavailable' as const };
+          })
         : null;
 
       if (isNewUser) {
@@ -8029,7 +7824,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           email,
           displayName: synced?.displayName || displayName,
           authMethod: 'Google',
-          referralCodeApplied: pendingRefCode || undefined,
+          referralCodeApplied: parsedPendingRef || undefined,
           referralBound: Boolean(referralBindResult?.bound),
           referralBindReason: referralBindResult?.reason,
         }).catch(() => {});
@@ -8055,6 +7850,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
+                status: 'status' in referralBindResult ? referralBindResult.status : undefined,
                 reason: referralBindResult.reason,
               },
             }
@@ -8147,14 +7943,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         secSignal && hasBlockingAntiCheatRiskFlag(secSignal.riskFlag)
       );
 
-      const pendingRefCode = cleanText(req.body?.referralCode);
-      const referralBindResult = pendingRefCode
+      const rawPendingRefCode = cleanText(req.body?.referralCode);
+      const parsedPendingRef = parseTelegramStartParam(rawPendingRefCode).referralCode ||
+        rawPendingRefCode.toUpperCase().replace(/^REF_/i, '');
+      const referralBindResult = parsedPendingRef
         ? await bindReferralForUserInDb({
             refereeUid: dbUser.uid,
-            referralCode: pendingRefCode,
+            referralCode: parsedPendingRef,
             ...secHashes,
             displayName: dbUser.displayName,
-          }).catch(() => null)
+          }).catch((err) => {
+            console.warn(
+              '[ReferralBind] email register bind failed:',
+              err instanceof Error ? err.message : String(err)
+            );
+            return { bound: false as const, reason: 'db_unavailable' as const };
+          })
         : null;
 
       const dbCount = await getUniqueGmailLoginCountFromDb().catch(() => null);
@@ -8166,7 +7970,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         email: dbUser.email,
         displayName: dbUser.displayName,
         authMethod: 'Email',
-        referralCodeApplied: pendingRefCode || undefined,
+        referralCodeApplied: parsedPendingRef || undefined,
         referralBound: Boolean(referralBindResult?.bound),
         referralBindReason: referralBindResult?.reason,
       }).catch(() => {});
@@ -8191,6 +7995,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
+                status: 'status' in referralBindResult ? referralBindResult.status : undefined,
                 reason: referralBindResult.reason,
               },
             }
@@ -8267,14 +8072,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         secSignal && hasBlockingAntiCheatRiskFlag(secSignal.riskFlag)
       );
 
-      const pendingRefCode = cleanText(req.body?.referralCode);
-      const referralBindResult = pendingRefCode
+      const rawPendingRefCode = cleanText(req.body?.referralCode);
+      const parsedPendingRef = parseTelegramStartParam(rawPendingRefCode).referralCode ||
+        rawPendingRefCode.toUpperCase().replace(/^REF_/i, '');
+      const referralBindResult = parsedPendingRef
         ? await bindReferralForUserInDb({
             refereeUid: dbUser.uid,
-            referralCode: pendingRefCode,
+            referralCode: parsedPendingRef,
             ...secHashes,
             displayName: dbUser.displayName,
-          }).catch(() => null)
+          }).catch((err) => {
+            console.warn(
+              '[ReferralBind] email login bind failed:',
+              err instanceof Error ? err.message : String(err)
+            );
+            return { bound: false as const, reason: 'db_unavailable' as const };
+          })
         : null;
 
       const dbCount = await getUniqueGmailLoginCountFromDb().catch(() => null);
@@ -8301,6 +8114,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
+                status: 'status' in referralBindResult ? referralBindResult.status : undefined,
                 reason: referralBindResult.reason,
               },
             }
@@ -8560,14 +8374,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         secSignal && hasBlockingAntiCheatRiskFlag(secSignal.riskFlag)
       );
 
-      const pendingRefCode = cleanText(req.body?.referralCode);
-      const referralBindResult = pendingRefCode
+      const rawPendingRefCode = cleanText(req.body?.referralCode);
+      const parsedPendingRef = parseTelegramStartParam(rawPendingRefCode).referralCode ||
+        rawPendingRefCode.toUpperCase().replace(/^REF_/i, '');
+      const referralBindResult = parsedPendingRef
         ? await bindReferralForUserInDb({
             refereeUid: uid,
-            referralCode: pendingRefCode,
+            referralCode: parsedPendingRef,
             ...secHashes,
             displayName: synced?.displayName || displayName,
-          }).catch(() => null)
+          }).catch((err) => {
+            console.warn(
+              '[ReferralBind] users/sync bind failed:',
+              err instanceof Error ? err.message : String(err)
+            );
+            return { bound: false as const, reason: 'db_unavailable' as const };
+          })
         : null;
 
       if (isNewUser) {
@@ -8576,7 +8398,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           email,
           displayName: synced?.displayName || displayName,
           authMethod: uid.startsWith('google_') ? 'Google' : 'Email',
-          referralCodeApplied: pendingRefCode || undefined,
+          referralCodeApplied: parsedPendingRef || undefined,
           referralBound: Boolean(referralBindResult?.bound),
           referralBindReason: referralBindResult?.reason,
         }).catch(() => {});
@@ -8595,6 +8417,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ? {
               referralBindResult: {
                 bound: referralBindResult.bound,
+                status: 'status' in referralBindResult ? referralBindResult.status : undefined,
                 reason: referralBindResult.reason,
               },
             }
@@ -8814,8 +8637,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         return;
       }
 
-      const referralCode = cleanText(req.body?.referralCode);
-      if (!referralCode) {
+      const rawReferralCode = cleanText(req.body?.referralCode);
+      const normalizedRefCode =
+        parseTelegramStartParam(rawReferralCode).referralCode ||
+        rawReferralCode.toUpperCase().replace(/^REF_/i, '');
+      if (!normalizedRefCode) {
         res.status(400).json({ ok: false, error: 'Referral code is required' });
         return;
       }
@@ -8829,7 +8655,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
       const result = await bindReferralForUserInDb({
         refereeUid: session.uid,
-        referralCode,
+        referralCode: normalizedRefCode,
         ...secHashes,
         displayName: session.displayName,
       });
@@ -9242,20 +9068,27 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       }).catch(() => null);
 
       const parsedStart = parseTelegramStartParam(verification.startParam);
-      const explicitRefCode = cleanText(req.body?.referralCode)
-        .toUpperCase()
-        .replace(/^REF_/i, '');
-      const candidateRefCode =
-        (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(explicitRefCode) ? explicitRefCode : '') ||
-        parsedStart.referralCode ||
-        '';
+      const rawBodyRef = cleanText(req.body?.referralCode);
+      const parsedBodyRef =
+        parseTelegramStartParam(rawBodyRef).referralCode ||
+        rawBodyRef.toUpperCase().replace(/^REF_/i, '');
+      const explicitRefCode = /^(?:LD|KD)[A-F0-9]{6,12}$/.test(parsedBodyRef)
+        ? parsedBodyRef
+        : '';
+      const candidateRefCode = parsedStart.referralCode || explicitRefCode || '';
       const referralBindResult = /^(?:LD|KD)[A-F0-9]{6,12}$/.test(candidateRefCode)
         ? await bindReferralForUserInDb({
             refereeUid: tgAccount.uid,
             referralCode: candidateRefCode,
             ...secHashes,
             displayName: tgAccount.displayName,
-          }).catch(() => null)
+          }).catch((err) => {
+            console.warn(
+              '[ReferralBind] tg/auth bind failed:',
+              err instanceof Error ? err.message : String(err)
+            );
+            return { bound: false as const, reason: 'db_unavailable' as const };
+          })
         : null;
 
       if (tgAccount.isNewUser) {
@@ -9292,6 +9125,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         referralBindResult: referralBindResult
           ? {
               bound: referralBindResult.bound,
+              status: 'status' in referralBindResult ? referralBindResult.status : undefined,
               reason: referralBindResult.reason,
             }
           : null,
@@ -13094,10 +12928,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           const pushHomeCandidate = (raw: Record<string, unknown>) => {
             const title = cleanText(raw.title ?? raw.bookName);
             const provider = cleanText(raw.provider, 'DramaBoxV2');
+            const bookId = cleanText(raw.bookId ?? raw.drama_id ?? raw.id);
             const slug = resolveCanonicalDramaSlug({
               title,
               slug: cleanText(raw.slug),
-              bookId: cleanText(raw.bookId ?? raw.id),
+              bookId,
               provider,
             });
             if (!title || !isValidSitemapSlug(slug)) return;
@@ -13106,7 +12941,23 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             if (seenDramaUrl.has(key)) return;
             seenDramaUrl.add(key);
             const list = byProvider.get(provSlug) || [];
-            list.push({ title, slug, provider });
+            const rawTags = Array.isArray(raw.tags)
+              ? raw.tags
+              : Array.isArray(raw.genres)
+                ? raw.genres
+                : [];
+            list.push({
+              title,
+              slug,
+              provider,
+              bookId: bookId || undefined,
+              cover: cleanText(raw.cover ?? raw.poster ?? raw.coverHz) || undefined,
+              description: cleanText(raw.description ?? raw.synopsis) || undefined,
+              chapterCount:
+                Number(raw.chapterCount ?? raw.chapter_count ?? raw.episodes) || undefined,
+              tags: rawTags.map((t) => cleanText(t)).filter(Boolean).slice(0, 4),
+              isVip: Boolean(raw.isVip ?? raw.is_vip),
+            });
             byProvider.set(provSlug, list);
           };
 
@@ -13123,6 +12974,21 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             ...(peekHome?.heroSpotlights ?? []),
           ]) {
             pushHomeCandidate(h as unknown as Record<string, unknown>);
+          }
+
+          if (
+            !initialHomeSsr ||
+            ((initialHomeSsr.heroSpotlights?.length ?? 0) === 0 &&
+              (initialHomeSsr.trendingTop?.length ?? 0) === 0 &&
+              (initialHomeSsr.catalogGrid?.length ?? 0) === 0)
+          ) {
+            const fallbackPayload = buildFallbackInitialHomePayload(ssrLang, [
+              ...catalogFallback.items,
+              ...(cachedDramasRes.dramas as unknown as Array<Record<string, unknown>>),
+            ]);
+            if (fallbackPayload) {
+              initialHomeSsr = fallbackPayload;
+            }
           }
 
           // Round-robin across providers so major providers (melolov2, dramaboxv2, animex, etc.) are represented
@@ -13173,7 +13039,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'home',
           '/',
           ssrLang,
-          homeFeatured
+          homeFeatured,
+          undefined,
+          undefined,
+          initialHomeSsr
         );
         if (!initialHomeSsr || initialHomeSsr.stale) {
           const token = getMolaToken();
@@ -13182,11 +13051,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           }
         }
         if (initialHomeSsr) {
-          const homeBootstrapScript = `<script>window.__INITIAL_HOME__=${JSON.stringify(
-            initialHomeSsr
-          ).replace(/<\/script>/gi, '<\\/script>')};</script>`;
+          const homeJson = serializeInlineScriptJson(initialHomeSsr);
+          const homeBootstrapScript = `<script>window.__INITIAL_HOME__=${homeJson};window.__INITIAL_DATA__={home:window.__INITIAL_HOME__};</script>`;
           html = html.replace('</head>', `${homeBootstrapScript}\n  </head>`);
         }
+        html = injectHomePreloadsIntoHtml(html);
       } else if (
         lowerCleanPath === '/search' ||
         lowerCleanPath === '/login' ||

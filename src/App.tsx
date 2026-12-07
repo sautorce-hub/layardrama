@@ -86,6 +86,10 @@ import {
   isTelegramMiniAppContext,
 } from './config/auth';
 import {
+  hasActiveTelegramJoinSuppression,
+  isCrawlerUserAgent,
+} from './utils/tgJoinPopup';
+import {
   DEFAULT_SITE_ORIGIN,
   getDictionary,
   getLanguageMeta,
@@ -390,6 +394,11 @@ const SeoLandingPage = lazyWithRetry(() =>
 const TelegramReferralRedirectModal = lazyWithRetry(() =>
   import('./components/TelegramReferralRedirectModal').then((m) => ({
     default: m.TelegramReferralRedirectModal,
+  }))
+);
+const TelegramJoinPopup = lazyWithRetry(() =>
+  import('./components/TelegramJoinPopup').then((m) => ({
+    default: m.TelegramJoinPopup,
   }))
 );
 
@@ -1556,6 +1565,69 @@ export default function App() {
       return '';
     }
   });
+  const [tgJoinPopupOpen, setTgJoinPopupOpen] = useState(false);
+  const hadReferralOnEntryRef = useRef<boolean>(
+    Boolean(urlReferralPopupCode) ||
+      (typeof window !== 'undefined' && Boolean(extractReferralCodeFromCurrentUrl()))
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (
+      hadReferralOnEntryRef.current ||
+      urlReferralPopupCode ||
+      playerState ||
+      activeTab === 'tg' ||
+      isTelegramMiniAppContext() ||
+      isCrawlerUserAgent(window.navigator?.userAgent) ||
+      /^(?:\/tg\b|.*\/watch\/)/i.test(window.location.pathname) ||
+      /[?&]watch=/i.test(window.location.search) ||
+      hasActiveTelegramJoinSuppression()
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let rafId = 0;
+    let timerId: number | undefined;
+
+    const scheduleAfterPaint = () => {
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        const adModalPresent = Boolean(
+          document.querySelector(
+            '[aria-labelledby="kd-episode-support-title"], [data-ad-progress="true"]'
+          )
+        );
+        if (
+          adModalPresent ||
+          document.body.dataset.playerOpen === 'true' ||
+          hasActiveTelegramJoinSuppression()
+        ) {
+          return;
+        }
+        setTgJoinPopupOpen(true);
+      }, 2000);
+    };
+
+    if (typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(() => {
+        if (!cancelled) scheduleAfterPaint();
+      });
+    } else {
+      scheduleAfterPaint();
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [activeTab, playerState, urlReferralPopupCode]);
 
   useEffect(() => {
     setMobileAvatarBroken(false);
@@ -6232,6 +6304,20 @@ export default function App() {
           />
         </Suspense>
       )}
+      {tgJoinPopupOpen &&
+        !playerState &&
+        !urlReferralPopupCode &&
+        !authModalOpen &&
+        !helpModalOpen &&
+        activeTab !== 'tg' &&
+        !isTelegramMiniAppContext() && (
+          <Suspense fallback={null}>
+            <TelegramJoinPopup
+              language={language}
+              onClose={() => setTgJoinPopupOpen(false)}
+            />
+          </Suspense>
+        )}
       <PWAInstallBanner hidden={Boolean(playerState)} />
       <OfflineIndicator />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

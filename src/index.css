@@ -250,6 +250,40 @@
   will-change: transform, opacity;
 }
 
+@keyframes jackpotConfettiFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) rotate(0deg) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-x, 12px), 240px, 0) rotate(520deg) scale(1);
+  }
+}
+
+.jackpot-confetti-piece {
+  animation: jackpotConfettiFall var(--confetti-dur, 2.4s) cubic-bezier(0.2, 0.65, 0.3, 1) infinite;
+  animation-delay: var(--confetti-delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes jackpotPulseGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 26px rgba(250, 204, 21, 0.38), 0 0 60px rgba(234, 179, 8, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 42px rgba(250, 204, 21, 0.65), 0 0 84px rgba(239, 68, 68, 0.28);
+  }
+}
+
+.jackpot-modal-glow {
+  animation: jackpotPulseGlow 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

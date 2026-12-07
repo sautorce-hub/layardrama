@@ -1,7 +1,8 @@
-import React from 'react';
-import { createRoot } from 'react-dom/client';
+import React, { startTransition, useEffect, useState } from 'react';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { SsrHomeShell, type SsrHomeShellProps } from './components/SsrHomeShell.tsx';
 import { DramaProvider } from './context/DramaContext.tsx';
 import {
   getDictionary,
@@ -9,6 +10,13 @@ import {
   readLanguageFromClientCookies,
 } from './i18n/helpers.ts';
 import './index.css';
+
+declare global {
+  interface Window {
+    __INITIAL_SSR_SHELL__?: SsrHomeShellProps;
+    __INITIAL_DATA__?: unknown;
+  }
+}
 
 function isDynamicImportError(error: unknown): boolean {
   const msg =
@@ -200,10 +208,48 @@ try {
   // Ignore service worker security/storage restrictions in Incognito or embedded contexts
 }
 
-createRoot(document.getElementById('root')!).render(
-  <RootErrorBoundary>
-    <DramaProvider>
-      <App />
-    </DramaProvider>
-  </RootErrorBoundary>
+const HydratedHomeGate: React.FC<{ shellProps: SsrHomeShellProps }> = ({
+  shellProps,
+}) => {
+  const [appReady, setAppReady] = useState(false);
+
+  useEffect(() => {
+    startTransition(() => {
+      setAppReady(true);
+    });
+  }, []);
+
+  if (!appReady) {
+    return <SsrHomeShell {...shellProps} />;
+  }
+
+  return (
+    <RootErrorBoundary>
+      <DramaProvider>
+        <App />
+      </DramaProvider>
+    </RootErrorBoundary>
+  );
+};
+
+const rootEl = document.getElementById('root')!;
+const hasHydratableHomeShell = Boolean(
+  rootEl.firstElementChild?.getAttribute('data-ssr-hydrate') === 'home' &&
+    typeof window !== 'undefined' &&
+    window.__INITIAL_SSR_SHELL__
 );
+
+if (hasHydratableHomeShell && window.__INITIAL_SSR_SHELL__) {
+  hydrateRoot(
+    rootEl,
+    <HydratedHomeGate shellProps={window.__INITIAL_SSR_SHELL__} />
+  );
+} else {
+  createRoot(rootEl).render(
+    <RootErrorBoundary>
+      <DramaProvider>
+        <App />
+      </DramaProvider>
+    </RootErrorBoundary>
+  );
+}

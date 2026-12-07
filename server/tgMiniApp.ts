@@ -10,6 +10,8 @@ import {
   getTelegramBotUsername,
   getTelegramChannelUrl,
   getTelegramChannelUsername,
+  JACKPOT_SEGMENT_ROLL_UNITS,
+  SPIN_ROLL_SCALE,
   SPIN_SEGMENTS,
   type SpinRewardType,
   type SpinSegmentConfig,
@@ -87,6 +89,8 @@ export interface MiniAppReferralItem {
   spinQualifiedAt: string | null;
   spinsAwarded: number;
   status: string;
+  riskFlag?: string;
+  suspiciousReason?: string;
   createdAt: string;
 }
 
@@ -156,6 +160,9 @@ export interface TelegramWalletSummary {
   referralCode: string;
   hasReferrer: boolean;
   referredByCode: string | null;
+  referredByStatus: 'pending_watch' | 'qualified' | 'rejected_fraud' | null;
+  referredByReason: string | null;
+  referredByCreatedAt: string | null;
   spinTickets: number;
   gramBalanceMicros: number;
   gramBalance: number;
@@ -169,7 +176,10 @@ export interface TelegramWalletSummary {
   referralSpinQualifySeconds: number;
   referralStats: {
     totalInvited: number;
+    pendingCount: number;
     validSpinCount: number;
+    qualifiedCount: number;
+    rejectedCount: number;
     totalSpinsEarned: number;
   };
   referrals: MiniAppReferralItem[];
@@ -269,24 +279,176 @@ export function verifyTelegramWebAppInitData(
   }
 }
 
-export function pickSpinSegmentServerSide(
-  segments: readonly SpinSegmentConfig[] = SPIN_SEGMENTS
-): { segment: SpinSegmentConfig; segmentIndex: number } {
-  const weights = segments.map((s) => Math.max(0, Math.floor(s.weight)));
-  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  if (totalWeight <= 0) {
-    return { segment: segments[0], segmentIndex: 0 };
-  }
-  const roll = crypto.randomInt(0, totalWeight);
-  let cursor = 0;
-  for (let i = 0; i < segments.length; i += 1) {
-    cursor += weights[i];
-    if (roll < cursor) {
-      return { segment: segments[i], segmentIndex: i };
+export interface PickSpinSegmentOptions {
+  excludedSegmentIds?: ReadonlySet<string> | readonly string[];
+  rollOverride?: number;
+  randomIntFn?: (min: number, max: number) => number;
+}
+
+const JACKPOT_ROLL_ORDER = ['gram_100', 'gram_10', 'gram_3'] as const;
+
+export function buildSpinRollTable(
+  segments: readonly SpinSegmentConfig[] = SPIN_SEGMENTS,
+  excludedSegmentIds?: ReadonlySet<string> | readonly string[]
+): Array<{ segment: SpinSegmentConfig; segmentIndex: number; units: number }> {
+  const excludedSet =
+    excludedSegmentIds instanceof Set
+      ? excludedSegmentIds
+      : new Set(excludedSegmentIds || []);
+
+  const jackpotLookup = new Map<string, number>();
+  let totalAllJackpotUnits = 0;
+  let baseWeightSum = 0;
+
+  for (const seg of segments) {
+    if (Object.prototype.hasOwnProperty.call(JACKPOT_SEGMENT_ROLL_UNITS, seg.id)) {
+      const units = JACKPOT_SEGMENT_ROLL_UNITS[seg.id as keyof typeof JACKPOT_SEGMENT_ROLL_UNITS];
+      jackpotLookup.set(seg.id, units);
+      totalAllJackpotUnits += units;
+    } else if (seg.weight > 0) {
+      baseWeightSum += Math.max(0, Math.round(seg.weight));
     }
   }
-  const lastIdx = Math.max(0, segments.length - 1);
-  return { segment: segments[lastIdx], segmentIndex: lastIdx };
+
+  const remainingForBase = Math.max(0, SPIN_ROLL_SCALE - totalAllJackpotUnits);
+  const effectiveBaseSum = Math.max(1, baseWeightSum);
+
+  interface WeightedCandidate {
+    segment: SpinSegmentConfig;
+    segmentIndex: number;
+    isJackpot: boolean;
+    scaledNumerator: bigint;
+  }
+
+  const orderedCandidates: WeightedCandidate[] = [];
+
+  // Put jackpots first in deterministic roll order: gram_100 (0), gram_10 (1..1000), gram_3 (1001..3000)
+  for (const jpId of JACKPOT_ROLL_ORDER) {
+    const segIdx = segments.findIndex((s) => s.id === jpId);
+    if (segIdx === -1 || excludedSet.has(jpId)) continue;
+    const units = jackpotLookup.get(jpId) || 0;
+    if (units <= 0) continue;
+    orderedCandidates.push({
+      segment: segments[segIdx],
+      segmentIndex: segIdx,
+      isJackpot: true,
+      scaledNumerator: BigInt(units) * BigInt(effectiveBaseSum),
+    });
+  }
+
+  // Append remaining (non-jackpot or custom) eligible segments in segment order
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
+    if (excludedSet.has(seg.id)) continue;
+    if (jackpotLookup.has(seg.id)) continue;
+    const w = Math.max(0, Math.round(seg.weight));
+    if (w <= 0) continue;
+    orderedCandidates.push({
+      segment: seg,
+      segmentIndex: i,
+      isJackpot: false,
+      scaledNumerator: BigInt(w) * BigInt(remainingForBase),
+    });
+  }
+
+  if (orderedCandidates.length === 0) {
+    return segments.length > 0
+      ? [{ segment: segments[0], segmentIndex: 0, units: SPIN_ROLL_SCALE }]
+      : [];
+  }
+
+  const totalNumerator = orderedCandidates.reduce(
+    (sum, c) => sum + c.scaledNumerator,
+    0n
+  );
+
+  const allocations = orderedCandidates.map((c, orderIdx) => {
+    const exact = c.scaledNumerator * BigInt(SPIN_ROLL_SCALE);
+    const floorUnits = Number(exact / totalNumerator);
+    const remainder = exact % totalNumerator;
+    return {
+      orderIdx,
+      segment: c.segment,
+      segmentIndex: c.segmentIndex,
+      isJackpot: c.isJackpot,
+      units: floorUnits,
+      remainder,
+    };
+  });
+
+  const assignedTotal = allocations.reduce((sum, a) => sum + a.units, 0);
+  const leftover = SPIN_ROLL_SCALE - assignedTotal;
+
+  if (leftover > 0) {
+    const byRemainder = [...allocations].sort((a, b) => {
+      // Never inflate jackpot odds due to remainder rounding when redistributing excluded jackpots
+      if (a.isJackpot !== b.isJackpot) return a.isJackpot ? 1 : -1;
+      if (b.remainder !== a.remainder) return b.remainder > a.remainder ? 1 : -1;
+      return a.orderIdx - b.orderIdx;
+    });
+    for (let i = 0; i < leftover; i += 1) {
+      byRemainder[i % byRemainder.length].units += 1;
+    }
+  }
+
+  return allocations.map((a) => ({
+    segment: a.segment,
+    segmentIndex: a.segmentIndex,
+    units: a.units,
+  }));
+}
+
+let cachedDefaultSpinRollTable: Array<{
+  segment: SpinSegmentConfig;
+  segmentIndex: number;
+  units: number;
+}> | null = null;
+
+export function pickSpinSegmentServerSide(
+  segments: readonly SpinSegmentConfig[] = SPIN_SEGMENTS,
+  options?: PickSpinSegmentOptions
+): { segment: SpinSegmentConfig; segmentIndex: number; roll: number } {
+  const hasExclusions =
+    options?.excludedSegmentIds instanceof Set
+      ? options.excludedSegmentIds.size > 0
+      : Array.isArray(options?.excludedSegmentIds) && options.excludedSegmentIds.length > 0;
+
+  let table: Array<{ segment: SpinSegmentConfig; segmentIndex: number; units: number }>;
+  if (segments === SPIN_SEGMENTS && !hasExclusions) {
+    if (!cachedDefaultSpinRollTable) {
+      cachedDefaultSpinRollTable = buildSpinRollTable(SPIN_SEGMENTS);
+    }
+    table = cachedDefaultSpinRollTable;
+  } else {
+    table = buildSpinRollTable(segments, options?.excludedSegmentIds);
+  }
+  if (table.length === 0) {
+    return { segment: segments[0], segmentIndex: 0, roll: 0 };
+  }
+
+  const rawRoll =
+    typeof options?.rollOverride === 'number' && Number.isFinite(options.rollOverride)
+      ? Math.max(0, Math.min(SPIN_ROLL_SCALE - 1, Math.floor(options.rollOverride)))
+      : (options?.randomIntFn ?? crypto.randomInt)(0, SPIN_ROLL_SCALE);
+
+  let cursor = 0;
+  for (const entry of table) {
+    cursor += entry.units;
+    if (rawRoll < cursor) {
+      return {
+        segment: entry.segment,
+        segmentIndex: entry.segmentIndex,
+        roll: rawRoll,
+      };
+    }
+  }
+
+  const lastEntry = table[table.length - 1];
+  return {
+    segment: lastEntry.segment,
+    segmentIndex: lastEntry.segmentIndex,
+    roll: rawRoll,
+  };
 }
 
 interface PreviewWalletUser {
@@ -641,6 +803,9 @@ export async function getTelegramWalletSummary(
         referralCode: buildReferralCodeForUser(rec.uid),
         hasReferrer: false,
         referredByCode: null,
+        referredByStatus: null,
+        referredByReason: null,
+        referredByCreatedAt: null,
         spinTickets: rec.spinTickets,
         gramBalanceMicros: rec.gramBalanceMicros,
         gramBalance: microsToGram(rec.gramBalanceMicros),
@@ -654,7 +819,10 @@ export async function getTelegramWalletSummary(
         referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
         referralStats: {
           totalInvited: previewValidRefs,
+          pendingCount: 0,
           validSpinCount: previewValidRefs,
+          qualifiedCount: previewValidRefs,
+          rejectedCount: 0,
           totalSpinsEarned: previewValidRefs,
         },
         referrals: [],
@@ -750,6 +918,8 @@ export async function getTelegramWalletSummary(
         id: string;
         referee_uid: string;
         status: string;
+        risk_flag: string | null;
+        suspicious_reason: string | null;
         watch_seconds: number | null;
         spin_reward_granted: boolean | null;
         spin_reward_granted_at: Date | null;
@@ -758,6 +928,7 @@ export async function getTelegramWalletSummary(
         verified_watch_seconds: number | null;
       }>(
         `SELECT r.id, r.referee_uid, r.status,
+                r.risk_flag, r.suspicious_reason,
                 COALESCE(r.watch_seconds, 0) AS watch_seconds,
                 COALESCE(r.spin_reward_granted, FALSE) AS spin_reward_granted,
                 r.spin_reward_granted_at, r.created_at,
@@ -768,13 +939,27 @@ export async function getTelegramWalletSummary(
          LEFT JOIN watch_telemetry t ON t.user_id = r.referee_uid
          WHERE r.referrer_uid = $1
          ORDER BY r.created_at DESC
-         LIMIT 30`,
+         LIMIT 50`,
         [userId]
-      ).catch(() => ({ rows: [] })),
-      client.query<{ referral_code: string }>(
-        `SELECT referral_code FROM referrals WHERE referee_uid = $1 LIMIT 1`,
+      ).catch((err) => {
+        console.warn('[PostgreSQL] referrals list query warning:', sanitizeDbErrorMessage(err));
+        return { rows: [] };
+      }),
+      client.query<{
+        referral_code: string;
+        status: string;
+        suspicious_reason: string | null;
+        created_at: Date | string;
+      }>(
+        `SELECT referral_code, status, suspicious_reason, created_at
+         FROM referrals
+         WHERE referee_uid = $1
+         LIMIT 1`,
         [userId]
-      ).catch(() => ({ rows: [] })),
+      ).catch((err) => {
+        console.warn('[PostgreSQL] referredBy query warning:', sanitizeDbErrorMessage(err));
+        return { rows: [] };
+      }),
       client.query<{ today_watch_seconds: number; today_date_key: string }>(
         `SELECT today_watch_seconds, today_date_key FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
         [userId]
@@ -795,13 +980,24 @@ export async function getTelegramWalletSummary(
         `SELECT milestone_count FROM referral_milestone_spin_logs WHERE user_id = $1 ORDER BY milestone_count ASC`,
         [userId]
       ).catch(() => ({ rows: [] })),
-      client.query<{ total_invited: number; valid_spin_count: number }>(
-        `SELECT COUNT(*)::int AS total_invited,
-                COUNT(*) FILTER (WHERE COALESCE(spin_reward_granted, FALSE) = TRUE)::int AS valid_spin_count
+      client.query<{
+        active_invited: number;
+        pending_count: number;
+        valid_spin_count: number;
+        rejected_count: number;
+      }>(
+        `SELECT
+                COUNT(*) FILTER (WHERE status IN ('pending_watch', 'qualified'))::int AS active_invited,
+                COUNT(*) FILTER (WHERE status = 'pending_watch' AND COALESCE(spin_reward_granted, FALSE) = FALSE)::int AS pending_count,
+                COUNT(*) FILTER (WHERE COALESCE(spin_reward_granted, FALSE) = TRUE OR status = 'qualified')::int AS valid_spin_count,
+                COUNT(*) FILTER (WHERE status = 'rejected_fraud')::int AS rejected_count
          FROM referrals
          WHERE referrer_uid = $1`,
         [userId]
-      ).catch(() => ({ rows: [] })),
+      ).catch((err) => {
+        console.warn('[PostgreSQL] refCounts query warning:', sanitizeDbErrorMessage(err));
+        return { rows: [] };
+      }),
     ]);
 
     const u = userRes.rows[0];
@@ -831,25 +1027,56 @@ export async function getTelegramWalletSummary(
             : null,
         spinsAwarded: granted ? cfg.referralSpinRewardTickets : 0,
         status: r.status,
+        ...(r.risk_flag ? { riskFlag: r.risk_flag } : {}),
+        ...(r.suspicious_reason ? { suspiciousReason: r.suspicious_reason } : {}),
         createdAt:
           r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
       };
     });
 
-    const referredByCode = referredByRes.rows[0]?.referral_code || null;
+    const referredByRow = referredByRes.rows[0] || null;
+    const referredByCode = referredByRow?.referral_code || null;
+    const referredByStatus =
+      referredByRow && ['pending_watch', 'qualified', 'rejected_fraud'].includes(referredByRow.status)
+        ? (referredByRow.status as 'pending_watch' | 'qualified' | 'rejected_fraud')
+        : referredByCode
+        ? 'pending_watch'
+        : null;
+    const referredByReason = referredByRow?.suspicious_reason || null;
+    const referredByCreatedAt = referredByRow?.created_at
+      ? referredByRow.created_at instanceof Date
+        ? referredByRow.created_at.toISOString()
+        : String(referredByRow.created_at)
+      : null;
+
     const watchTodayRow = watchTodayRes.rows[0];
     const todayWatchSeconds =
       watchTodayRow && watchTodayRow.today_date_key === todayKey
         ? Math.max(0, Number(watchTodayRow.today_watch_seconds) || 0)
         : 0;
 
-    const totalInvited = Math.max(
-      mappedReferrals.length,
-      Number(refCountsRes.rows[0]?.total_invited) || 0
+    const mappedPendingCount = mappedReferrals.filter(
+      (r) => r.status === 'pending_watch' && !r.spinRewardGranted
+    ).length;
+    const mappedValidCount = mappedReferrals.filter((r) => r.spinRewardGranted).length;
+    const mappedRejectedCount = mappedReferrals.filter(
+      (r) => r.status === 'rejected_fraud'
+    ).length;
+    const pendingCount = Math.max(
+      mappedPendingCount,
+      Number(refCountsRes.rows[0]?.pending_count) || 0
     );
     const validSpinCount = Math.max(
-      mappedReferrals.filter((r) => r.spinRewardGranted).length,
+      mappedValidCount,
       Number(refCountsRes.rows[0]?.valid_spin_count) || 0
+    );
+    const rejectedCount = Math.max(
+      mappedRejectedCount,
+      Number(refCountsRes.rows[0]?.rejected_count) || 0
+    );
+    const totalInvited = Math.max(
+      pendingCount + validSpinCount,
+      Number(refCountsRes.rows[0]?.active_invited) || 0
     );
     const claimedMilestoneSet = new Set(
       (milestoneRes.rows || [])
@@ -893,6 +1120,9 @@ export async function getTelegramWalletSummary(
       referralCode: u?.referral_code || buildReferralCodeForUser(userId),
       hasReferrer: Boolean(referredByCode),
       referredByCode,
+      referredByStatus,
+      referredByReason,
+      referredByCreatedAt,
       spinTickets: Math.max(0, Number(u?.spin_tickets) || 0),
       gramBalanceMicros,
       gramBalance: microsToGram(gramBalanceMicros),
@@ -906,7 +1136,10 @@ export async function getTelegramWalletSummary(
       referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
       referralStats: {
         totalInvited,
+        pendingCount,
         validSpinCount,
+        qualifiedCount: validSpinCount,
+        rejectedCount,
         totalSpinsEarned:
           validSpinCount * cfg.referralSpinRewardTickets + claimedMilestoneSet.size,
       },
@@ -955,7 +1188,12 @@ export async function getTelegramWalletSummary(
   }
 }
 
-export async function executeLuckySpin(input: { userId: string }): Promise<
+const JACKPOT_GLOBAL_30_DAYS_MS = 30 * 86_400_000;
+
+export async function executeLuckySpin(input: {
+  userId: string;
+  rollOverride?: number;
+}): Promise<
   | {
       ok: true;
       spin: SpinHistoryRecord;
@@ -972,6 +1210,11 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
       gramBalance: number;
     }
 > {
+  const wibTodayStart = getCanonicalResetPeriod().periodStartAt;
+  const thirtyDaysAgo = new Date(Date.now() - JACKPOT_GLOBAL_30_DAYS_MS);
+  const wibTodayStartMs = wibTodayStart.getTime();
+  const thirtyDaysAgoMs = thirtyDaysAgo.getTime();
+
   const activePool = await resolveActiveMiniAppPool();
   if (!activePool) {
     return withPreviewLock(() => {
@@ -986,7 +1229,33 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
           gramBalance: microsToGram(rec.gramBalanceMicros),
         };
       }
-      const { segment, segmentIndex } = pickSpinSegmentServerSide();
+
+      const excludedJackpots = new Set<string>();
+      for (const u of Object.values(store.users)) {
+        for (const item of u.spinHistory || []) {
+          const ts = Date.parse(item.createdAt || '');
+          if (item.segmentId === 'gram_10' && Number.isFinite(ts) && ts >= wibTodayStartMs) {
+            excludedJackpots.add('gram_10');
+          }
+          if (item.segmentId === 'gram_100' && Number.isFinite(ts) && ts >= thirtyDaysAgoMs) {
+            excludedJackpots.add('gram_100');
+          }
+        }
+      }
+      for (const item of rec.spinHistory || []) {
+        const ts = Date.parse(item.createdAt || '');
+        if (item.segmentId === 'gram_10' && Number.isFinite(ts) && ts >= thirtyDaysAgoMs) {
+          excludedJackpots.add('gram_10');
+        }
+        if (item.segmentId === 'gram_100') {
+          excludedJackpots.add('gram_100');
+        }
+      }
+
+      const { segment, segmentIndex } = pickSpinSegmentServerSide(SPIN_SEGMENTS, {
+        excludedSegmentIds: excludedJackpots,
+        rollOverride: input.rollOverride,
+      });
       rec.spinTickets = Math.max(0, rec.spinTickets - 1 + (segment.spinsAwarded || 0));
       rec.gramBalanceMicros += segment.gramMicros || 0;
       const spin: SpinHistoryRecord = {
@@ -1059,8 +1328,62 @@ export async function executeLuckySpin(input: { userId: string }): Promise<
       };
     }
 
-    // Server-side authoritative RNG spin
-    const { segment, segmentIndex } = pickSpinSegmentServerSide();
+    // Check global + per-user jackpot quotas inside the same transaction
+    const quotaRes = await client.query<{
+      global_gram10_today: number;
+      global_gram100_30d: number;
+      user_gram10_30d: number;
+      user_gram100_lifetime: number;
+    }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE segment_id = 'gram_10' AND created_at >= $2)::int AS global_gram10_today,
+         COUNT(*) FILTER (WHERE segment_id = 'gram_100' AND created_at >= $3)::int AS global_gram100_30d,
+         COUNT(*) FILTER (WHERE user_id = $1 AND segment_id = 'gram_10' AND created_at >= $3)::int AS user_gram10_30d,
+         COUNT(*) FILTER (WHERE user_id = $1 AND segment_id = 'gram_100')::int AS user_gram100_lifetime
+       FROM spin_history
+       WHERE segment_id IN ('gram_10', 'gram_100')`,
+      [input.userId, wibTodayStart, thirtyDaysAgo]
+    );
+
+    const qRow = quotaRes.rows[0];
+    const excludedJackpots = new Set<string>();
+    if ((Number(qRow?.global_gram10_today) || 0) >= 1 || (Number(qRow?.user_gram10_30d) || 0) >= 1) {
+      excludedJackpots.add('gram_10');
+    }
+    if ((Number(qRow?.global_gram100_30d) || 0) >= 1 || (Number(qRow?.user_gram100_lifetime) || 0) >= 1) {
+      excludedJackpots.add('gram_100');
+    }
+
+    // Server-side authoritative RNG spin (billion-basis, independent per spin, no pity/boost)
+    let picked = pickSpinSegmentServerSide(SPIN_SEGMENTS, {
+      excludedSegmentIds: excludedJackpots,
+      rollOverride: input.rollOverride,
+    });
+
+    // Global cross-user concurrency safeguard for gram_10 / gram_100
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (picked.segment.id !== 'gram_10' && picked.segment.id !== 'gram_100') {
+        break;
+      }
+      const jpId = picked.segment.id;
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+        `jackpot_global:${jpId}`,
+      ]);
+      const globalRecheck = await client.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM spin_history WHERE segment_id = $1 AND created_at >= $2`,
+        [jpId, jpId === 'gram_10' ? wibTodayStart : thirtyDaysAgo]
+      );
+      if ((Number(globalRecheck.rows[0]?.cnt) || 0) >= 1) {
+        excludedJackpots.add(jpId);
+        picked = pickSpinSegmentServerSide(SPIN_SEGMENTS, {
+          excludedSegmentIds: excludedJackpots,
+        });
+      } else {
+        break;
+      }
+    }
+
+    const { segment, segmentIndex } = picked;
     const spinNetDelta = -1 + Math.max(0, segment.spinsAwarded || 0);
     const gramDelta = Math.max(0, segment.gramMicros || 0);
 
