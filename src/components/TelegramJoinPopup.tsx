@@ -20,7 +20,9 @@ import {
   TG_JOIN_POPUP_STORAGE_KEY,
   TG_JOIN_SEEN_TTL_MS,
   hasActiveTelegramJoinSuppression,
+  isBotOrAutomatedBrowser,
   isCrawlerUserAgent,
+  markTelegramJoinPopupShownToday,
   persistTelegramJoinPopupState,
   type TelegramJoinDismissAction,
 } from '../utils/tgJoinPopup';
@@ -32,7 +34,9 @@ export {
   TG_JOIN_POPUP_STORAGE_KEY,
   TG_JOIN_SEEN_TTL_MS,
   hasActiveTelegramJoinSuppression,
+  isBotOrAutomatedBrowser,
   isCrawlerUserAgent,
+  markTelegramJoinPopupShownToday,
   persistTelegramJoinPopupState,
   type TelegramJoinDismissAction,
 };
@@ -193,16 +197,20 @@ export const TelegramJoinPopup: React.FC<TelegramJoinPopupProps> = ({
     [botUsername]
   );
 
+  if (isBotOrAutomatedBrowser()) {
+    return null;
+  }
+
   return (
     <div
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-labelledby="ld-tg-join-title"
       aria-describedby="ld-tg-join-desc"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleDismiss('closed');
       }}
-      className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center sm:p-6 bg-[#06020E]/85 backdrop-blur-md animate-in fade-in duration-150 font-['Plus_Jakarta_Sans',sans-serif]"
+      className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center sm:p-6 bg-[#06020E]/75 backdrop-blur-sm touch-pan-y animate-in fade-in duration-150 font-['Plus_Jakarta_Sans',sans-serif]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -245,9 +253,10 @@ export const TelegramJoinPopup: React.FC<TelegramJoinPopupProps> = ({
               type="button"
               onClick={() => handleDismiss('closed')}
               aria-label={copy.closeLabel}
-              className="inline-flex items-center justify-center w-10 h-10 -mt-1 -mr-1 rounded-full text-violet-200/75 hover:text-white hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              title={copy.closeLabel}
+              className="inline-flex items-center justify-center w-10 h-10 -mt-1 -mr-1 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white shadow-sm transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 

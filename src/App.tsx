@@ -87,7 +87,9 @@ import {
 } from './config/auth';
 import {
   hasActiveTelegramJoinSuppression,
+  isBotOrAutomatedBrowser,
   isCrawlerUserAgent,
+  markTelegramJoinPopupShownToday,
 } from './utils/tgJoinPopup';
 import {
   DEFAULT_SITE_ORIGIN,
@@ -1579,6 +1581,7 @@ export default function App() {
       playerState ||
       activeTab === 'tg' ||
       isTelegramMiniAppContext() ||
+      isBotOrAutomatedBrowser(window.navigator?.userAgent) ||
       isCrawlerUserAgent(window.navigator?.userAgent) ||
       /^(?:\/tg\b|.*\/watch\/)/i.test(window.location.pathname) ||
       /[?&]watch=/i.test(window.location.search) ||
@@ -1588,41 +1591,86 @@ export default function App() {
     }
 
     let cancelled = false;
-    let rafId = 0;
+    let opened = false;
+    let hasInteracted = false;
+    let loadListenerAttached = false;
     let timerId: number | undefined;
+    const mountedAt = Date.now();
 
-    const scheduleAfterPaint = () => {
-      timerId = window.setTimeout(() => {
-        if (cancelled) return;
-        const adModalPresent = Boolean(
-          document.querySelector(
-            '[aria-labelledby="kd-episode-support-title"], [data-ad-progress="true"]'
-          )
-        );
-        if (
-          adModalPresent ||
-          document.body.dataset.playerOpen === 'true' ||
-          hasActiveTelegramJoinSuppression()
-        ) {
-          return;
-        }
-        setTgJoinPopupOpen(true);
-      }, 2000);
+    const tryOpenPopup = () => {
+      if (cancelled || opened) return;
+      if (isBotOrAutomatedBrowser(window.navigator?.userAgent)) {
+        return;
+      }
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      const adModalPresent = Boolean(
+        document.querySelector(
+          '[aria-labelledby="kd-episode-support-title"], [data-ad-progress="true"]'
+        )
+      );
+      if (
+        adModalPresent ||
+        document.body.dataset.playerOpen === 'true' ||
+        hasActiveTelegramJoinSuppression()
+      ) {
+        return;
+      }
+      opened = true;
+      markTelegramJoinPopupShownToday();
+      setTgJoinPopupOpen(true);
     };
 
-    if (typeof window.requestAnimationFrame === 'function') {
-      rafId = window.requestAnimationFrame(() => {
-        if (!cancelled) scheduleAfterPaint();
-      });
+    const markInteracted = () => {
+      hasInteracted = true;
+    };
+
+    const onScroll = () => {
+      if (cancelled || opened) return;
+      if (
+        window.scrollY >= 160 &&
+        (hasInteracted || Date.now() - mountedAt >= 1500)
+      ) {
+        tryOpenPopup();
+      }
+    };
+
+    const startDeferredTrigger = () => {
+      if (cancelled || opened) return;
+      window.addEventListener('wheel', markInteracted, { passive: true });
+      window.addEventListener('touchmove', markInteracted, { passive: true });
+      window.addEventListener('pointerdown', markInteracted, { passive: true });
+      window.addEventListener('keydown', markInteracted, { passive: true });
+      window.addEventListener('scroll', onScroll, { passive: true });
+
+      timerId = window.setTimeout(() => {
+        tryOpenPopup();
+      }, 15_000);
+    };
+
+    const onWindowLoad = () => {
+      loadListenerAttached = false;
+      startDeferredTrigger();
+    };
+
+    if (document.readyState === 'complete') {
+      startDeferredTrigger();
     } else {
-      scheduleAfterPaint();
+      loadListenerAttached = true;
+      window.addEventListener('load', onWindowLoad, { once: true });
     }
 
     return () => {
       cancelled = true;
-      if (rafId && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(rafId);
+      if (loadListenerAttached) {
+        window.removeEventListener('load', onWindowLoad);
       }
+      window.removeEventListener('wheel', markInteracted);
+      window.removeEventListener('touchmove', markInteracted);
+      window.removeEventListener('pointerdown', markInteracted);
+      window.removeEventListener('keydown', markInteracted);
+      window.removeEventListener('scroll', onScroll);
       if (timerId !== undefined) {
         window.clearTimeout(timerId);
       }
@@ -6305,6 +6353,7 @@ export default function App() {
         </Suspense>
       )}
       {tgJoinPopupOpen &&
+        !isBotOrAutomatedBrowser() &&
         !playerState &&
         !urlReferralPopupCode &&
         !authModalOpen &&

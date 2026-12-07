@@ -5,7 +5,7 @@ import {
   type SsrHomeCardItem,
   type SsrHomeLinkItem,
   type SsrHomeShellProps,
-} from '../src/components/SsrHomeShell.tsx';
+} from '../src/components/SsrHomeShell.ts';
 import {
   DEFAULT_SITE_ORIGIN,
   formatProviderDisplayName,

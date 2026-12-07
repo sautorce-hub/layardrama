@@ -7,13 +7,22 @@ export type TelegramJoinDismissAction = 'joined' | 'already_joined' | 'closed';
 
 interface StoredJoinPopupState {
   v?: number;
-  action?: TelegramJoinDismissAction;
+  action?: TelegramJoinDismissAction | 'shown';
+  shownDate?: string;
   seenAt?: number;
   expiresAt?: number;
 }
 
 const CRAWLER_UA_RE =
-  /googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|facebookexternalhit|twitterbot|whatsapp|telegrambot|applebot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|crawler|spider|prerender|lighthouse/i;
+  /googlebot|google-inspectiontool|inspectiontool|googleother|google-read-aloud|adsbot-google|mediapartners-google|apis-google|storebot-google|duplexweb-google|bingbot|adidxbot|bingpreview|yandex|baiduspider|duckduckbot|slurp|sogou|exabot|facebot|facebookexternalhit|twitterbot|whatsapp|telegrambot|applebot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|oai-searchbot|perplexitybot|headlesschrome|phantomjs|playwright|puppeteer|selenium|webdriver|crawler|spider|prerender|lighthouse|pagespeed|gtmetrix/i;
+
+export function getLocalDateKey(now = Date.now()): string {
+  const d = new Date(now);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 export function isCrawlerUserAgent(userAgent?: string): boolean {
   const ua =
@@ -23,6 +32,50 @@ export function isCrawlerUserAgent(userAgent?: string): boolean {
         ? navigator.userAgent || ''
         : '';
   return CRAWLER_UA_RE.test(ua);
+}
+
+export function isBotOrAutomatedBrowser(userAgent?: string): boolean {
+  if (isCrawlerUserAgent(userAgent)) {
+    return true;
+  }
+
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      Boolean((navigator as { webdriver?: unknown }).webdriver)
+    ) {
+      return true;
+    }
+    if (typeof window !== 'undefined') {
+      const nav = window.navigator as { webdriver?: unknown } | undefined;
+      if (nav && Boolean(nav.webdriver)) {
+        return true;
+      }
+      const win = window as unknown as Record<string, unknown>;
+      if (
+        win._phantom ||
+        win.callPhantom ||
+        win.__nightmare ||
+        win.__webdriver_evaluate ||
+        win.__selenium_evaluate ||
+        win.__fxdriver_evaluate ||
+        win.__webdriver_unwrapped ||
+        win.__driver_evaluate
+      ) {
+        return true;
+      }
+    }
+    if (
+      typeof document !== 'undefined' &&
+      Boolean(document.documentElement?.getAttribute?.('webdriver'))
+    ) {
+      return true;
+    }
+  } catch {
+    // Ignore restricted global access
+  }
+
+  return false;
 }
 
 export function hasActiveTelegramJoinSuppression(now = Date.now()): boolean {
@@ -38,13 +91,59 @@ export function hasActiveTelegramJoinSuppression(now = Date.now()): boolean {
       return false;
     }
     const parsed = JSON.parse(raw) as StoredJoinPopupState | null;
-    if (parsed && typeof parsed.expiresAt === 'number' && parsed.expiresAt > now) {
-      return true;
+    if (parsed) {
+      const todayKey = getLocalDateKey(now);
+      if (typeof parsed.shownDate === 'string' && parsed.shownDate === todayKey) {
+        return true;
+      }
+      if (typeof parsed.expiresAt === 'number' && parsed.expiresAt > now) {
+        return true;
+      }
     }
     window.localStorage.removeItem(TG_JOIN_POPUP_STORAGE_KEY);
     return false;
   } catch {
     return false;
+  }
+}
+
+export function markTelegramJoinPopupShownToday(now = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  const todayKey = getLocalDateKey(now);
+  try {
+    const raw = window.localStorage.getItem(TG_JOIN_POPUP_STORAGE_KEY);
+    if (raw) {
+      try {
+        const existing = JSON.parse(raw) as StoredJoinPopupState | null;
+        if (
+          existing &&
+          typeof existing.expiresAt === 'number' &&
+          existing.expiresAt > now
+        ) {
+          if (existing.shownDate !== todayKey) {
+            window.localStorage.setItem(
+              TG_JOIN_POPUP_STORAGE_KEY,
+              JSON.stringify({ ...existing, shownDate: todayKey })
+            );
+          }
+          return;
+        }
+      } catch {
+        // Overwrite malformed value below
+      }
+    }
+    const payload: StoredJoinPopupState = {
+      v: 1,
+      action: 'shown',
+      shownDate: todayKey,
+      seenAt: now,
+    };
+    window.localStorage.setItem(
+      TG_JOIN_POPUP_STORAGE_KEY,
+      JSON.stringify(payload)
+    );
+  } catch {
+    // Ignore storage quota or private browsing errors
   }
 }
 
@@ -58,6 +157,7 @@ export function persistTelegramJoinPopupState(
   const payload: StoredJoinPopupState = {
     v: 1,
     action,
+    shownDate: getLocalDateKey(now),
     seenAt: now,
     expiresAt: now + ttl,
   };
