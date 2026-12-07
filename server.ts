@@ -58,6 +58,8 @@ import {
   getUserReferralSummaryFromDb,
   hasBlockingAntiCheatRiskFlag,
   isDatabaseEnabled,
+  isDramaMarkedDeleted,
+  isDramaMarkedUnavailable,
   isMovieMarkedUnavailable,
   listAdminGramClaimsFromDb,
   listCatalogForSitemapFromDb,
@@ -125,6 +127,16 @@ import {
   registerSitemapRoutes,
   resolveGooglebotImageLoc,
 } from './server/sitemapService.ts';
+import {
+  buildBoundedPaginatedTitle,
+  buildPopularDramas404Section,
+  buildPrivateRouteSsrHtml,
+  computeSingleHopCanonicalRedirect,
+  hasSearchOrFilterQueryParams,
+  injectNoindexRobotsMeta,
+  isPrivateNoindexRoute,
+  type Popular404Link,
+} from './server/tahap1Seo.ts';
 import { runCatalogSeoAudit, SeoAuditDatabaseError } from './server/seoAudit.ts';
 import {
   getLk21Detail,
@@ -196,6 +208,7 @@ import {
   resolveDramaSeoDescriptionFields,
   resolveFactualSynopsisFallback,
   resolveVerifiedSubtitleLabel,
+  serializeSafeJsonLd,
   stripLegacyIdSuffixFromSlug,
   type DramaMetaInput,
 } from './src/utils/seo.ts';
@@ -3106,9 +3119,9 @@ function injectDramaSeoIntoHtml(
     <meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}" />
     <meta name="twitter:description" content="${escapeHtmlAttr(desc)}" />
     <meta name="twitter:url" content="${escapeHtmlAttr(pageCanonicalUrl)}" />${twitterImageHeadLine}
-    <script type="application/ld+json" id="layar-drama-jsonld">${JSON.stringify(
+    <script type="application/ld+json" id="layar-drama-jsonld">${serializeSafeJsonLd(
       jsonLd
-    ).replace(/<\/script>/gi, '<\\/script>')}</script>
+    )}</script>
     <script>window.__INITIAL_DRAMA__=${JSON.stringify({
       bookId,
       drama: normalizedDrama,
@@ -3406,7 +3419,7 @@ function injectDramaSeoIntoHtml(
       : '';
 
   const ssrDramaRootHtml = `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
-    <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(dLabels.home)}</a> / <a href="${brandOrigin}/provider/${provSlug}">${escapeHtmlAttr(drama.provider)}</a> / <span>${escapeHtmlAttr(drama.title)}</span></nav>
+    <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(dLabels.home)}</a> / <a href="${brandOrigin}/provider/${provSlug}">${escapeHtmlAttr(formatProviderDisplayName(drama.provider))}</a> / <span>${escapeHtmlAttr(drama.title)}</span></nav>
     <article itemscope itemtype="https://schema.org/TVSeries">
       ${ssrPosterHtml}
       <h1 itemprop="name">${escapeHtmlAttr(drama.title)}</h1>
@@ -3416,7 +3429,15 @@ function injectDramaSeoIntoHtml(
       <h2>${escapeHtmlAttr(dLabels.synopsisHeading)}</h2>
       <p itemprop="description">${escapeHtmlAttr(cleanedRawSynopsis || seriesDescription)}</p>
       ${ssrIdSummaryHtml}
-      <p><a href="${brandOrigin}${escapeHtmlAttr(watchPath)}">${escapeHtmlAttr(dLabels.watchEp)}</a></p>
+      <p><a href="${brandOrigin}${escapeHtmlAttr(watchPath)}">${escapeHtmlAttr(dLabels.watchEp)}</a>${
+        verifiedEpCount > safeEp
+          ? ` · <a href="${brandOrigin}/${provSlug}/watch/${encodedSlug}?ep=${safeEp + 1}">${
+              isId
+                ? `Episode Berikutnya: Episode ${safeEp + 1}`
+                : `Next Episode: Episode ${safeEp + 1}`
+            }</a>`
+          : ''
+      }</p>
       ${ssrEpisodesSectionHtml}
       ${ssrRelatedLinksHtml}
       <nav aria-label="Catalog Navigation"><a href="${brandOrigin}/latest">${isId ? 'Rilis Terbaru' : 'Latest Releases'}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(dLabels.explore)}</a> · <a href="${brandOrigin}/trending">Trending</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(dLabels.providers)}</a> · <a href="${brandOrigin}/provider/${provSlug}">${escapeHtmlAttr(drama.provider)}</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(dLabels.movies)}</a></nav>
@@ -3435,7 +3456,8 @@ function injectNotFoundSeoIntoHtml(
   _origin: string,
   pathname: string,
   kind: 'drama' | 'movie' | 'provider' = 'drama',
-  ssrLang: LanguageCode = 'id'
+  ssrLang: LanguageCode = 'id',
+  popularDramas: Popular404Link[] = []
 ): string {
   const notFoundCopy: Record<
     LanguageCode,
@@ -3599,15 +3621,22 @@ function injectNotFoundSeoIntoHtml(
     }).replace(/<\/script>/gi, '<\\/script>')};</script>
   `;
 
+  const popular404Section = buildPopularDramas404Section(
+    popularDramas,
+    ssrLang,
+    DEFAULT_SITE_ORIGIN
+  );
   const notFoundBodyHtml = `<main class="max-w-3xl mx-auto px-4 py-16 text-center text-[#FAFAFA]">
     <h1>404 — ${escapeHtmlAttr(heading)}</h1>
     <p>${escapeHtmlAttr(message)}</p>
     <nav aria-label="404 Navigation">
       <a href="/">${escapeHtmlAttr(nf.home)}</a> ·
+      <a href="/trending">${ssrLang === 'id' ? 'Drama Populer' : 'Popular Dramas'}</a> ·
       <a href="/explore">${escapeHtmlAttr(nf.explore)}</a> ·
       <a href="/providers">${escapeHtmlAttr(nf.providers)}</a> ·
       <a href="/movies">${escapeHtmlAttr(nf.movies)}</a>
     </nav>
+    ${popular404Section}
   </main>`;
 
   const withHead = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
@@ -3826,9 +3855,9 @@ function injectMovieSeoIntoHtml(
     <meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}" />
     <meta name="twitter:description" content="${escapeHtmlAttr(desc)}" />
     <meta name="twitter:url" content="${escapeHtmlAttr(pageCanonicalUrl)}" />${twitterImageHeadLine}
-    <script type="application/ld+json" id="layar-drama-jsonld">${JSON.stringify(
+    <script type="application/ld+json" id="layar-drama-jsonld">${serializeSafeJsonLd(
       jsonLd
-    ).replace(/<\/script>/gi, '<\\/script>')}</script>
+    )}</script>
     <script>window.__INITIAL_MOVIE__=${JSON.stringify({
       movie: { ...movie, slug: movieSlug },
       episodes,
@@ -4085,7 +4114,15 @@ function injectMovieSeoIntoHtml(
       <h2>${escapeHtmlAttr(mLabels.synopsisHeading)}</h2>
       <p itemprop="description">${escapeHtmlAttr(rawDesc || seriesDescription)}</p>
       ${ssrMovieIdSummaryHtml}
-      <p><a href="${brandOrigin}${escapeHtmlAttr(watchPath)}">${escapeHtmlAttr(mLabels.watchNow)}</a></p>
+      <p><a href="${brandOrigin}${escapeHtmlAttr(watchPath)}">${escapeHtmlAttr(mLabels.watchNow)}</a>${
+        isSeries && episodes.length > safeEp
+          ? ` · <a href="${brandOrigin}/movie/watch/${encodedMovieSlug}?ep=${safeEp + 1}">${
+              isId
+                ? `Episode Berikutnya: Episode ${safeEp + 1}`
+                : `Next Episode: Episode ${safeEp + 1}`
+            }</a>`
+          : ''
+      }</p>
       ${movieEpLinks}
       ${ssrRelatedMovieHtml}
       <nav aria-label="Catalog Navigation"><a href="${brandOrigin}/latest">${isId ? 'Rilis Terbaru' : 'Latest Releases'}</a> · <a href="${brandOrigin}/trending">Trending</a> · <a href="${brandOrigin}/movies">${escapeHtmlAttr(mLabels.allMovies)}</a> · <a href="${brandOrigin}/explore">${escapeHtmlAttr(mLabels.explore)}</a> · <a href="${brandOrigin}/providers">${escapeHtmlAttr(mLabels.providers)}</a></nav>
@@ -4316,7 +4353,7 @@ function injectProgrammaticSeoIntoHtml(
         ? ` — Halaman ${safePage}`
         : ` — Page ${safePage}`
       : '';
-  const pageTitleText = `${landing.title}${pageSuffix}`;
+  const pageTitleText = buildBoundedPaginatedTitle(landing.title, safePage, ssrLang);
   const pageH1Text = `${landing.h1}${pageSuffix}`;
   const canonicalUrl = buildSsrPageHref(landing.canonicalPath, safePage);
   const prevNextHead = buildHeadPrevNextLinks(
@@ -4406,8 +4443,8 @@ function injectProgrammaticSeoIntoHtml(
         ? `Katalog genre ${landing.label} (${itemListElements.length}+ seri: ${sampleTitles}). `
         : `${landing.label} genre catalog (${itemListElements.length}+ series: ${sampleTitles}). `;
     const combined = `${prefix}${landing.description}`.replace(/\s+/g, ' ').trim();
-    if (combined.length <= 160) return combined;
-    const slice = combined.slice(0, 157);
+    if (combined.length <= 155) return combined;
+    const slice = combined.slice(0, 152);
     const lastSpace = slice.lastIndexOf(' ');
     const cut = lastSpace >= 95 ? slice.slice(0, lastSpace) : slice;
     return `${cut.replace(/[,:;.\-–—\s]+$/, '').trim()}...`;
@@ -4415,20 +4452,26 @@ function injectProgrammaticSeoIntoHtml(
 
   const programmaticLabels: Record<
     LanguageCode,
-    { home: string; tags: string; genres: string; explore: string }
+    { home: string; tags: string; genres: string; categories: string; explore: string }
   > = {
-    id: { home: 'Beranda', tags: 'Topik & Tag', genres: 'Genre', explore: 'Jelajahi' },
-    en: { home: 'Home', tags: 'Topic & Tags', genres: 'Genres', explore: 'Explore' },
-    cn: { home: '首页', tags: '标签话题', genres: '类型', explore: '探索' },
-    vi: { home: 'Trang chủ', tags: 'Chủ đề & Thẻ', genres: 'Thể loại', explore: 'Khám phá' },
-    es: { home: 'Inicio', tags: 'Temas y Etiquetas', genres: 'Géneros', explore: 'Explorar' },
-    ko: { home: '홈', tags: '토픽 & 태그', genres: '장르', explore: '탐색' },
-    ja: { home: 'ホーム', tags: 'トピック＆タグ', genres: 'ジャンル', explore: '探す' },
-    th: { home: 'หน้าแรก', tags: 'หัวข้อและแท็ก', genres: 'หมวดหมู่', explore: 'สำรวจ' },
-    ms: { home: 'Utama', tags: 'Topik & Tag', genres: 'Genre', explore: 'Teroka' },
-    tl: { home: 'Tahanan', tags: 'Paksa at Tag', genres: 'Mga Genre', explore: 'Mag-explore' },
+    id: { home: 'Beranda', tags: 'Topik & Tag', genres: 'Genre', categories: 'Kategori', explore: 'Jelajahi' },
+    en: { home: 'Home', tags: 'Topic & Tags', genres: 'Genres', categories: 'Categories', explore: 'Explore' },
+    cn: { home: '首页', tags: '标签话题', genres: '类型', categories: '分类', explore: '探索' },
+    vi: { home: 'Trang chủ', tags: 'Chủ đề & Thẻ', genres: 'Thể loại', categories: 'Danh mục', explore: 'Khám phá' },
+    es: { home: 'Inicio', tags: 'Temas y Etiquetas', genres: 'Géneros', categories: 'Categorías', explore: 'Explorar' },
+    ko: { home: '홈', tags: '토픽 & 태그', genres: '장르', categories: '카테고리', explore: '탐색' },
+    ja: { home: 'ホーム', tags: 'トピック＆タグ', genres: 'ジャンル', categories: 'カテゴリー', explore: '探す' },
+    th: { home: 'หน้าแรก', tags: 'หัวข้อและแท็ก', genres: 'หมวดหมู่', categories: 'ประเภท', explore: 'สำรวจ' },
+    ms: { home: 'Utama', tags: 'Topik & Tag', genres: 'Genre', categories: 'Kategori', explore: 'Teroka' },
+    tl: { home: 'Tahanan', tags: 'Paksa at Tag', genres: 'Mga Genre', categories: 'Kategorya', explore: 'Mag-explore' },
   };
   const progLabels = programmaticLabels[ssrLang] || programmaticLabels.en;
+  const progSectionName =
+    landing.basePath === 'tag'
+      ? progLabels.tags
+      : landing.basePath === 'category'
+        ? progLabels.categories
+        : progLabels.genres;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -4444,11 +4487,15 @@ function injectProgrammaticSeoIntoHtml(
           name: 'LayarDrama',
           url: `${brandOrigin}/`,
         },
-        mainEntity: {
-          '@type': 'ItemList',
-          numberOfItems: itemListElements.length,
-          itemListElement: itemListElements,
-        },
+        ...(itemListElements.length > 0
+          ? {
+              mainEntity: {
+                '@type': 'ItemList',
+                numberOfItems: itemListElements.length,
+                itemListElement: itemListElements,
+              },
+            }
+          : {}),
       },
       {
         '@type': 'BreadcrumbList',
@@ -4457,7 +4504,7 @@ function injectProgrammaticSeoIntoHtml(
           {
             '@type': 'ListItem',
             position: 2,
-            name: landing.basePath === 'tag' ? progLabels.tags : progLabels.genres,
+            name: progSectionName,
             item: `${brandOrigin}/explore`,
           },
           { '@type': 'ListItem', position: 3, name: pageH1Text, item: canonicalUrl },
@@ -4501,9 +4548,9 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(canonicalUrl)
     <meta name="twitter:description" content="${escapeHtmlAttr(enrichedDescription)}" />
     <meta name="twitter:image" content="${escapeHtmlAttr(ogImage)}" />
     <meta name="twitter:url" content="${escapeHtmlAttr(canonicalUrl)}" />
-    <script type="application/ld+json" id="layar-drama-jsonld">${JSON.stringify(
+    <script type="application/ld+json" id="layar-drama-jsonld">${serializeSafeJsonLd(
       jsonLd
-    ).replace(/<\/script>/gi, '<\\/script>')}</script>
+    )}</script>
   `;
 
   const ssrLinksHtml =
@@ -4571,7 +4618,7 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(canonicalUrl)
       ? landing.label
       : getLocalizedSubMenuLabel(landing.slug, ssrDict, landing.label);
   const ssrLandingHtml = `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
-    <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(progLabels.home)}</a> / <a href="${brandOrigin}/explore">${escapeHtmlAttr(landing.basePath === 'tag' ? progLabels.tags : progLabels.genres)}</a> / <span>${escapeHtmlAttr(pageH1Text)}</span></nav>
+    <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(progLabels.home)}</a> / <a href="${brandOrigin}/explore">${escapeHtmlAttr(progSectionName)}</a> / <span>${escapeHtmlAttr(pageH1Text)}</span></nav>
     <h1>${escapeHtmlAttr(pageH1Text)}</h1>
     <h2>${escapeHtmlAttr(localizedHeadingLabel)} — ${escapeHtmlAttr(landing.routeKindLabel)}</h2>
     <p><time datetime="${new Date().toISOString()}">${escapeHtmlAttr(ssrUpdatedLabel)}: ${escapeHtmlAttr(ssrUpdatedStamp)}</time></p>
@@ -4853,7 +4900,7 @@ function buildSsrHomeRootHtml(
         .join('')}</ul>
     </nav>
     <nav aria-label="${ssrLang === 'id' ? 'Sub-Menu Kategori &amp; Kata Kunci' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}">
-      <h3>${ssrLang === 'id' ? 'Sub-Menu Kategori Nonton Drama Pendek &amp; Drama Pendek Sub Indo' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}</h3>
+      <h2>${ssrLang === 'id' ? 'Sub-Menu Kategori Nonton Drama Pendek &amp; Drama Pendek Sub Indo' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}</h2>
       <ul>${KEYWORD_SUBMENU_PAGES.map((k) => {
         const ssrDict = getDictionary(ssrLang);
         return `<li><a href="${brandOrigin}/sub-menu/${encodeURIComponent(k.slug)}">${escapeHtmlAttr(getLocalizedSubMenuLabel(k.slug, ssrDict, k.label))}</a></li>`;
@@ -4921,7 +4968,7 @@ function injectPageMetadataIntoHtml(
         ? ` — Halaman ${safePage}`
         : ` — Page ${safePage}`
       : '';
-  const pageMetaTitle = `${meta.title}${pageSuffix}`;
+  const pageMetaTitle = buildBoundedPaginatedTitle(meta.title, safePage, ssrLang);
   const prevNextHead = pagination
     ? buildHeadPrevNextLinks(
         pagination.basePath,
@@ -5086,6 +5133,8 @@ function injectPageMetadataIntoHtml(
               logo: {
                 '@type': 'ImageObject',
                 url: `${brandOrigin}${BRAND_LOGO_ICON_PATH}`,
+                width: 512,
+                height: 512,
               },
               description: meta.description,
               sameAs: [`https://t.me/${getTelegramBotUsername()}`],
@@ -5102,7 +5151,10 @@ function injectPageMetadataIntoHtml(
               description: meta.description,
               potentialAction: {
                 '@type': 'SearchAction',
-                target: `${brandOrigin}/?q={search_term_string}`,
+                target: {
+                  '@type': 'EntryPoint',
+                  urlTemplate: `${brandOrigin}/?q={search_term_string}`,
+                },
                 'query-input': 'required name=search_term_string',
               },
             },
@@ -5173,9 +5225,9 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
     <meta name="twitter:description" content="${escapeHtmlAttr(meta.twitter.description)}" />
     <meta name="twitter:image" content="${escapeHtmlAttr(ogImgUrl)}" />
     <meta name="twitter:url" content="${escapeHtmlAttr(meta.openGraph.url)}" />
-    <script type="application/ld+json" id="layar-drama-jsonld">${JSON.stringify(
+    <script type="application/ld+json" id="layar-drama-jsonld">${serializeSafeJsonLd(
       jsonLd
-    ).replace(/<\/script>/gi, '<\\/script>')}</script>
+    )}</script>
   `;
 
   const withHead = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
@@ -5214,7 +5266,7 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
           ].filter(Boolean);
           const metaHtml = metaParts.length > 0 ? ` <span>(${metaParts.join(' · ')})</span>` : '';
           const descHtml = item.description
-            ? `<p>${escapeHtmlAttr(trimDescriptionAtWordBoundary(item.description, 160))}</p>`
+            ? `<p>${escapeHtmlAttr(trimDescriptionAtWordBoundary(item.description, 155))}</p>`
             : '';
           return `<li><a href="${escapeHtmlAttr(item.url)}">${imgHtml}${escapeHtmlAttr(item.title)}</a>${metaHtml}${descHtml}</li>`;
         })
@@ -5295,7 +5347,7 @@ function injectProviderSeoIntoHtml(
         ? ` — Halaman ${safePage}`
         : ` — Page ${safePage}`
       : '';
-  const pageTitleText = `${meta.title}${pageSuffix}`;
+  const pageTitleText = buildBoundedPaginatedTitle(meta.title, safePage, ssrLang);
   const prevNextHead = buildHeadPrevNextLinks(
     canonicalPath,
     safePage,
@@ -5478,7 +5530,7 @@ function injectProviderSeoIntoHtml(
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: pLabels.home, item: `${brandOrigin}/` },
           { '@type': 'ListItem', position: 2, name: pLabels.providers, item: `${brandOrigin}/providers` },
-          { '@type': 'ListItem', position: 3, name: provider, item: meta.canonicalUrl },
+          { '@type': 'ListItem', position: 3, name: formatProviderDisplayName(provider), item: meta.canonicalUrl },
         ],
       },
       {
@@ -5525,9 +5577,9 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
     <meta name="twitter:description" content="${escapeHtmlAttr(meta.twitter.description)}" />
     <meta name="twitter:image" content="${escapeHtmlAttr(ogImgUrl)}" />
     <meta name="twitter:url" content="${escapeHtmlAttr(meta.openGraph.url)}" />
-    <script type="application/ld+json" id="layar-drama-jsonld">${JSON.stringify(
+    <script type="application/ld+json" id="layar-drama-jsonld">${serializeSafeJsonLd(
       jsonLd
-    ).replace(/<\/script>/gi, '<\\/script>')}</script>
+    )}</script>
   `;
 
   const providerDisplay = formatProviderDisplayName(provider);
@@ -5699,26 +5751,17 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     res.status(404).type('text/plain').send('OG image not found');
   });
 
-  // 301 canonical host redirect for legacy domains and www alias on non-API GET/HEAD requests
+  // Single-hop 301 canonical host/protocol/slash/lowercase/legacy redirect on non-API GET/HEAD requests
   app.use((req: Request, res: Response, next) => {
-    if (
-      (req.method === 'GET' || req.method === 'HEAD') &&
-      !req.path.startsWith('/api/') &&
-      !req.path.startsWith('/_serverFn/')
-    ) {
-      const rawHost = (
-        (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
-        req.get('host') ||
-        ''
-      )
-        .split(':')[0]
-        .trim()
-        .toLowerCase();
-      if (rawHost === 'www.layar-drama.xyz') {
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.redirect(301, `${DEFAULT_SITE_ORIGIN}${req.originalUrl || '/'}`);
-        return;
-      }
+    const redirect = computeSingleHopCanonicalRedirect(
+      req,
+      KEYWORD_SUBMENU_SLUG_SET,
+      DEFAULT_SITE_ORIGIN
+    );
+    if (redirect) {
+      res.setHeader('Cache-Control', redirect.cacheControl);
+      res.redirect(301, redirect.redirectUrl);
+      return;
     }
     next();
   });
@@ -5931,6 +5974,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         [
           'User-agent: *',
           'Allow: /',
+          'Allow: /assets/',
+          'Allow: /*.css',
+          'Allow: /*.js',
+          'Allow: /*.css?*',
+          'Allow: /*.js?*',
           'Allow: /explore',
           'Allow: /trending',
           'Allow: /latest',
@@ -5952,6 +6000,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Allow: /api/og?*',
           'Disallow: /*/watch/',
           'Disallow: /watch/',
+          'Disallow: /search',
           'Disallow: /tg',
           'Disallow: /telegram',
           'Disallow: /spin',
@@ -11630,14 +11679,38 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           const providerHint = mappedProv
             ? parseSsrProviderName(mappedProv)
             : queryProvHint ?? 'DramaBoxV2';
-          const dbResolved = await resolveDramaBySlugFromDb(
-            queryBookId || segment,
-            providerHint
-          );
+          const markedDeleted = isDramaMarkedDeleted({
+            slug: segment,
+            dramaId: queryBookId || undefined,
+            provider: providerHint,
+          });
+          const markedUnavailable =
+            markedDeleted ||
+            isDramaMarkedUnavailable({
+              slug: segment,
+              dramaId: queryBookId || undefined,
+              provider: providerHint,
+            });
+          const dbResolved = markedUnavailable
+            ? null
+            : await resolveDramaBySlugFromDb(
+                queryBookId || segment,
+                providerHint
+              );
           let resolvedDrama: SsrDrama | null = null;
           let episodes: SsrEpisode[] = [];
 
-          if (dbResolved) {
+          if (markedUnavailable) {
+            ssrHttpStatus = markedDeleted ? 410 : 404;
+            isNotFoundResponse = true;
+            html = injectNotFoundSeoIntoHtml(
+              html,
+              origin,
+              req.path,
+              'drama',
+              ssrLang
+            );
+          } else if (dbResolved) {
             const dbProv = parseSsrProviderName(dbResolved.provider);
             const live = await raceLiveFetchWithBudget(dbResolved.dramaId, dbProv);
             episodes = live.episodes;
@@ -11746,7 +11819,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             }
           }
 
-          if (isValidSsrDrama(resolvedDrama, episodes)) {
+          if (!isNotFoundResponse && isValidSsrDrama(resolvedDrama, episodes)) {
             const cleanDbAuthoritativeSlug =
               resolvedDrama.authoritativeSlug &&
               cleanText(resolvedDrama.slug) &&
@@ -11798,7 +11871,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               isWatchRoute,
               related
             );
-          } else {
+          } else if (!isNotFoundResponse) {
             if (hasStrictLegacyProviderIdSuffix(segment)) {
               const strippedSlug = stripLegacyIdSuffixFromSlug(
                 segment,
@@ -11910,6 +11983,29 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         }
       } else if (legacySlugOrIdMatch) {
         const segment = decodeURIComponent(legacySlugOrIdMatch[1]);
+        const legacyMarkedDeleted = isDramaMarkedDeleted({
+          slug: segment,
+          dramaId: queryBookId || undefined,
+          provider: queryProvHint,
+        });
+        const legacyMarkedUnavailable =
+          legacyMarkedDeleted ||
+          isDramaMarkedUnavailable({
+            slug: segment,
+            dramaId: queryBookId || undefined,
+            provider: queryProvHint,
+          });
+        if (legacyMarkedUnavailable) {
+          ssrHttpStatus = legacyMarkedDeleted ? 410 : 404;
+          isNotFoundResponse = true;
+          html = injectNotFoundSeoIntoHtml(
+            html,
+            origin,
+            req.path,
+            'drama',
+            ssrLang
+          );
+        } else {
         const dbResolved = await resolveDramaBySlugFromDb(
           queryBookId || segment,
           queryProvHint
@@ -12025,6 +12121,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             ssrLang
           );
         }
+        }
       } else if (queryBookId) {
         if (
           queryProvRaw.toUpperCase() === 'LK21' ||
@@ -12073,6 +12170,27 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             );
           }
         } else {
+          const queryMarkedDeleted = isDramaMarkedDeleted({
+            dramaId: queryBookId,
+            provider: queryProvHint,
+          });
+          const queryMarkedUnavailable =
+            queryMarkedDeleted ||
+            isDramaMarkedUnavailable({
+              dramaId: queryBookId,
+              provider: queryProvHint,
+            });
+          if (queryMarkedUnavailable) {
+            ssrHttpStatus = queryMarkedDeleted ? 410 : 404;
+            isNotFoundResponse = true;
+            html = injectNotFoundSeoIntoHtml(
+              html,
+              origin,
+              req.path,
+              'drama',
+              ssrLang
+            );
+          } else {
           const dbResolved = await resolveDramaBySlugFromDb(
             queryBookId,
             queryProvHint
@@ -12213,6 +12331,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
                 ssrLang
               );
             }
+          }
           }
         }
       } else if (tagMatch || genreMatch) {
@@ -12930,6 +13049,19 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ).replace(/<\/script>/gi, '<\\/script>')};</script>`;
           html = html.replace('</head>', `${homeBootstrapScript}\n  </head>`);
         }
+      } else if (
+        lowerCleanPath === '/search' ||
+        lowerCleanPath === '/login' ||
+        lowerCleanPath === '/auth'
+      ) {
+        isPrivateResponse = true;
+        html = buildPrivateRouteSsrHtml({
+          html,
+          routeKind: lowerCleanPath.slice(1) as 'search' | 'login' | 'auth',
+          lang: ssrLang,
+          siteOrigin: DEFAULT_SITE_ORIGIN,
+          canonicalPath: lowerCleanPath,
+        });
       } else {
         ssrHttpStatus = 404;
         isNotFoundResponse = true;
@@ -12940,6 +13072,75 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'drama',
           ssrLang
         );
+      }
+
+      if (isNotFoundResponse) {
+        try {
+          const [peekHome, sitemapRes] = await Promise.race([
+            Promise.all([
+              peekCachedHomeDataForSsr(ssrLang, 'All').catch(() => null),
+              getCachedDramasForSitemap(32).catch(() => ({ dramas: [] })),
+            ]),
+            new Promise<[null, { dramas: never[] }]>((resolve) =>
+              setTimeout(() => resolve([null, { dramas: [] }]), 250)
+            ),
+          ]);
+          const popularPool: Popular404Link[] = [];
+          const seenPop = new Set<string>();
+          for (const raw of [
+            ...(peekHome?.trendingTop ?? []),
+            ...(peekHome?.heroSpotlights ?? []),
+            ...(sitemapRes.dramas ?? []),
+          ] as unknown as Array<{
+            title?: unknown;
+            bookName?: unknown;
+            provider?: unknown;
+            slug?: unknown;
+            bookId?: unknown;
+            id?: unknown;
+          }>) {
+            if (popularPool.length >= 8) break;
+            const title = cleanText(raw.title ?? raw.bookName);
+            const provider = cleanText(raw.provider, 'DramaBoxV2');
+            const slug = resolveCanonicalDramaSlug({
+              title,
+              slug: cleanText(raw.slug),
+              bookId: cleanText(raw.bookId ?? raw.id),
+              provider,
+            });
+            if (!title || !isValidSitemapSlug(slug)) continue;
+            const provSlug = getProviderRouteSlug(provider);
+            const href = `${DEFAULT_SITE_ORIGIN}/${provSlug}/detail/${encodeURIComponent(slug)}`;
+            if (seenPop.has(href)) continue;
+            seenPop.add(href);
+            popularPool.push({ title, href });
+          }
+          if (popularPool.length > 0) {
+            const listItemsHtml = `<ul>${popularPool
+              .map(
+                (p) =>
+                  `<li><a href="${escapeHtmlAttr(p.href)}">${escapeHtmlAttr(p.title)}</a></li>`
+              )
+              .join('')}</ul>`;
+            html = html.replace(
+              /(<section\s+aria-label="[^"]*">\s*<h2>[^<]*<\/h2>)\s*(<p><a)/i,
+              `$1\n      ${listItemsHtml}\n      $2`
+            );
+          }
+        } catch {
+          // Keep baseline 404 section cleanly
+        }
+      }
+
+      const hasFilterOrSearchQuery = hasSearchOrFilterQueryParams(
+        req.query as Record<string, unknown>,
+        { allowSingleDramaDeepLink: Boolean(queryBookId) }
+      );
+      if (hasFilterOrSearchQuery || isPrivateNoindexRoute(lowerCleanPath)) {
+        isPrivateResponse = true;
+      }
+      if (isPrivateResponse) {
+        html = injectNoindexRobotsMeta(html);
       }
 
       if (!isBotOrAutomatedRequest(req)) {

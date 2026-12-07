@@ -320,6 +320,13 @@ const PRIVATE_WATCH_ROUTE_RE = /^\/[a-z0-9_]+\/watch(?:\/|$)/i;
 
 const NON_CACHEABLE_QUERY_KEYS = [
   'q',
+  'filter',
+  'sort',
+  'status',
+  'genre',
+  'tag',
+  'provider',
+  'category',
   'refresh',
   'force',
   'bookId',
@@ -392,4 +399,17 @@ export function setCachedPublicSsrPage(
     ...entry,
     expiresAt: Date.now() + ttlMs,
   });
+}
+
+export function clearPublicSsrPageCache(matchSlug?: string): void {
+  const clean = (matchSlug || '').trim().toLowerCase();
+  if (!clean) {
+    ssrPublicPageCache.clear();
+    return;
+  }
+  for (const key of ssrPublicPageCache.keys()) {
+    if (key.includes(clean)) {
+      ssrPublicPageCache.delete(key);
+    }
+  }
 }

@@ -30,7 +30,12 @@ import {
   truncateSynopsisAtSentenceBoundary,
 } from '../src/utils/seo.ts';
 import { generateMetadata } from '../src/i18n/helpers.ts';
-import { resolveGooglebotImageLoc, buildSitemapSnapshotFromCatalog } from '../server/sitemapService.ts';
+import {
+  STATIC_BASELINE_WIB_ISO,
+  SITEMAP_DRAMAS_MAX_URLS_PER_FILE,
+  resolveGooglebotImageLoc,
+  buildSitemapSnapshotFromCatalog,
+} from '../server/sitemapService.ts';
 import {
   isEligibleGoogleIndexingUrl,
   normalizeCanonicalIndexingUrl,
@@ -39,6 +44,7 @@ import {
 import {
   _setDbPoolForTest,
   filterCatalogFromDb,
+  markDramaAvailability,
   resolveDramaBySlugFromDb,
   upsertDramaCatalogBatchInDb,
 } from '../server/db.ts';
@@ -1298,4 +1304,71 @@ test('C16. Sitemap canonical domain, crawl-budget hygiene, guaranteed lastmod, a
   assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/referral'), false);
   assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/dramaboxv2/detail/takdir-senja?ref=abc'), false);
   assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/dramaboxv2/detail/takdir-senja'), false);
+});
+
+test('C17. Tahap 3 Sitemap honest lastmod, 1,000-URL chunk target, and automatic removal sync', () => {
+  assert.equal(SITEMAP_DRAMAS_MAX_URLS_PER_FILE, 1_000);
+  const removedSlug = 'drama-dihapus-tahap3';
+  try {
+    markDramaAvailability({
+      dramaId: 'tahap3-del',
+      provider: 'DramaBoxV2',
+      slug: removedSlug,
+      available: false,
+      deleted: true,
+    });
+    const snap = buildSitemapSnapshotFromCatalog({
+      siteOrigin: 'https://layar-drama.xyz',
+      storeInCache: false,
+      dramas: [
+        {
+          dramaId: 'tahap3-ok',
+          bookId: 'tahap3-ok',
+          provider: 'DramaBoxV2',
+          title: 'Janji Pagi Hari',
+          slug: 'janji-pagi-hari',
+          cover: 'https://cdn.public-drama.live/janji-pagi.jpg',
+          description: 'Kisah nyata perubahan hidup seorang barista di Jakarta.',
+          chapterCount: 24,
+          updatedAt: '2026-11-15T03:00:00Z',
+        },
+        {
+          dramaId: 'tahap3-no-date',
+          bookId: 'tahap3-no-date',
+          provider: 'NetShort',
+          title: 'Bayangan Senja',
+          slug: 'bayangan-senja',
+          cover: 'https://cdn.public-drama.live/bayangan-senja.jpg',
+          description: 'Drama misteri keluarga tanpa timestamp pembaruan.',
+          chapterCount: 16,
+          updatedAt: undefined,
+        },
+        {
+          dramaId: 'tahap3-del',
+          bookId: 'tahap3-del',
+          provider: 'DramaBoxV2',
+          title: 'Drama Dihapus Tahap3',
+          slug: removedSlug,
+          cover: 'https://cdn.public-drama.live/deleted.jpg',
+          description: 'Tidak boleh masuk ke sitemap setelah dihapus.',
+          chapterCount: 10,
+        },
+      ],
+    });
+    assert.ok(snap.detailLocs.includes('https://layar-drama.xyz/dramaboxv2/detail/janji-pagi-hari'));
+    assert.ok(snap.detailLocs.includes('https://layar-drama.xyz/netshort/detail/bayangan-senja'));
+    assert.equal(
+      snap.detailLocs.includes(`https://layar-drama.xyz/dramaboxv2/detail/${removedSlug}`),
+      false,
+      'Deleted drama must be excluded from sitemap snapshot'
+    );
+    assert.match(STATIC_BASELINE_WIB_ISO, /^\d{4}-\d{2}-\d{2}T00:00:00\+07:00$/);
+  } finally {
+    markDramaAvailability({
+      dramaId: 'tahap3-del',
+      provider: 'DramaBoxV2',
+      slug: removedSlug,
+      available: true,
+    });
+  }
 });

@@ -1115,6 +1115,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
             onPlayFirstEpisode={onQuickPlayMovie}
             onOpenDetails={onSelectMovie}
             onSelectTag={onSelectTag}
+            secondaryHeading
           />
 
           {isInitialRowsLoading ? (

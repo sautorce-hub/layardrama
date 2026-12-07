@@ -11,6 +11,7 @@ import {
   getRewardsRuntimeValues,
   isPgSslRequired,
 } from './config.ts';
+import { clearPublicSsrPageCache } from './perfCache.ts';
 import { getProviderRouteSlug } from '../src/constants/providerLogos.ts';
 import {
   extractLegacySlugLookupCandidates,
@@ -3690,6 +3691,12 @@ export async function upsertDramaCatalogBatchInDb(
 
       const savedRow = upsertRes.rows[0];
       if (savedRow) {
+        markDramaAvailability({
+          dramaId: item.dramaId,
+          provider: item.provider,
+          slug: savedRow.slug,
+          available: true,
+        });
         catalogTouched = true;
         if (savedRow.was_inserted || !prevRow) {
           notifications.push({
@@ -3747,6 +3754,15 @@ export async function resolveDramaBySlugFromDb(
     if (!row || !row.drama_id || !row.slug) return false;
     const provUpper = String(row.provider || '').toUpperCase();
     if (provUpper === 'LK21' || provUpper === 'LOOKSERIES') return false;
+    if (
+      isDramaMarkedUnavailable({
+        slug: row.slug,
+        dramaId: row.drama_id,
+        provider: row.provider,
+      })
+    ) {
+      return false;
+    }
     const json = row.drama_json || {};
     const title = String(
       json.title ?? json.bookName ?? json.name ?? json.dramaName ?? ''
@@ -4177,9 +4193,9 @@ export async function listCatalogForSitemapResultFromDb(
         ? updatedAtVal
         : typeof updatedAtVal === 'string' && !Number.isNaN(Date.parse(updatedAtVal))
         ? Date.parse(updatedAtVal)
-        : Date.now();
+        : 0;
     const scalarTs = parseCandidateTs(dramaJsonTs);
-    if (scalarTs !== null) return Math.max(scalarTs, dbMs);
+    if (scalarTs !== null) return dbMs > 0 ? Math.max(scalarTs, dbMs) : scalarTs;
     if (dramaJson && typeof dramaJson === 'object') {
       for (const key of [
         'updateTime',
@@ -4533,6 +4549,186 @@ export interface MovieUpsertInput {
 const unavailableMovieSlugs = new Set<string>();
 const verifiedMovieSlugs = new Set<string>();
 
+const unavailableDramaKeys = new Set<string>();
+const deletedDramaKeys = new Set<string>();
+
+function buildDramaAvailabilityKeys(
+  opts: {
+    slug?: string | null;
+    dramaId?: string | null;
+    provider?: string | null;
+  },
+  forLookup = false
+): string[] {
+  const keys: string[] = [];
+  const cleanSlug = (opts.slug || '').trim().toLowerCase();
+  const cleanId = (opts.dramaId || '').trim();
+  const cleanProv = (opts.provider || '').trim().toLowerCase();
+  if (cleanSlug) {
+    if (cleanProv) {
+      keys.push(`slug:${cleanProv}:${cleanSlug}`);
+      if (forLookup) {
+        keys.push(`slug:${cleanSlug}`);
+      }
+    } else {
+      keys.push(`slug:${cleanSlug}`);
+    }
+  }
+  if (cleanId) {
+    if (cleanProv) {
+      keys.push(`id:${cleanProv}:${cleanId}`);
+      if (forLookup) {
+        keys.push(`id:*:${cleanId}`);
+      }
+    } else {
+      keys.push(`id:*:${cleanId}`);
+    }
+  }
+  return keys;
+}
+
+export function isDramaMarkedUnavailable(opts: {
+  slug?: string | null;
+  dramaId?: string | null;
+  provider?: string | null;
+}): boolean {
+  if (unavailableDramaKeys.size === 0) return false;
+  for (const key of buildDramaAvailabilityKeys(opts, true)) {
+    if (unavailableDramaKeys.has(key)) return true;
+  }
+  return false;
+}
+
+export function isDramaMarkedDeleted(opts: {
+  slug?: string | null;
+  dramaId?: string | null;
+  provider?: string | null;
+}): boolean {
+  if (deletedDramaKeys.size === 0) return false;
+  for (const key of buildDramaAvailabilityKeys(opts, true)) {
+    if (deletedDramaKeys.has(key)) return true;
+  }
+  return false;
+}
+
+export function markDramaAvailability(input: {
+  slug?: string | null;
+  dramaId?: string | null;
+  provider?: string | null;
+  available: boolean;
+  deleted?: boolean;
+}): void {
+  const writeKeys = buildDramaAvailabilityKeys(input, false);
+  if (writeKeys.length === 0) return;
+  let changed = false;
+  if (input.available) {
+    for (const k of buildDramaAvailabilityKeys(input, true)) {
+      if (unavailableDramaKeys.delete(k)) changed = true;
+      if (deletedDramaKeys.delete(k)) changed = true;
+    }
+  } else {
+    for (const k of writeKeys) {
+      if (!unavailableDramaKeys.has(k)) {
+        unavailableDramaKeys.add(k);
+        changed = true;
+      }
+      if (input.deleted && !deletedDramaKeys.has(k)) {
+        deletedDramaKeys.add(k);
+        changed = true;
+      }
+    }
+    const cleanSlug = (input.slug || '').trim().toLowerCase();
+    if (cleanSlug) {
+      clearPublicSsrPageCache(cleanSlug);
+    }
+  }
+  if (changed) {
+    bumpSitemapCatalogVersion();
+  }
+}
+
+export async function removeDramaFromCatalogInDb(input: {
+  dramaId?: string;
+  provider?: string;
+  slug?: string;
+}): Promise<{ deletedCount: number; deletedSlugs: string[] }> {
+  const cleanSlug = (input.slug || '').trim().toLowerCase();
+  const cleanId = (input.dramaId || '').trim();
+  const cleanProvider = (input.provider || '').trim();
+  const deletedSlugs: string[] = cleanSlug ? [cleanSlug] : [];
+  let deletedCount = 0;
+
+  if (!cleanSlug && !cleanId) {
+    return { deletedCount: 0, deletedSlugs: [] };
+  }
+
+  const activePool = getPool();
+  if (activePool && (dbAvailable || testPoolOverride)) {
+    try {
+      let res: QueryResult<{ drama_id: string; provider: string; slug: string }> | null = null;
+      if (cleanId && cleanProvider) {
+        res = await activePool.query<{ drama_id: string; provider: string; slug: string }>(
+          `DELETE FROM drama_catalog
+           WHERE drama_id = $1 AND LOWER(provider) = LOWER($2)
+           RETURNING drama_id, provider, slug`,
+          [cleanId, cleanProvider]
+        );
+      } else if (cleanSlug && cleanProvider) {
+        res = await activePool.query<{ drama_id: string; provider: string; slug: string }>(
+          `DELETE FROM drama_catalog
+           WHERE LOWER(slug) = $1 AND LOWER(provider) = LOWER($2)
+           RETURNING drama_id, provider, slug`,
+          [cleanSlug, cleanProvider]
+        );
+      } else if (cleanSlug) {
+        res = await activePool.query<{ drama_id: string; provider: string; slug: string }>(
+          `DELETE FROM drama_catalog
+           WHERE LOWER(slug) = $1
+           RETURNING drama_id, provider, slug`,
+          [cleanSlug]
+        );
+      } else if (cleanId) {
+        res = await activePool.query<{ drama_id: string; provider: string; slug: string }>(
+          `DELETE FROM drama_catalog
+           WHERE drama_id = $1
+           RETURNING drama_id, provider, slug`,
+          [cleanId]
+        );
+      }
+      if (res && res.rows.length > 0) {
+        deletedCount = res.rows.length;
+        for (const row of res.rows) {
+          const rowSlug = String(row.slug || '').trim().toLowerCase();
+          if (rowSlug && !deletedSlugs.includes(rowSlug)) {
+            deletedSlugs.push(rowSlug);
+          }
+          markDramaAvailability({
+            dramaId: row.drama_id,
+            provider: row.provider,
+            slug: rowSlug,
+            available: false,
+            deleted: true,
+          });
+        }
+      }
+    } catch {
+      // Non-fatal DB deletion
+    }
+  }
+
+  markDramaAvailability({
+    dramaId: cleanId || undefined,
+    provider: cleanProvider || undefined,
+    slug: cleanSlug || undefined,
+    available: false,
+    deleted: true,
+  });
+  bumpSitemapCatalogVersion();
+  clearPublicSsrPageCache(cleanSlug || cleanId || undefined);
+
+  return { deletedCount, deletedSlugs };
+}
+
 export function isMovieMarkedUnavailable(slug: string | undefined | null): boolean {
   const clean = (slug || '').trim().toLowerCase();
   return clean ? unavailableMovieSlugs.has(clean) : false;
@@ -4553,6 +4749,7 @@ export function markMovieAvailability(
   } else {
     unavailableMovieSlugs.add(clean);
     verifiedMovieSlugs.delete(clean);
+    clearPublicSsrPageCache(clean);
   }
   bumpSitemapCatalogVersion();
 }
@@ -5059,7 +5256,7 @@ export async function listMoviesForSitemapFromDb(
       cover: r.poster || r.cover || r.cover_hz || '',
       movieType: r.movie_type === 'series' ? 'series' : 'movie',
       genres: Array.isArray(r.genres) ? r.genres : [],
-      updatedAt: r.updated_at instanceof Date ? r.updated_at.getTime() : Date.now(),
+      updatedAt: r.updated_at instanceof Date ? r.updated_at.getTime() : 0,
     }));
 }
 

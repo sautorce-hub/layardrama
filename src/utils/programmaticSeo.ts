@@ -197,7 +197,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'ceo',
     label: 'CEO Dramas',
     h1: 'Best CEO Vertical Short Dramas Online in HD',
-    title: 'Genre CEO Dramas — Watch Free Best Short Series HD | LayarDrama',
+    title: 'CEO Dramas — Watch Free Short Series HD | LayarDrama',
     description:
       'Explore the CEO genre catalog: trending boss romances, secret tycoons, and office power-couple vertical short dramas in HD on LayarDrama.',
     intro:
@@ -211,7 +211,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'romance',
     label: 'Romance',
     h1: 'Top Romance Vertical Short Dramas & Love Stories',
-    title: 'Genre Romance — Watch Free Top Love Stories HD | LayarDrama',
+    title: 'Romance Dramas — Free Love Stories HD | LayarDrama',
     description:
       'Browse the Romance genre directory featuring second-chance love stories, sweet crushes, and flash marriage vertical dramas in HD on LayarDrama.',
     intro:
@@ -225,7 +225,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'billionaire',
     label: 'Billionaire',
     h1: 'Trending Billionaire Short Dramas & Secret Heir Series',
-    title: 'Genre Billionaire — Watch Free Secret Heir Dramas HD | LayarDrama',
+    title: 'Billionaire Dramas — Secret Heir HD | LayarDrama',
     description:
       'Explore the Billionaire genre hub for undercover tycoon sagas, luxury heiress twists, and secret empire short dramas in HD on LayarDrama.',
     intro:
@@ -239,7 +239,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'revenge',
     label: 'Revenge',
     h1: 'Best Revenge & Rebirth Short Dramas Online',
-    title: 'Genre Revenge & Rebirth — Watch Free Short Dramas HD | LayarDrama',
+    title: 'Revenge & Rebirth Short Dramas HD | LayarDrama',
     description:
       'Stream the Revenge genre catalog packed with betrayal payback arcs, reborn heiresses, and high-stakes time-loop thrillers in HD on LayarDrama.',
     intro:
@@ -253,7 +253,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'fantasy',
     label: 'Fantasy',
     h1: 'Fantasy, Cultivation & Supernatural Short Dramas',
-    title: 'Genre Fantasy & Cultivation — Watch Free Dramas HD | LayarDrama',
+    title: 'Fantasy & Cultivation Short Dramas HD | LayarDrama',
     description:
       'Dive into the Fantasy genre catalog with immortal cultivation, dragon gods, time travel, and supernatural romance mini-series on LayarDrama.',
     intro:
@@ -267,7 +267,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'historical',
     label: 'Historical',
     h1: 'Historical Palace & Royal Dynasty Short Dramas',
-    title: 'Genre Historical Palace — Watch Free Costume Dramas | LayarDrama',
+    title: 'Historical Palace Costume Dramas HD | LayarDrama',
     description:
       'Explore the Historical genre collection of royal palace intrigue, emperor romance, and ancient dynasty costume short dramas in HD on LayarDrama.',
     intro:
@@ -281,7 +281,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'action',
     label: 'Action',
     h1: 'Action, Martial Arts & Undercover Agent Short Dramas',
-    title: 'Genre Action & Martial Arts — Watch Free Series HD | LayarDrama',
+    title: 'Action & Martial Arts Short Dramas HD | LayarDrama',
     description:
       'Watch the Action genre lineup of martial arts masters, special forces heroes, and undercover bodyguard vertical short dramas in HD on LayarDrama.',
     intro:
@@ -295,7 +295,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'dubbed',
     label: 'Dubbed Series',
     h1: 'English & Multi-Language Dubbed Short Dramas',
-    title: 'Genre Dubbed Series — Watch Free Voiceover Dramas HD | LayarDrama',
+    title: 'Dubbed Series — Voiceover Dramas HD | LayarDrama',
     description:
       'Browse the Dubbed genre catalog featuring clear voiceovers and synchronized subtitles across top Asian short-drama platforms on LayarDrama.',
     intro:
@@ -309,7 +309,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'ceo-romance',
     label: 'CEO Romance',
     h1: 'Best CEO Romance Short Dramas & Contract Marriage Hits',
-    title: 'Genre CEO Romance — Watch Free Boss Love Series HD | LayarDrama',
+    title: 'CEO Romance — Boss Love Series HD | LayarDrama',
     description:
       'Watch top-rated CEO Romance genre vertical short dramas, cold boss falls first tropes, and secret office love stories in HD on LayarDrama.',
     intro:
@@ -324,7 +324,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'billionaire-revenge',
     label: 'Billionaire Revenge',
     h1: 'Billionaire Revenge & Hidden Identity Payback Dramas',
-    title: 'Genre Billionaire Revenge — Watch Free Payback Hits | LayarDrama',
+    title: 'Billionaire Revenge — Payback Hits HD | LayarDrama',
     description:
       'Watch explosive Billionaire Revenge genre short dramas where underestimated heirs expose traitors and reclaim their empire in HD on LayarDrama.',
     intro:
@@ -339,7 +339,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'hidden-identity-ceo',
     label: 'Hidden Identity CEO',
     h1: 'Hidden Identity CEO & Undercover Tycoon Short Dramas',
-    title: 'Genre Hidden Identity CEO — Undercover Tycoon HD | LayarDrama',
+    title: 'Hidden Identity CEO — Undercover HD | LayarDrama',
     description:
       'Watch undercover billionaire and Hidden Identity CEO genre vertical short dramas in HD with instant episode streaming on LayarDrama.',
     intro:
@@ -354,7 +354,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'flash-marriage-romance',
     label: 'Flash Marriage Romance',
     h1: 'Flash Marriage & Instant Husband Romance Short Dramas',
-    title: 'Genre Flash Marriage — Instant Husband Romance HD | LayarDrama',
+    title: 'Flash Marriage Romance Dramas HD | LayarDrama',
     description:
       'Watch trending Flash Marriage Romance genre short dramas where strangers wed overnight and discover unexpected love and wealth on LayarDrama.',
     intro:
@@ -369,7 +369,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'completed-ceo-romance',
     label: 'Completed CEO Romance',
     h1: 'Completed CEO Romance Short Dramas (Full Seasons)',
-    title: 'Genre Completed CEO Romance — Watch Full Seasons | LayarDrama',
+    title: 'Completed CEO Romance Full Seasons | LayarDrama',
     description:
       'Watch completed CEO Romance genre short dramas from Episode 1 to the finale with zero waiting on LayarDrama.',
     intro:
@@ -384,7 +384,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'completed-short-dramas',
     label: 'Completed Full Series',
     h1: 'Completed Vertical Short Dramas — Watch Free Full Seasons',
-    title: 'Genre Completed Series — Watch Free Full Seasons | LayarDrama',
+    title: 'Completed Short Dramas Full Seasons | LayarDrama',
     description:
       'Watch 100% completed vertical short drama series from premiere to finale in crisp HD across 82+ platforms on LayarDrama.',
     intro:
@@ -398,7 +398,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'top-rated-romance',
     label: 'Top Rated Romance',
     h1: 'Highest Rated Romance Short Dramas of 2026',
-    title: 'Genre Top Rated Romance — Best Love Mini-Series | LayarDrama',
+    title: 'Top Rated Romance Mini-Series HD | LayarDrama',
     description:
       'Watch the highest-rated Romance genre short dramas loved by global viewers—handpicked emotional hits in crisp HD on LayarDrama.',
     intro:
@@ -412,7 +412,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'rebirth-revenge',
     label: 'Rebirth & Time-Loop',
     h1: 'Rebirth & Second-Chance Revenge Short Dramas',
-    title: 'Genre Rebirth & Time-Loop — Second-Chance Dramas | LayarDrama',
+    title: 'Rebirth & Time-Loop Revenge Dramas | LayarDrama',
     description:
       'Watch reborn heiress and second-chance time-travel Rebirth genre short dramas where heroes rewrite fate in HD on LayarDrama.',
     intro:
@@ -427,7 +427,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'royal-palace-drama',
     label: 'Royal Palace & Empress',
     h1: 'Royal Palace, Empress & Court Intrigue Short Dramas',
-    title: 'Genre Royal Palace & Empress — Watch Free Dramas HD | LayarDrama',
+    title: 'Royal Palace & Empress Dramas HD | LayarDrama',
     description:
       'Watch imperial palace intrigue, strong empress comebacks, and royal romance vertical short dramas in HD on LayarDrama.',
     intro:
@@ -442,7 +442,7 @@ const BASE_CURATED_PROGRAMMATIC_PAGES: CuratedLandingPreset[] = [
     slug: 'best-vertical-short-dramas',
     label: 'Best Vertical Dramas',
     h1: 'Best Vertical Short Dramas & Viral Mini-Series Worldwide',
-    title: 'Genre Best Vertical Dramas — Viral Short Series HD | LayarDrama',
+    title: 'Best Vertical Dramas — Viral Hits | LayarDrama',
     description:
       'Watch the most-watched vertical 9:16 short dramas trending globally across DramaBox V2, NetShort, ReelShort V2, and 79+ platforms on LayarDrama.',
     intro:
@@ -458,8 +458,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-china-terbaru',
     label: 'Drama China Terbaru',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama China Terbaru Sub Indo HD — Nonton Online | LayarDrama',
-    title: 'Drama China Terbaru — Latest Chinese Short Dramas | LayarDrama',
+    titleId: 'Drama China Terbaru Sub Indo HD | LayarDrama',
+    title: 'Drama China Terbaru — Chinese Dramas | LayarDrama',
     genreTitle: 'Koleksi Drama China Terbaru Sub Indo HD | LayarDrama',
     h1Id: 'Drama China Terbaru — Koleksi Short Drama Mandarin Sub Indo HD',
     h1: 'Drama China Terbaru — Latest Chinese Vertical Short Dramas HD',
@@ -487,8 +487,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-korea-terbaru',
     label: 'Drama Korea Terbaru',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama Korea Terbaru Sub Indo HD — Streaming Gratis | LayarDrama',
-    title: 'Drama Korea Terbaru — Latest Korean Short Dramas | LayarDrama',
+    titleId: 'Drama Korea Terbaru Sub Indo HD | LayarDrama',
+    title: 'Drama Korea Terbaru — Korean Dramas | LayarDrama',
     genreTitle: 'Koleksi Drama Korea Terbaru Sub Indo HD | LayarDrama',
     h1Id: 'Drama Korea Terbaru — Serial Pendek & K-Drama Pilihan Sub Indo',
     h1: 'Drama Korea Terbaru — Trending Korean Short Dramas & Mini-Series',
@@ -517,8 +517,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'nonton-film-pendek-online',
     label: 'Nonton Film Pendek Online',
     preferredBasePath: 'sub-menu',
-    titleId: 'Nonton Film Pendek Online Gratis HD Sub Indo | LayarDrama',
-    title: 'Nonton Film Pendek Online — Stream Short Films HD | LayarDrama',
+    titleId: 'Nonton Film Pendek Online Sub Indo HD | LayarDrama',
+    title: 'Nonton Film Pendek Online Free HD | LayarDrama',
     genreTitle: 'Katalog Nonton Film Pendek Online HD | LayarDrama',
     h1Id: 'Nonton Film Pendek Online — Streaming Vertikal HD Sub Indo',
     h1: 'Nonton Film Pendek Online — Free HD Vertical Short Films',
@@ -547,8 +547,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'sinopsis-drama-pendek',
     label: 'Sinopsis Drama Pendek',
     preferredBasePath: 'sub-menu',
-    titleId: 'Sinopsis Drama Pendek Lengkap & Daftar Episode | LayarDrama',
-    title: 'Sinopsis Drama Pendek — Story Summaries & Guides | LayarDrama',
+    titleId: 'Sinopsis Drama Pendek & Episode HD | LayarDrama',
+    title: 'Sinopsis Drama Pendek — Story Guides | LayarDrama',
     genreTitle: 'Panduan Sinopsis Drama Pendek Lengkap | LayarDrama',
     h1Id: 'Sinopsis Drama Pendek — Ringkasan Cerita & Panduan Episode',
     h1: 'Sinopsis Drama Pendek — Complete Story Synopses & Episodes',
@@ -576,8 +576,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-romantis-pendek',
     label: 'Drama Romantis Pendek',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama Romantis Pendek Sub Indo HD — Kisah Cinta | LayarDrama',
-    title: 'Drama Romantis Pendek — Best Romance Mini-Series | LayarDrama',
+    titleId: 'Drama Romantis Pendek Sub Indo HD | LayarDrama',
+    title: 'Drama Romantis Pendek — Romance HD | LayarDrama',
     genreTitle: 'Koleksi Drama Romantis Pendek Sub Indo | LayarDrama',
     h1Id: 'Drama Romantis Pendek — Serial Cinta & Pernikahan Kontrak',
     h1: 'Drama Romantis Pendek — Contract Marriage & Love Stories',
@@ -605,8 +605,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'drama-balas-dendam-pendek',
     label: 'Drama Balas Dendam Pendek',
     preferredBasePath: 'sub-menu',
-    titleId: 'Drama Balas Dendam Pendek Sub Indo HD — Karma | LayarDrama',
-    title: 'Drama Balas Dendam Pendek — Payback Short Series | LayarDrama',
+    titleId: 'Drama Balas Dendam Pendek Sub Indo | LayarDrama',
+    title: 'Drama Balas Dendam Pendek — Payback | LayarDrama',
     genreTitle: 'Koleksi Drama Balas Dendam Pendek HD | LayarDrama',
     h1Id: 'Drama Balas Dendam Pendek — Kisah Reborn & Pengkhianatan',
     h1: 'Drama Balas Dendam Pendek — Rebirth & Payback Short Dramas',
@@ -634,8 +634,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'nonton-drama-tanpa-iklan',
     label: 'Nonton Drama Tanpa Iklan',
     preferredBasePath: 'sub-menu',
-    titleId: 'Nonton Drama Tanpa Iklan Gratis Full Episode HD | LayarDrama',
-    title: 'Nonton Drama Tanpa Iklan — Ad-Free Short Dramas | LayarDrama',
+    titleId: 'Nonton Drama Tanpa Iklan Sub Indo HD | LayarDrama',
+    title: 'Nonton Drama Tanpa Iklan Free HD | LayarDrama',
     genreTitle: 'Portal Nonton Drama Tanpa Iklan HD | LayarDrama',
     h1Id: 'Nonton Drama Tanpa Iklan — Streaming Cepat & Jernih Full HD',
     h1: 'Nonton Drama Tanpa Iklan — Ad-Free HD Short Drama Streaming',
@@ -662,8 +662,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'daftar-drama-terbaru',
     label: 'Daftar Drama Terbaru',
     preferredBasePath: 'sub-menu',
-    titleId: 'Daftar Drama Terbaru Hari Ini — Rilis Sub Indo | LayarDrama',
-    title: 'Daftar Drama Terbaru — Fresh Short Drama Index | LayarDrama',
+    titleId: 'Daftar Drama Terbaru Sub Indo HD | LayarDrama',
+    title: 'Daftar Drama Terbaru — Drama Index | LayarDrama',
     genreTitle: 'Indeks Daftar Drama Terbaru Sub Indo | LayarDrama',
     h1Id: 'Daftar Drama Terbaru — Update Serial Pendek Asia Terkini',
     h1: 'Daftar Drama Terbaru — Newest Short Drama Releases Index',
@@ -690,8 +690,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'layardrama',
     label: 'LayarDrama',
     preferredBasePath: 'sub-menu',
-    titleId: 'LayarDrama — Nonton Drama Pendek & Serial Asia Sub Indo HD',
-    title: 'LayarDrama — Free Vertical Short Dramas & Asian Series HD',
+    titleId: 'LayarDrama — Drama Pendek Sub Indo HD | LayarDrama',
+    title: 'LayarDrama — Free Short Dramas HD | LayarDrama',
     genreTitle: 'Katalog Resmi LayarDrama — Drama Pendek Sub Indo HD',
     h1Id: 'LayarDrama — Portal Resmi Drama Pendek & Streaming Asia HD',
     h1: 'LayarDrama — Official Short Drama & Asian Series Hub in HD',
@@ -717,8 +717,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'watch-short-dramas-online',
     label: 'Watch Short Dramas Online',
     preferredBasePath: 'sub-menu',
-    titleId: 'Watch Short Dramas Online Sub Indo & English HD | LayarDrama',
-    title: 'Watch Short Dramas Online Free in Full HD | LayarDrama',
+    titleId: 'Watch Short Dramas Online Sub Indo HD | LayarDrama',
+    title: 'Watch Short Dramas Online Free HD | LayarDrama',
     genreTitle: 'Watch Short Dramas Online — Vertical Series | LayarDrama',
     h1Id: 'Watch Short Dramas Online — Streaming Drama Pendek HD Gratis',
     h1: 'Watch Short Dramas Online — Free Vertical Mini-Series in HD',
@@ -744,8 +744,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     slug: 'asian-short-drama-sub-indo',
     label: 'Asian Short Drama Sub Indo',
     preferredBasePath: 'sub-menu',
-    titleId: 'Asian Short Drama Sub Indo HD — Streaming Gratis | LayarDrama',
-    title: 'Asian Short Drama Sub Indo — Chinese & Korean Series | LayarDrama',
+    titleId: 'Asian Short Drama Sub Indo HD | LayarDrama',
+    title: 'Asian Short Drama Sub Indo Series | LayarDrama',
     genreTitle: 'Katalog Asian Short Drama Sub Indo HD | LayarDrama',
     h1Id: 'Asian Short Drama Sub Indo — Pilihan Serial China & Korea',
     h1: 'Asian Short Drama Sub Indo — Curated Asian Mini-Series HD',
@@ -1122,16 +1122,16 @@ export function resolveProgrammaticLanding(
       const tagSort: 'popular' | 'rating' | 'newest' =
         exactPreset.sort === 'newest' ? 'rating' : 'newest';
       const title = isId
-        ? clampMeta(`Tema #${exactPreset.label}: Trope & Episode Terbaru | LayarDrama`, 72)
-        : clampMeta(`#${exactPreset.label} Tag: Trope Playlist & Fresh Dramas | LayarDrama`, 72);
+        ? clampMeta(`Tema #${exactPreset.label}: Trope Terbaru | LayarDrama`, 60)
+        : clampMeta(`#${exactPreset.label} Tag: Trope Playlist HD | LayarDrama`, 60);
       const description = isId
         ? clampMeta(
             `Kurasi tema & trope #${exactPreset.label} lintas genre dengan update episode drama pendek sub Indo & short drama terbaru di LayarDrama.`,
-            160
+            155
           )
         : clampMeta(
             `Curated #${exactPreset.label} trope & story theme playlist featuring fresh vertical short drama episodes to watch online on LayarDrama.`,
-            160
+            155
           );
       return {
         slug: combinedSlug,
@@ -1172,20 +1172,20 @@ export function resolveProgrammaticLanding(
 
     if (basePath === 'category' || basePath === 'sub-menu') {
       const title = exactPreset.titleId
-        ? clampMeta(isId ? exactPreset.titleId : exactPreset.title, 72)
+        ? clampMeta(isId ? exactPreset.titleId : exactPreset.title, 60)
         : isId
-          ? clampMeta(`Kategori ${exactPreset.label}: Koleksi Serial Pendek HD | LayarDrama`, 72)
-          : clampMeta(`Category ${exactPreset.label}: Curated Drama Series HD | LayarDrama`, 72);
+          ? clampMeta(`Kategori ${exactPreset.label} Sub Indo HD | LayarDrama`, 60)
+          : clampMeta(`Category ${exactPreset.label} Dramas HD | LayarDrama`, 60);
       const description = exactPreset.descriptionId
-        ? clampMeta(isId ? exactPreset.descriptionId : exactPreset.description, 160)
+        ? clampMeta(isId ? exactPreset.descriptionId : exactPreset.description, 155)
         : isId
           ? clampMeta(
               `Katalog kategori ${exactPreset.label} sub Indo full episode HD. Streaming drama pendek vertikal gratis lintas 82+ platform hanya di LayarDrama.`,
-              160
+              155
             )
           : clampMeta(
               `Browse the ${exactPreset.label} category hub with curated full-season short dramas and multi-language subtitles on LayarDrama.`,
-              160
+              155
             );
       return {
         slug: combinedSlug,
@@ -1242,18 +1242,18 @@ export function resolveProgrammaticLanding(
 
     // Default: 'genre'
     const genreTitle = exactPreset.genreTitle
-      ? clampMeta(isId ? exactPreset.genreTitle : exactPreset.title, 72)
+      ? clampMeta(isId ? exactPreset.genreTitle : exactPreset.title, 60)
       : isId
-        ? clampMeta(`Genre ${exactPreset.label}: Katalog Drama Pendek Sub Indo HD | LayarDrama`, 72)
-        : clampMeta(exactPreset.title, 72);
+        ? clampMeta(`Genre ${exactPreset.label} Sub Indo HD | LayarDrama`, 60)
+        : clampMeta(exactPreset.title, 60);
     const genreDesc = exactPreset.descriptionId
-      ? clampMeta(isId ? exactPreset.descriptionId : exactPreset.description, 160)
+      ? clampMeta(isId ? exactPreset.descriptionId : exactPreset.description, 155)
       : isId
         ? clampMeta(
             `Jelajahi katalog utama genre ${exactPreset.label} terpopuler sub Indo HD. Nonton online full episode & rating tertinggi di LayarDrama.`,
-            160
+            155
           )
-        : clampMeta(exactPreset.description, 160);
+        : clampMeta(exactPreset.description, 155);
     return {
       slug: combinedSlug,
       label: exactPreset.label,
@@ -1342,16 +1342,16 @@ export function resolveProgrammaticLanding(
 
   if (basePath === 'tag') {
     const title = isId
-      ? clampMeta(`Tema #${readableLabel} — Trope & Episode Terbaru | LayarDrama`, 72)
-      : clampMeta(`#${readableLabel} Tag — Trope Playlist & Short Dramas | LayarDrama`, 72);
+      ? clampMeta(`Tema #${readableLabel} Drama Pendek | LayarDrama`, 60)
+      : clampMeta(`#${readableLabel} Short Dramas HD | LayarDrama`, 60);
     const description = isId
       ? clampMeta(
           `Kurasi tema & trope #${readableLabel} dengan update episode drama pendek sub Indo & short drama terbaru di LayarDrama.`,
-          160
+          155
         )
       : clampMeta(
           `Curated #${readableLabel} trope & story theme playlist sorted by latest episode updates to watch online in HD on LayarDrama.`,
-          160
+          155
         );
     return {
       slug: combinedSlug,
@@ -1383,16 +1383,16 @@ export function resolveProgrammaticLanding(
 
   if (basePath === 'category' || basePath === 'sub-menu') {
     const title = isId
-      ? clampMeta(`${readableLabel} — Koleksi Drama Pendek HD | LayarDrama`, 72)
-      : clampMeta(`${readableLabel} — Vertical Short Dramas HD | LayarDrama`, 72);
+      ? clampMeta(`${readableLabel} Sub Indo HD | LayarDrama`, 60)
+      : clampMeta(`${readableLabel} Short Dramas HD | LayarDrama`, 60);
     const description = isId
       ? clampMeta(
           `Katalog ${readableLabel} sub Indo HD di LayarDrama. Tonton serial pendek gratis dari 82+ platform resmi tanpa iklan.`,
-          160
+          155
         )
       : clampMeta(
           `Explore the ${readableLabel} catalog of vertical short dramas and Asian mini-series in HD on LayarDrama.`,
-          160
+          155
         );
     return {
       slug: combinedSlug,
@@ -1430,16 +1430,16 @@ export function resolveProgrammaticLanding(
   }
 
   const genreTitle = isId
-    ? clampMeta(`Genre ${readableLabel} — Katalog Drama Pendek Sub Indo HD | LayarDrama`, 72)
-    : clampMeta(`${readableLabel} Genre — Best Vertical Short Dramas HD | LayarDrama`, 72);
+    ? clampMeta(`Genre ${readableLabel} Sub Indo HD | LayarDrama`, 60)
+    : clampMeta(`${readableLabel} Short Dramas HD | LayarDrama`, 60);
   const genreDesc = isId
     ? clampMeta(
         `Nonton online katalog utama genre ${readableLabel} sub Indo full episode HD. Serial lengkap & rating tertinggi di LayarDrama.`,
-        160
+        155
       )
     : clampMeta(
         `Explore the ${readableLabel} genre catalog featuring top-ranked short dramas, full episodes & completed mini-series in HD on LayarDrama.`,
-        160
+        155
       );
 
   return {

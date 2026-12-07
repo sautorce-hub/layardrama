@@ -103,6 +103,7 @@ import {
   findDramaInLookupCache,
   getDramaPath,
   getWatchPath,
+  hasNoindexClientRouteOrParams,
   resolveCanonicalDramaSlug,
   saveDramaLookupCache,
   slugifyDramaTitle,
@@ -2404,6 +2405,15 @@ export default function App() {
 
   // Initial & Section SEO Sync + Browser Back/Forward sync
   useEffect(() => {
+    if (searchModalOpen || authModalOpen || hasNoindexClientRouteOrParams()) {
+      let robotsMeta = document.querySelector('meta[name="robots"]');
+      if (!robotsMeta) {
+        robotsMeta = document.createElement('meta');
+        robotsMeta.setAttribute('name', 'robots');
+        document.head.appendChild(robotsMeta);
+      }
+      robotsMeta.setAttribute('content', 'noindex, nofollow');
+    }
     if (!activeDramaRoute && !activeSeoLanding) {
       if (activeTab === 'providers') {
         if (invalidProviderSlug) {
@@ -2430,7 +2440,10 @@ export default function App() {
     activeTab,
     selectedProvider,
     invalidProviderSlug,
+    searchModalOpen,
+    authModalOpen,
     language,
+    t.ui.providerNotFound,
   ]);
 
   useEffect(() => {
@@ -4659,6 +4672,18 @@ export default function App() {
                       className="px-5 py-2.5 min-h-[42px] rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-violet-400/50 text-xs sm:text-sm font-semibold text-white inline-flex items-center"
                     >
                       {t.sections.backToHome}
+                    </a>
+                    <a
+                      href={`${DEFAULT_SITE_ORIGIN}/trending`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        handleNavigateTab('ranking');
+                      }}
+                      className="px-5 py-2.5 min-h-[42px] rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-violet-400/50 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5"
+                    >
+                      <Flame className="w-4 h-4 text-fuchsia-400" />
+                      <span>{language === 'id' ? 'Drama Populer' : t.nav.trending}</span>
                     </a>
                   </div>
                 </div>

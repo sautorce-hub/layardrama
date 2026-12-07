@@ -20,6 +20,7 @@ interface HeroSpotlightProps {
   onPlayFirstEpisode: (drama: DramaItem) => void;
   onOpenDetails: (drama: DramaItem) => void;
   onSelectTag?: (tag: string) => void;
+  secondaryHeading?: boolean;
 }
 
 export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
@@ -28,6 +29,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
   onPlayFirstEpisode,
   onOpenDetails,
   onSelectTag,
+  secondaryHeading = false,
 }) => {
   const { t, isDramaSaved, toggleMyList } = useDramaContext();
   const slides = spotlights.slice(0, 8);
@@ -145,9 +147,15 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-400/25 text-[11px] font-bold text-violet-200">
               LayarDrama HD
             </span>
-            <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
-              {t.hero.featured}
-            </h1>
+            {secondaryHeading ? (
+              <h2 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
+                {t.hero.featured}
+              </h2>
+            ) : (
+              <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
+                {t.hero.featured}
+              </h1>
+            )}
             <p className="text-xs sm:text-sm text-[#A1A1AA] leading-relaxed">
               {t.sections.homeCatalogGrid}
             </p>
@@ -357,14 +365,23 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                     )}
                   </div>
 
-                  {/* Featured Drama Title (single semantic h1 on first slide) */}
+                  {/* Featured Drama Title (single semantic h1 on first slide unless page already has h1) */}
                   {idx === 0 ? (
-                    <h1
-                      className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm select-none"
-                      style={{ textWrap: 'balance' }}
-                    >
-                      {item.title}
-                    </h1>
+                    secondaryHeading ? (
+                      <h2
+                        className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm select-none"
+                        style={{ textWrap: 'balance' }}
+                      >
+                        {item.title}
+                      </h2>
+                    ) : (
+                      <h1
+                        className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm select-none"
+                        style={{ textWrap: 'balance' }}
+                      >
+                        {item.title}
+                      </h1>
+                    )
                   ) : (
                     <h2
                       className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm select-none"

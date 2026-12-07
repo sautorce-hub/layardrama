@@ -1629,7 +1629,7 @@ export function generateUniqueMetaDescription(
     !finalDesc.toLowerCase().includes(rawDisambiguator.toLowerCase())
   ) {
     const disambigTag = ` (${rawDisambiguator})`;
-    const budget = Math.max(40, 159 - disambigTag.length);
+    const budget = Math.max(40, 154 - disambigTag.length);
     let base = finalDesc.replace(/[.!?]+$/, '');
     if (base.length > budget) {
       const slice = base.slice(0, budget);
@@ -2580,6 +2580,38 @@ export function buildDramaSeoMetadata(
   };
 }
 
+const SCHEMA_PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|undefined|-+|tba|tbd)$/i;
+
+function cleanFactualSchemaText(value: unknown): string {
+  const cleaned = cleanSeoDescription(
+    typeof value === 'string' ? value : String(value ?? '')
+  );
+  if (!cleaned || SCHEMA_PLACEHOLDER_RE.test(cleaned)) return '';
+  return cleaned;
+}
+
+function normalizeFactualSchemaDate(rawYearOrDate: unknown): string | null {
+  if (rawYearOrDate === null || rawYearOrDate === undefined) return null;
+  const raw = String(rawYearOrDate).trim();
+  if (!raw || SCHEMA_PLACEHOLDER_RE.test(raw)) return null;
+  if (/^(19\d{2}|20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(raw)) {
+    return raw;
+  }
+  const yearMatch = raw.match(/\b(19\d{2}|20\d{2})\b/);
+  if (yearMatch) {
+    const yr = Number(yearMatch[1]);
+    const maxYear = new Date().getUTCFullYear() + 1;
+    if (yr >= 1900 && yr <= maxYear) {
+      return String(yr);
+    }
+  }
+  return null;
+}
+
+export function serializeSafeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
 export function buildDramaJsonLd(
   drama: DramaItem | DramaMetaInput,
   episodes: EpisodeItem[],
@@ -2620,20 +2652,32 @@ export function buildDramaJsonLd(
     safeEpisodeNumber <= 1;
 
   const validatedCoverImage = built.imageUrl;
-  const cleanedRawSynopsis =
-    cleanSynopsis(metaInput.description ?? metaInput.synopsis) ||
-    built.description;
+  const factualSynopsis = cleanSynopsis(
+    metaInput.description ?? metaInput.synopsis
+  );
 
   const rawProtagonist =
     typeof metaInput.protagonist === 'string' && metaInput.protagonist.trim()
-      ? metaInput.protagonist.split(',').map((s) => s.trim()).filter(Boolean)
+      ? metaInput.protagonist
+          .split(',')
+          .map((s) => cleanFactualSchemaText(s))
+          .filter(Boolean)
       : Array.isArray(metaInput.actors)
-        ? metaInput.actors.map((s) => String(s || '').trim()).filter(Boolean)
+        ? metaInput.actors
+            .map((s) => cleanFactualSchemaText(s))
+            .filter(Boolean)
         : [];
   const actorList = rawProtagonist.map((name) => ({
     '@type': 'Person',
     name,
   }));
+
+  const cleanedGenres = built.genre.filter(
+    (g) => g && !SCHEMA_PLACEHOLDER_RE.test(g)
+  );
+  const directorName = cleanFactualSchemaText(drama.director);
+  const countryName = cleanFactualSchemaText(drama.area);
+  const factualReleaseDate = normalizeFactualSchemaDate(drama.year);
 
   const isId = lang === 'id';
   const breadcrumbItems: Array<Record<string, unknown>> = [
@@ -2671,7 +2715,7 @@ export function buildDramaJsonLd(
   const webPageId = `${dramaUrl}#webpage`;
   const posterCaption = validatedCoverImage
     ? cleanImageCaption(
-        cleanedRawSynopsis,
+        factualSynopsis || built.description,
         dramaTitle,
         drama.provider,
         isSingleMovie
@@ -2752,7 +2796,7 @@ export function buildDramaJsonLd(
     '@type': isSingleMovie ? 'Movie' : 'TVSeries',
     '@id': seriesId,
     name: dramaTitle,
-    description: cleanedRawSynopsis,
+    ...(factualSynopsis ? { description: factualSynopsis } : {}),
     ...(validatedCoverImage ? { image: validatedCoverImage } : {}),
     url: dramaUrl,
     mainEntityOfPage: dramaUrl,
@@ -2760,31 +2804,18 @@ export function buildDramaJsonLd(
     ...(!isSingleMovie && factualEpCount > 0
       ? { numberOfEpisodes: factualEpCount }
       : {}),
-    ...(built.genre.length > 0
-      ? { genre: built.genre }
-      : isSingleMovie
-        ? { genre: isId ? ['Film Layar Lebar'] : ['Feature Film'] }
-        : { genre: isId ? ['Drama Pendek'] : ['Drama'] }),
-    ...(drama.director
-      ? { director: { '@type': 'Person', name: drama.director } }
+    ...(cleanedGenres.length > 0 ? { genre: cleanedGenres } : {}),
+    ...(directorName
+      ? { director: { '@type': 'Person', name: directorName } }
       : {}),
-    ...(isSingleMovie && drama.area
-      ? { countryOfOrigin: { '@type': 'Country', name: drama.area } }
+    ...(isSingleMovie && countryName
+      ? { countryOfOrigin: { '@type': 'Country', name: countryName } }
       : {}),
     ...(actorList.length > 0 ? { actor: actorList } : {}),
-    ...(drama.year
+    ...(factualReleaseDate
       ? isSingleMovie
-        ? { dateCreated: String(drama.year) }
-        : { datePublished: `${drama.year}-01-01` }
-      : {}),
-    ...(!isSingleMovie && factualEpCount > 0
-      ? {
-          containsSeason: {
-            '@type': 'TVSeason',
-            seasonNumber: 1,
-            numberOfEpisodes: factualEpCount,
-          },
-        }
+        ? { dateCreated: factualReleaseDate }
+        : { datePublished: factualReleaseDate }
       : {}),
     ...(verifiedEpisodeNodes.length > 0
       ? { episode: verifiedEpisodeNodes }
@@ -2873,7 +2904,54 @@ function upsertJsonLdScript(data: Record<string, unknown>) {
     document.head.appendChild(script);
   }
   script.id = 'layar-drama-jsonld';
-  script.textContent = JSON.stringify(data);
+  script.textContent = serializeSafeJsonLd(data);
+}
+
+const CLIENT_NOINDEX_QUERY_KEYS = [
+  'q',
+  'filter',
+  'sort',
+  'status',
+  'genre',
+  'tag',
+  'provider',
+  'category',
+] as const;
+
+export function hasNoindexClientRouteOrParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = (window.location.pathname || '/').replace(/\/{2,}/g, '/');
+  if (
+    /^\/(?:search|login|auth|admin|rewards|account|dashboard|watchlist|tg|telegram|spin|referral|watch)(?:\/|$)/i.test(
+      pathname
+    ) ||
+    /^\/[^/]+\/watch(?:\/|$)/i.test(pathname)
+  ) {
+    return true;
+  }
+  const search = window.location.search || '';
+  if (!search) return false;
+  try {
+    const params = new URLSearchParams(search);
+    const hasBookId = Boolean(
+      (
+        params.get('book_id') ||
+        params.get('bookId') ||
+        params.get('drama') ||
+        params.get('id') ||
+        ''
+      ).trim()
+    );
+    for (const key of CLIENT_NOINDEX_QUERY_KEYS) {
+      const val = (params.get(key) || '').trim();
+      if (!val) continue;
+      if (key === 'provider' && hasBookId) continue;
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 function applyMetadataToDocument(
@@ -2882,6 +2960,7 @@ function applyMetadataToDocument(
   options?: { omitKeywords?: boolean }
 ) {
   if (typeof document === 'undefined') return;
+  const effectiveNoIndex = noIndex || hasNoindexClientRouteOrParams();
   const primaryImg = meta.openGraph.images[0];
   const resolvedImgUrl = primaryImg?.url || meta.openGraph.image || '';
   document.documentElement.lang = meta.htmlLang;
@@ -2895,7 +2974,7 @@ function applyMetadataToDocument(
   upsertMetaTag(
     'name',
     'robots',
-    noIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
+    effectiveNoIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
   );
   upsertMetaTag('property', 'og:site_name', meta.openGraph.siteName);
   upsertMetaTag('property', 'og:locale', meta.openGraph.locale);
@@ -2965,6 +3044,8 @@ export function syncHomeDocumentSeo(lang: LanguageCode = 'id') {
         logo: {
           '@type': 'ImageObject',
           url: `${brandOrigin}${BRAND_LOGO_ICON_PATH}`,
+          width: 512,
+          height: 512,
         },
         description: meta.description,
         sameAs: ['https://t.me/LayarDramaBot'],
@@ -2981,7 +3062,10 @@ export function syncHomeDocumentSeo(lang: LanguageCode = 'id') {
         description: meta.description,
         potentialAction: {
           '@type': 'SearchAction',
-          target: `${brandOrigin}/?q={search_term_string}`,
+          target: {
+            '@type': 'EntryPoint',
+            urlTemplate: `${brandOrigin}/?q={search_term_string}`,
+          },
           'query-input': 'required name=search_term_string',
         },
       },
@@ -3224,7 +3308,13 @@ export function syncProgrammaticLandingSeo(
   document.title = landing.title;
   upsertMetaTag('name', 'description', landing.description);
   upsertMetaTag('name', 'keywords', landing.keywords);
-  upsertMetaTag('name', 'robots', 'index, follow, max-image-preview:large');
+  upsertMetaTag(
+    'name',
+    'robots',
+    hasNoindexClientRouteOrParams()
+      ? 'noindex, nofollow'
+      : 'index, follow, max-image-preview:large'
+  );
   upsertMetaTag('property', 'og:site_name', 'LayarDrama');
   upsertMetaTag('property', 'og:locale', getOgLocaleTag(lang));
   upsertMetaTag('property', 'og:title', landing.title);
@@ -3258,16 +3348,20 @@ export function syncProgrammaticLandingSeo(
           name: 'LayarDrama',
           url: `${origin}/`,
         },
-        mainEntity: {
-          '@type': 'ItemList',
-          numberOfItems: Math.min(12, items.length),
-          itemListElement: items.slice(0, 12).map((d, idx) => ({
-            '@type': 'ListItem',
-            position: idx + 1,
-            name: d.title,
-            url: `${origin}${getDramaPath(d.bookId, d.title, d.provider, d.slug)}`,
-          })),
-        },
+        ...(items.length > 0
+          ? {
+              mainEntity: {
+                '@type': 'ItemList',
+                numberOfItems: Math.min(12, items.length),
+                itemListElement: items.slice(0, 12).map((d, idx) => ({
+                  '@type': 'ListItem',
+                  position: idx + 1,
+                  name: d.title,
+                  url: `${origin}${getDramaPath(d.bookId, d.title, d.provider, d.slug)}`,
+                })),
+              },
+            }
+          : {}),
       },
       {
         '@type': 'BreadcrumbList',
@@ -3281,9 +3375,13 @@ export function syncProgrammaticLandingSeo(
                 ? lang === 'id'
                   ? 'Topik & Tag'
                   : 'Tags'
-                : lang === 'id'
-                  ? 'Genre'
-                  : 'Genres',
+                : landing.basePath === 'category'
+                  ? lang === 'id'
+                    ? 'Kategori'
+                    : 'Categories'
+                  : lang === 'id'
+                    ? 'Genre'
+                    : 'Genres',
             item: `${origin}/explore`,
           },
           { '@type': 'ListItem', position: 3, name: landing.h1, item: canonicalUrl },

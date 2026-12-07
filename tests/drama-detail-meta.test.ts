@@ -11,9 +11,19 @@ delete process.env.DATABASE_URL;
 process.env.MOLA_API_TOKEN = 'test-mola-token-detail-meta';
 
 import { createServerApp } from '../server';
-import { _setDbPoolForTest } from '../server/db';
-import { clearHomeCatalogCache } from '../server/homeCache';
-import { clearSitemapServiceCache } from '../server/sitemapService';
+import {
+  _setDbPoolForTest,
+  markDramaAvailability,
+  removeDramaFromCatalogInDb,
+} from '../server/db';
+import {
+  clearHomeCatalogCache,
+  purgeDramaFromCatalogCaches,
+} from '../server/homeCache';
+import {
+  STATIC_BASELINE_WIB_ISO,
+  clearSitemapServiceCache,
+} from '../server/sitemapService';
 import {
   buildDramaJsonLd,
   buildDramaMetaTags,
@@ -322,6 +332,30 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
     invalidPosterJsonLd['@graph'].some((n) => n['@type'] === 'ImageObject'),
     false
   );
+  const invalidPosterTvNode = invalidPosterJsonLd['@graph'].find((n) => n['@type'] === 'TVSeries') as Record<string, unknown>;
+  assert.equal(invalidPosterTvNode.description, undefined, 'Must not fabricate TVSeries description when synopsis is empty');
+  assert.equal(invalidPosterTvNode.containsSeason, undefined, 'Must not fabricate containsSeason');
+
+  const sparseDramaJsonLd = buildDramaJsonLd(
+    {
+      bookId: 'sp-9001',
+      title: 'Jejak Langkah Sunyi',
+      slug: 'jejak-langkah-sunyi',
+      provider: 'GoodShort',
+      year: '2025',
+      director: 'Unknown',
+    },
+    [],
+    'https://layar-drama.xyz'
+  );
+  const sparseTvNode = sparseDramaJsonLd['@graph'].find((n) => n['@type'] === 'TVSeries') as Record<string, unknown>;
+  assert.equal(sparseTvNode.genre, undefined, 'Must not fabricate genre when missing');
+  assert.equal(sparseTvNode.description, undefined, 'Must not fabricate description when missing');
+  assert.equal(sparseTvNode.numberOfEpisodes, undefined, 'Must not fabricate numberOfEpisodes when missing');
+  assert.equal(sparseTvNode.episode, undefined, 'Must not fabricate episode list when missing');
+  assert.equal(sparseTvNode.director, undefined, 'Must omit placeholder director Unknown');
+  assert.equal(sparseTvNode.datePublished, '2025', 'Must preserve year without inventing -01-01');
+  assert.equal(sparseTvNode.aggregateRating, undefined, 'Must not fabricate aggregateRating');
 
   // Scenario C: Legacy 301 slug vs canonical DB slug
   const resolvedSlug = resolveCanonicalDramaSlug({
@@ -386,8 +420,9 @@ test('1. buildDramaMetaTags handles all 5 required factual metadata scenarios & 
   });
   assert.equal(
     withSummaryId.title,
-    'Sang Penjaga Lentera Malam Yang Terlupakan Oleh Waktu Dan Kerajaan | LayarDrama'
+    'Sang Penjaga Lentera Malam Yang Terlupakan | LayarDrama'
   );
+  assert.ok(withSummaryId.title.length <= 60);
   assert.match(withSummaryId.description, /Sang Penjaga Lentera Malam.*MeloLo V2.*Fantasi/i);
 
   const withoutAnySynopsisWithProv = buildDramaMetaTags({
@@ -962,7 +997,7 @@ test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hyg
         const seenTitles = new Set<string>();
         const seenDescs = new Set<string>();
         for (const hub of hubs) {
-          const res = await fetch(`${base}${hub.path}?lang=${lang}&ref=spam&q=test`, {
+          const res = await fetch(`${base}${hub.path}?lang=${lang}&ref=spam`, {
             headers: botHeaders,
           });
           assert.equal(res.status, 200, `Expected 200 for ${hub.path} (${lang})`);
@@ -1045,6 +1080,15 @@ test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hyg
           assert.deepEqual(twImgs, ['https://layar-drama.xyz/og-image.jpg']);
           assert.deepEqual(robotsMeta, ['index, follow, max-image-preview:large']);
 
+          // Search (?q=) and filter query URLs must return noindex, nofollow (Tahap 1 #3)
+          const searchHubRes = await fetch(`${base}${hub.path}?lang=${lang}&q=test`, {
+            headers: botHeaders,
+          });
+          assert.equal(searchHubRes.status, 200);
+          assert.equal(searchHubRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+          const searchHubHtml = await searchHubRes.text();
+          assert.ok(searchHubHtml.includes('name="robots" content="noindex, nofollow"'));
+
           if (hub.path === '/') {
             const ldMatches = extractAllMatches(
               html,
@@ -1055,9 +1099,20 @@ test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hyg
             const org = ld['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'Organization');
             const ws = ld['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'WebSite');
             assert.equal(org?.name, 'LayarDrama');
+            assert.equal(org?.logo?.width, 512);
             assert.deepEqual(org?.sameAs, ['https://t.me/LayarDramaBot']);
             assert.equal(ws?.name, 'LayarDrama');
             assert.equal(ws?.potentialAction?.['@type'], 'SearchAction');
+            assert.equal(ws?.potentialAction?.target?.['@type'], 'EntryPoint');
+          } else {
+            const ldMatches = extractAllMatches(
+              html,
+              /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+            );
+            assert.equal(ldMatches.length, 1);
+            const ld = JSON.parse(ldMatches[0]);
+            const bc = ld['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'BreadcrumbList');
+            assert.ok(bc && Array.isArray(bc.itemListElement) && bc.itemListElement.length >= 2);
           }
         }
       }
@@ -1065,9 +1120,11 @@ test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hyg
       // Double slash + trailing slash + ?ref=/?ep=/?q= normalization on detail & hub SSR
       const messyExploreRes = await fetch(`${base}//explore/?ref=abc&q=ceo`, { headers: botHeaders });
       assert.equal(messyExploreRes.status, 200);
+      assert.equal(messyExploreRes.headers.get('x-robots-tag'), 'noindex, nofollow');
       const messyExploreHtml = await messyExploreRes.text();
       assert.ok(messyExploreHtml.includes('rel="canonical" href="https://layar-drama.xyz/explore"'));
       assert.ok(messyExploreHtml.includes('property="og:url" content="https://layar-drama.xyz/explore"'));
+      assert.ok(messyExploreHtml.includes('name="robots" content="noindex, nofollow"'));
 
       const legacyRedirectDetailRes = await fetch(
         `${base}/dramaboxv2//detail/8801/?ref=xyz`,
@@ -1081,9 +1138,19 @@ test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hyg
         `Unexpected redirect location: ${redirLoc}`
       );
 
-      const messyDetailRes = await fetch(
+      const messyDetailRedirectRes = await fetch(
         `${base}/dramaboxv2//detail/takdir-senja/?ep=2&ref=xyz`,
         { headers: botHeaders, redirect: 'manual' }
+      );
+      assert.equal(messyDetailRedirectRes.status, 301);
+      assert.equal(
+        messyDetailRedirectRes.headers.get('location'),
+        '/dramaboxv2/detail/takdir-senja?ep=2&ref=xyz'
+      );
+
+      const messyDetailRes = await fetch(
+        `${base}/dramaboxv2//detail/takdir-senja/?ep=2&ref=xyz`,
+        { headers: botHeaders }
       );
       assert.equal(messyDetailRes.status, 200);
       const messyDetailHtml = await messyDetailRes.text();
@@ -1128,6 +1195,190 @@ test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hyg
       assert.match(robotsTxt, /Disallow:\s*\/\*\?ep=\*/);
       assert.match(robotsTxt, /Disallow:\s*\/\*\?q=\*/);
       assert.match(robotsTxt, /Sitemap:\s*https:\/\/layar-drama\.xyz\/sitemap\.xml/);
+    }
+  );
+});
+
+test('8. Tahap 3 Sitemap & robots.txt: honest lastmod, 410/exclusion on deleted drama, and unblocked CSS/JS assets', async (t) => {
+  await clearHomeCatalogCache({ includeApiFeedCache: true });
+  clearSitemapServiceCache();
+
+  const deletedDramaId = 't3-del-9001';
+  const deletedSlug = 'cinta-yang-terhapus';
+  const datedDramaId = 't3-dated-9002';
+  const datedSlug = 'janji-musim-gugur';
+  const undatedDramaId = 't3-undated-9003';
+  const undatedSlug = 'rahasia-kafe-malam';
+
+  let mockRows = [
+    {
+      slug: datedSlug,
+      drama_id: datedDramaId,
+      provider: 'DramaBoxV2',
+      title: 'Janji Musim Gugur',
+      description: 'Drama romantis tentang dua penulis muda di musim gugur.',
+      cover: 'https://img.layar-drama.xyz/janji-gugur.jpg',
+      chapter_count: 30,
+      genres: ['Romance'],
+      updated_at: new Date('2026-11-10T02:00:00Z'),
+      drama_json: {
+        bookId: datedDramaId,
+        title: 'Janji Musim Gugur',
+        slug: datedSlug,
+        cover: 'https://img.layar-drama.xyz/janji-gugur.jpg',
+        chapterCount: 30,
+        genres: ['Romance'],
+      },
+    },
+    {
+      slug: undatedSlug,
+      drama_id: undatedDramaId,
+      provider: 'NetShort',
+      title: 'Rahasia Kafe Malam',
+      description: 'Kisah misteri kafe tua yang buka hanya setelah tengah malam.',
+      cover: 'https://img.layar-drama.xyz/kafe-malam.jpg',
+      chapter_count: 20,
+      genres: ['Mystery'],
+      updated_at: null as unknown as Date,
+      drama_json: {
+        bookId: undatedDramaId,
+        title: 'Rahasia Kafe Malam',
+        slug: undatedSlug,
+        cover: 'https://img.layar-drama.xyz/kafe-malam.jpg',
+        chapterCount: 20,
+        genres: ['Mystery'],
+      },
+    },
+    {
+      slug: deletedSlug,
+      drama_id: deletedDramaId,
+      provider: 'DramaBoxV2',
+      title: 'Cinta Yang Terhapus',
+      description: 'Drama yang akan dihapus dari database.',
+      cover: 'https://img.layar-drama.xyz/terhapus.jpg',
+      chapter_count: 18,
+      genres: ['Drama'],
+      updated_at: new Date('2026-11-20T04:00:00Z'),
+      drama_json: {
+        bookId: deletedDramaId,
+        title: 'Cinta Yang Terhapus',
+        slug: deletedSlug,
+        cover: 'https://img.layar-drama.xyz/terhapus.jpg',
+        chapterCount: 18,
+        genres: ['Drama'],
+      },
+    },
+  ];
+
+  const mockPool: any = {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (/CREATE TABLE|CREATE INDEX|ALTER TABLE|SELECT 1/i.test(sql)) {
+        return { rows: [{ '?column?': 1 }], rowCount: 1 };
+      }
+      if (/DELETE FROM drama_catalog/i.test(sql)) {
+        const deleted: typeof mockRows = [];
+        const p0 = String(params[0] || '').toLowerCase();
+        const p1 = String(params[1] || '').toLowerCase();
+        mockRows = mockRows.filter((r) => {
+          const match =
+            (r.drama_id.toLowerCase() === p0 && (!p1 || r.provider.toLowerCase() === p1)) ||
+            (r.slug.toLowerCase() === p0 && (!p1 || r.provider.toLowerCase() === p1));
+          if (match) deleted.push(r);
+          return !match;
+        });
+        return { rows: deleted, rowCount: deleted.length };
+      }
+      if (sql.includes('FROM drama_catalog')) {
+        if (sql.includes('WHERE (LOWER(slug) = ANY')) {
+          const candList = Array.isArray(params[0]) ? params[0].map((v) => String(v).toLowerCase()) : [];
+          const hit = mockRows.filter(
+            (r) => candList.includes(r.slug.toLowerCase()) || r.drama_id === String(params[1] || '')
+          );
+          return { rows: hit, rowCount: hit.length };
+        }
+        return { rows: mockRows, rowCount: mockRows.length };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  _setDbPoolForTest(mockPool);
+  t.after(async () => {
+    markDramaAvailability({
+      dramaId: deletedDramaId,
+      provider: 'DramaBoxV2',
+      slug: deletedSlug,
+      available: true,
+    });
+    _setDbPoolForTest(null);
+    await clearHomeCatalogCache({ includeApiFeedCache: true });
+    clearSitemapServiceCache();
+  });
+
+  await withDetailTestServer(
+    () =>
+      new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    async (base) => {
+      // 1. robots.txt allows assets/CSS/JS, blocks /search & /watch/ & /admin & /login, ends with Sitemap
+      const robotsRes = await fetch(`${base}/robots.txt`);
+      assert.equal(robotsRes.status, 200);
+      const robotsTxt = await robotsRes.text();
+      assert.ok(robotsTxt.includes('Allow: /assets/'));
+      assert.ok(robotsTxt.includes('Allow: /*.css'));
+      assert.ok(robotsTxt.includes('Allow: /*.js'));
+      assert.ok(robotsTxt.includes('Disallow: /search'));
+      assert.ok(robotsTxt.includes('Disallow: /watch/'));
+      assert.ok(robotsTxt.includes('Disallow: /*/watch/'));
+      assert.ok(robotsTxt.includes('Disallow: /admin'));
+      assert.ok(robotsTxt.includes('Disallow: /login'));
+      assert.match(robotsTxt.trim(), /Sitemap:\s*https:\/\/layar-drama\.xyz\/sitemap\.xml$/);
+
+      // 2. Initial sitemap includes all 3 dramas with honest lastmod (NOT faked to today)
+      const allPartsBefore = await Promise.all(
+        [1, 2, 3, 4].map(async (p) => {
+          const r = await fetch(`${base}/sitemaps/dramas-${p}.xml`);
+          assert.equal(r.status, 200);
+          assert.match(r.headers.get('content-type') || '', /^application\/xml;\s*charset=utf-8$/i);
+          return r.text();
+        })
+      );
+      const allBeforeXml = allPartsBefore.join('\n');
+      assert.ok(allBeforeXml.includes(`<loc>https://layar-drama.xyz/dramaboxv2/detail/${deletedSlug}</loc>`));
+      assert.ok(allBeforeXml.includes('<lastmod>2026-11-10T09:00:00+07:00</lastmod>'));
+      assert.ok(allBeforeXml.includes(`<lastmod>${STATIC_BASELINE_WIB_ISO}</lastmod>`));
+
+      // 3. Remove deletedSlug from catalog + purge caches -> sitemap auto-updates & URL returns 410 noindex
+      const removal = await removeDramaFromCatalogInDb({
+        dramaId: deletedDramaId,
+        provider: 'DramaBoxV2',
+        slug: deletedSlug,
+      });
+      assert.equal(removal.deletedCount, 1);
+      purgeDramaFromCatalogCaches({
+        dramaId: deletedDramaId,
+        provider: 'DramaBoxV2',
+        slug: deletedSlug,
+      });
+
+      const allAfterDelete = (
+        await Promise.all(
+          [1, 2, 3, 4].map((p) => fetch(`${base}/sitemaps/dramas-${p}.xml`).then((r) => r.text()))
+        )
+      ).join('\n');
+      assert.equal(
+        allAfterDelete.includes(`/detail/${deletedSlug}</loc>`),
+        false,
+        'Deleted drama must automatically drop out of sitemap'
+      );
+
+      const deletedDetailRes = await fetch(`${base}/dramaboxv2/detail/${deletedSlug}`, {
+        headers: { 'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' },
+      });
+      assert.equal(deletedDetailRes.status, 410);
+      assert.match(deletedDetailRes.headers.get('x-robots-tag') || '', /noindex/i);
     }
   );
 });

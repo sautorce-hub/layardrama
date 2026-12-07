@@ -724,67 +724,67 @@ const SECTION_SEO_COPY: Record<
   en: {
     home: {
       path: '/',
-      title: 'LayarDrama — Watch Short Dramas, Asian Series & HD Movies Ad-Free',
+      title: 'Watch Short Dramas & Asian Series HD | LayarDrama',
       description:
-        'Watch short dramas online, Chinese & Korean full episodes, and HD movies free without ads on LayarDrama. Browse 82+ platforms with multi-language subtitles.',
+        'Watch vertical short dramas, Asian mini-series, and HD movies ad-free on LayarDrama with multi-language subtitles and daily episode updates.',
     },
     movies: {
       path: '/movies',
-      title: 'Watch Free HD Movies Ad-Free — Asian Cinema, K-Movies & Hits | LayarDrama',
+      title: 'Watch Free HD Movies & Asian Cinema | LayarDrama',
       description:
         'Watch Full HD movies online, Korean & Asian cinema, and box office hits free without ads with Indonesian & English subtitles on LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Explore Short Dramas by Genre, Status & Rating — Watch Online HD | LayarDrama',
+      title: 'Explore Short Dramas by Genre & Rating | LayarDrama',
       description:
         'Filter 82+ short drama catalogs by CEO Romance, Revenge, Fantasy & top ratings. Watch Chinese & Korean full episodes online ad-free on LayarDrama.',
     },
     providers: {
       path: '/providers',
-      title: '82+ Short Drama Providers — Stream Chinese & Asian Series HD | LayarDrama',
+      title: '82+ Short Drama Providers & Hubs HD | LayarDrama',
       description:
         'Browse 82+ official short drama hubs including DramaBox V2, MeloLo V2, NetShort & ReelShort V2. Stream full episodes ad-free on LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Trending Short Dramas Today — Top Viral Asian Mini-Series HD | LayarDrama',
+      title: 'Trending Short Dramas & Mini-Series | LayarDrama',
       description:
         'Watch today’s #1 viral Chinese & Korean short dramas and top-ranked full episodes online free without ads in HD with subtitles on LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Latest Short Drama Releases — Daily Full Episodes Online HD | LayarDrama',
+      title: 'Latest Short Drama Episodes Daily | LayarDrama',
       description:
-        'Watch newly released short drama full episodes and premiering Chinese & Asian series updated daily across 82+ platforms, free and ad-free on LayarDrama.',
+        'Watch newly released short drama full episodes and premiering Chinese & Asian series updated daily across 82+ platforms on LayarDrama.',
     },
     vip: {
       path: '/vip',
-      title: 'VIP Exclusive Short Dramas — Watch Full Episodes Free HD | LayarDrama',
+      title: 'VIP Exclusive Short Dramas in HD | LayarDrama',
       description:
         'Unlock VIP-exclusive billionaire romance, intense revenge sagas, and Asian short dramas to watch online free without ads in Full HD on LayarDrama.',
     },
     anime: {
       path: '/explore',
-      title: 'Watch Anime & Donghua Short Series Free in HD | LayarDrama',
+      title: 'Watch Anime & Donghua Series HD | LayarDrama',
       description:
         'Stream popular animated short series and Chinese donghua episodes free without ads in crisp HD with subtitles on LayarDrama.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Watch Multi-Language Dubbed Short Dramas Free HD | LayarDrama',
+      title: 'Dubbed Short Dramas & Series HD | LayarDrama',
       description:
         'Enjoy multi-language dubbed vertical short dramas and Asian mini-series free without ads in Full HD on LayarDrama.',
     },
     watchlist: {
       path: '/account',
-      title: 'My Watchlist & Saved Drama Collections | LayarDrama',
+      title: 'My Watchlist & Saved Dramas | LayarDrama',
       description:
         'Organize your saved short dramas, Chinese & Korean series, and HD movies with custom folders and episode progress sync on LayarDrama.',
     },
     dashboard: {
       path: '/account',
-      title: 'My Account, Watch History, Watchlist & Comments | LayarDrama',
+      title: 'My Account & Watch History | LayarDrama',
       description:
         'Manage your LayarDrama profile, synced watch history, saved watchlist folders, and episode comments & reactions in one personal hub.',
     },
@@ -792,67 +792,67 @@ const SECTION_SEO_COPY: Record<
   id: {
     home: {
       path: '/',
-      title: 'Nonton drama pendek sub indo streaming drama asia Seru! | LayarDrama HD',
+      title: 'Nonton Drama Pendek Sub Indo & Drama Asia | LayarDrama',
       description:
-        'Nikmati nonton drama pendek dan drama pendek sub indo di LayarDrama. Streaming drama asia, saksikan CEO rahasia membalikkan hinaan di pesta.',
+        'Nonton drama pendek sub Indo di LayarDrama. Streaming drama Asia pilihan dengan subtitle Bahasa Indonesia, update episode terbaru setiap hari.',
     },
     movies: {
       path: '/movies',
-      title: 'Nonton Film Sub Indo HD Gratis Tanpa Iklan — Sinema Asia | LayarDrama',
+      title: 'Nonton Film Sub Indo HD Gratis | LayarDrama',
       description:
         'Nonton & streaming film HD, film Korea, Asia & serial sub Indo episode lengkap gratis tanpa iklan plus sinopsis di LayarDrama.',
     },
     explore: {
       path: '/explore',
-      title: 'Jelajahi Drama Pendek & Short Drama Sub Indo per Genre HD | LayarDrama',
+      title: 'Jelajahi Drama Pendek per Genre HD | LayarDrama',
       description:
         'Jelajahi & nonton drama pendek sub Indo per genre CEO, Romansa, Balas Dendam, baca sinopsis & episode lengkap streaming drama HD di LayarDrama.',
     },
     providers: {
       path: '/providers',
-      title: 'Daftar 82+ Provider Drama Pendek & Short Drama Sub Indo HD | LayarDrama',
+      title: '82+ Provider Drama Pendek Sub Indo | LayarDrama',
       description:
         'Jelajahi 82+ platform resmi seperti DramaBox V2, MeloLo V2 & NetShort. Nonton drama sub Indo episode lengkap & streaming HD di LayarDrama.',
     },
     trending: {
       path: '/trending',
-      title: 'Drama Pendek Trending Hari Ini — Top Viral Sub Indo HD | LayarDrama',
+      title: 'Drama Pendek Trending Sub Indo HD | LayarDrama',
       description:
-        'Nonton drama pendek viral #1 hari ini. Streaming drama China & Korea sub Indo episode lengkap HD gratis tanpa iklan plus sinopsis di LayarDrama.',
+        'Nonton drama pendek viral hari ini. Streaming drama China & Korea sub Indo episode lengkap HD gratis tanpa iklan plus sinopsis di LayarDrama.',
     },
     latest: {
       path: '/latest',
-      title: 'Rilis Drama Pendek Terbaru — Update Full Episode Sub Indo | LayarDrama',
+      title: 'Drama Pendek Terbaru Sub Indo HD | LayarDrama',
       description:
         'Streaming drama pendek & serial Asia rilis terbaru. Nonton drama sub Indo episode lengkap harian HD gratis plus sinopsis di LayarDrama.',
     },
     vip: {
       path: '/vip',
-      title: 'Koleksi Drama Pendek VIP Sub Indo — Full Episode Gratis HD | LayarDrama',
+      title: 'Koleksi Drama Pendek VIP Sub Indo | LayarDrama',
       description:
         'Streaming drama pendek eksklusif VIP tema CEO, romansa & balas dendam sub Indo episode lengkap HD gratis plus sinopsis di LayarDrama.',
     },
     anime: {
       path: '/explore',
-      title: 'Nonton Anime & Donghua Pendek Sub Indo HD Gratis | LayarDrama',
+      title: 'Nonton Anime & Donghua Sub Indo HD | LayarDrama',
       description:
         'Streaming serial pendek anime Jepang dan donghua China terbaru sub Indo gratis tanpa iklan kualitas HD jernih di LayarDrama.',
     },
     dubbing: {
       path: '/explore',
-      title: 'Nonton Drama Pendek Dubbing Indonesia HD Gratis | LayarDrama',
+      title: 'Drama Pendek Dubbing Indonesia HD | LayarDrama',
       description:
         'Nikmati drama pendek vertikal dan serial Asia dengan sulih suara bahasa Indonesia gratis tanpa iklan dalam kualitas HD jernih di LayarDrama.',
     },
     watchlist: {
       path: '/account',
-      title: 'Watchlist & Koleksi Drama Tersimpan Saya | LayarDrama',
+      title: 'Watchlist & Drama Tersimpan | LayarDrama',
       description:
         'Kelola daftar drama pendek, drama China/Korea, dan film favorit tersimpan beserta status tontonan dan folder pribadi Anda di LayarDrama.',
     },
     dashboard: {
       path: '/account',
-      title: 'Akun Saya, Riwayat Tontonan, Watchlist & Komentar | LayarDrama',
+      title: 'Akun Saya & Riwayat Tontonan | LayarDrama',
       description:
         'Kelola profil LayarDrama, riwayat tontonan tersinkronisasi, daftar favorit/watchlist, serta komentar & reaksi episode dalam satu dasbor pribadi.',
     },
@@ -1727,7 +1727,7 @@ function isUsefulApiDescription(clean: string): boolean {
   return bare.length >= 20 && wordCount >= 3;
 }
 
-function trimCleanApiDescription(raw: string, maxLen = 160): string {
+function trimCleanApiDescription(raw: string, maxLen = 155): string {
   const clean = cleanMetaPunctuation(raw);
   if (!clean) return '';
   if (clean.length <= maxLen) return clean;
@@ -1766,7 +1766,7 @@ function trimCleanApiDescription(raw: string, maxLen = 160): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}...`;
 }
 
-function truncateMetaDescription(raw: string, maxLen = 160): string {
+function truncateMetaDescription(raw: string, maxLen = 155): string {
   const clean = cleanMetaPunctuation(sanitizeMetaText(raw));
   if (clean.length <= maxLen) return clean;
   return trimCleanApiDescription(clean, maxLen);
@@ -1826,13 +1826,20 @@ function buildDramaDetailTitle(
 ): string {
   const cleaned = sanitizeVerifiedMetaField(dramaTitle);
   const baseTitle = stripDramaBrandTitleSuffix(cleaned) || cleaned || 'Drama Pilihan';
-  if (/\|\s*Layar\\s?Drama\s*$/i.test(baseTitle)) {
-    return baseTitle;
+  if (/\|\s*Layar\s?Drama\s*$/i.test(baseTitle)) {
+    return baseTitle.length <= 60
+      ? baseTitle
+      : `${truncateTitleAtWord(stripDramaBrandTitleSuffix(baseTitle), 47)} | LayarDrama`;
   }
-  return `${baseTitle} | LayarDrama`;
+  const suffix = ' | LayarDrama';
+  const clampedBase =
+    baseTitle.length + suffix.length <= 60
+      ? baseTitle
+      : truncateTitleAtWord(baseTitle, 60 - suffix.length) || baseTitle.slice(0, 60 - suffix.length).trim();
+  return `${clampedBase}${suffix}`;
 }
 
-function trimFactualMetaDescription(raw: string, maxLen = 160): string {
+function trimFactualMetaDescription(raw: string, maxLen = 155): string {
   const clean = cleanMetaPunctuation(sanitizeMetaText(raw));
   if (!clean) return '';
   if (clean.length <= maxLen) return clean;
@@ -1902,7 +1909,7 @@ function buildDramaDetailDescription(
     !INVALID_META_FIELD_RE.test(bareApiDesc) &&
     isUsefulApiDescription(sanitizedApiDesc)
   ) {
-    return trimCleanApiDescription(sanitizedApiDesc, 160);
+    return trimCleanApiDescription(sanitizedApiDesc, 155);
   }
 
   // 2. Concise fallback strictly from verified fields only (never inventing plot, characters,
@@ -1968,9 +1975,9 @@ function buildDramaDetailDescription(
         : `${cleanTitle} on LayarDrama.`;
     const full =
       creditParts.length > 0 ? `${lead} ${creditParts.join('. ')}.` : lead;
-    if (full.length <= 160) return cleanMetaPunctuation(full);
-    if (lead.length <= 160) return cleanMetaPunctuation(lead);
-    return trimFactualMetaDescription(lead, 160);
+    if (full.length <= 155) return cleanMetaPunctuation(full);
+    if (lead.length <= 155) return cleanMetaPunctuation(lead);
+    return trimFactualMetaDescription(lead, 155);
   }
 
   const idParts: string[] = [];
@@ -1991,9 +1998,9 @@ function buildDramaDetailDescription(
       : `${cleanTitle} di LayarDrama.`;
   const fullId =
     idCreditParts.length > 0 ? `${leadId} ${idCreditParts.join('. ')}.` : leadId;
-  if (fullId.length <= 160) return cleanMetaPunctuation(fullId);
-  if (leadId.length <= 160) return cleanMetaPunctuation(leadId);
-  return trimFactualMetaDescription(leadId, 160);
+  if (fullId.length <= 155) return cleanMetaPunctuation(fullId);
+  if (leadId.length <= 155) return cleanMetaPunctuation(leadId);
+  return trimFactualMetaDescription(leadId, 155);
 }
 
 function composeRichMetaDescription(
@@ -2004,26 +2011,26 @@ function composeRichMetaDescription(
 ): string {
   const cleanRaw = sanitizeMetaText(rawDesc);
   if (!cleanRaw) {
-    return truncateMetaDescription(fallbackDesc, 160);
+    return truncateMetaDescription(fallbackDesc, 155);
   }
   const hasBrandHint = /layar\s?drama/i.test(cleanRaw);
-  if (!hasBrandHint && cleanRaw.length <= 108 && watchSuffix) {
+  if (!hasBrandHint && cleanRaw.length <= 105 && watchSuffix) {
     const punctuated = /[.!?]$/.test(cleanRaw) ? cleanRaw : `${cleanRaw}.`;
     const combined = `${punctuated} ${watchSuffix}`.trim();
-    if (combined.length <= 160) {
+    if (combined.length <= 155) {
       return combined;
     }
   }
   if (!hasBrandHint && seoLeadIn) {
     const cleanLead = sanitizeMetaText(seoLeadIn);
-    if (cleanLead && cleanLead.length <= 92) {
+    if (cleanLead && cleanLead.length <= 90) {
       const combinedWithLead = `${cleanLead} — ${cleanRaw}`;
-      if (combinedWithLead.length >= 110) {
-        return truncateMetaDescription(combinedWithLead, 160);
+      if (combinedWithLead.length >= 105) {
+        return truncateMetaDescription(combinedWithLead, 155);
       }
     }
   }
-  return truncateMetaDescription(cleanRaw, 160);
+  return truncateMetaDescription(cleanRaw, 155);
 }
 
 /**
@@ -2270,16 +2277,16 @@ export function generateMetadata(
   } else if (input.page === 'tag') {
     const tag = sanitizeMetaText(input.tag) || 'Drama';
     const tagTitleMap: Record<LanguageCode, string> = {
-      id: `Tema #${tag} — Trope & Episode Drama Pendek Terbaru | LayarDrama`,
-      en: `#${tag} Tag — Trope Playlist & Watch Short Dramas | LayarDrama`,
-      cn: `#${tag} 标签话题 — 热门短剧精选合集 HD | LayarDrama`,
-      vi: `Chủ Đề & Thẻ #${tag} — Tuyển Tập Phim Ngắn HD | LayarDrama`,
-      es: `Tema y Etiqueta #${tag} — Dramas Cortos HD | LayarDrama`,
-      ko: `토픽 & 태그 #${tag} — 인기 숏드라마 모음 HD | LayarDrama`,
-      ja: `トピック＆タグ #${tag} — ショートドラマ特集 HD | LayarDrama`,
-      th: `หัวข้อ & แท็ก #${tag} — คอลเลกชันมินิซีรีส์ HD | LayarDrama`,
-      ms: `Topik & Tag #${tag} — Koleksi Drama Pendek HD | LayarDrama`,
-      tl: `Paksa at Tag #${tag} — Koleksyon ng Short Dramas HD | LayarDrama`,
+      id: `Tema #${tag} Drama Pendek | LayarDrama`,
+      en: `#${tag} Short Dramas HD | LayarDrama`,
+      cn: `#${tag} 标签话题短剧 HD | LayarDrama`,
+      vi: `Chủ Đề #${tag} Phim Ngắn HD | LayarDrama`,
+      es: `Tema #${tag} Dramas Cortos HD | LayarDrama`,
+      ko: `태그 #${tag} 숏드라마 HD | LayarDrama`,
+      ja: `#${tag} ショートドラマ特集 HD | LayarDrama`,
+      th: `แท็ก #${tag} มินิซีรีส์ HD | LayarDrama`,
+      ms: `Tag #${tag} Drama Pendek HD | LayarDrama`,
+      tl: `Tag #${tag} Short Dramas HD | LayarDrama`,
     };
     const tagDescMap: Record<LanguageCode, string> = {
       id: `Kurasi tema & trope #${tag} lintas genre: nonton online update episode drama pendek sub Indo full episode HD terbaru di LayarDrama.`,
@@ -2303,8 +2310,8 @@ export function generateMetadata(
     const rawProviderLabel = formatProviderDisplayName(input.providerName || input.title);
     const providerDisplay = sanitizeMetaText(rawProviderLabel) || 'Drama Provider';
     const providerTitleMap: Record<LanguageCode, string> = {
-      id: `Nonton Drama Pendek ${providerDisplay} Sub Indo Full Episode HD | LayarDrama`,
-      en: `Watch ${providerDisplay} Short Dramas Free in HD Ad-Free | LayarDrama`,
+      id: `Nonton Drama ${providerDisplay} Sub Indo HD | LayarDrama`,
+      en: `Watch ${providerDisplay} Short Dramas HD | LayarDrama`,
       cn: `免费观看 ${providerDisplay} 热门短剧在线高清 | LayarDrama`,
       vi: `Xem Miễn Phí Phim Ngắn ${providerDisplay} HD | LayarDrama`,
       es: `Ver Gratis Dramas Cortos de ${providerDisplay} HD | LayarDrama`,
@@ -2338,14 +2345,14 @@ export function generateMetadata(
     title = sanitizeMetaText(input.title) || sectionCopy.title;
     description = truncateMetaDescription(
       sanitizeMetaText(input.description) || sectionCopy.description,
-      160
+      155
     );
     if (!input.pathname) {
       path = sectionCopy.path;
     }
   }
 
-  const trimmedDesc = truncateMetaDescription(description, 160);
+  const trimmedDesc = truncateMetaDescription(description, 155);
   const rawPath = path || '/';
   const [rawPathOnly, rawQuery = ''] = rawPath.split('#')[0].split('?');
   const pathWithoutQuery = rawPathOnly || '/';

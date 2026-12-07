@@ -9,10 +9,12 @@ import {
   getMostWatchedVideosFromDb,
   getTrendingStatsMapFromDb,
   isDatabaseEnabled,
+  isDramaMarkedUnavailable,
   listCatalogForSitemapFromDb,
   listCatalogForSitemapResultFromDb,
   upsertDramaCatalogBatchInDb,
 } from './db.ts';
+import { clearPublicSsrPageCache } from './perfCache.ts';
 import { notifyCatalogAdditionsToGoogle } from './googleIndexing.ts';
 import {
   buildLookSeriesSlug,
@@ -1962,7 +1964,62 @@ export async function clearHomeCatalogCache(options?: {
     }
   }
   bumpSitemapCatalogVersion();
+  clearPublicSsrPageCache();
   return { clearedKeys, clearedAll: true };
+}
+
+export function purgeDramaFromCatalogCaches(input: {
+  slug?: string | null;
+  dramaId?: string | null;
+  provider?: string | null;
+}): void {
+  const cleanSlug = (input.slug || '').trim().toLowerCase();
+  const cleanId = (input.dramaId || '').trim();
+  const cleanProv = (input.provider || '').trim();
+  const normProv = cleanProv ? normalizeMediaProviderName(cleanProv) : '';
+
+  const matchesItem = (item: Partial<CachedDramaItem> | undefined): boolean => {
+    if (!item) return false;
+    const itemId = String(item.bookId || '').trim();
+    const itemProv = item.provider ? normalizeMediaProviderName(item.provider) : '';
+    const itemSlug = String(item.slug || '').trim().toLowerCase();
+    if (normProv && itemProv && itemProv !== normProv) return false;
+    if (cleanId && itemId && itemId === cleanId) return true;
+    if (cleanSlug && itemSlug && itemSlug === cleanSlug) return true;
+    return false;
+  };
+
+  for (const [key, item] of recentIndexedBySlug.entries()) {
+    if (
+      matchesItem(item) ||
+      (cleanSlug && key.toLowerCase() === cleanSlug && (!normProv || normalizeMediaProviderName(item.provider) === normProv))
+    ) {
+      recentIndexedBySlug.delete(key);
+    }
+  }
+
+  for (const cached of memoryHomeCache.values()) {
+    const p = cached.payload;
+    if (Array.isArray(p.heroSpotlights)) {
+      p.heroSpotlights = p.heroSpotlights.filter((it) => !matchesItem(it));
+    }
+    if (Array.isArray(p.trendingTop)) {
+      p.trendingTop = p.trendingTop.filter((it) => !matchesItem(it));
+    }
+    if (Array.isArray(p.hotReleases)) {
+      p.hotReleases = p.hotReleases.filter((it) => !matchesItem(it));
+    }
+    if (Array.isArray(p.catalogGrid)) {
+      p.catalogGrid = p.catalogGrid.filter((it) => !matchesItem(it));
+    }
+  }
+
+  if (cleanSlug) {
+    clearPublicSsrPageCache(cleanSlug);
+  } else {
+    clearPublicSsrPageCache();
+  }
+  bumpSitemapCatalogVersion();
 }
 
 export function triggerAsyncHomeRevalidate(
@@ -2629,6 +2686,15 @@ export async function findDramaBySlugInHomeCache(
         bookId: recentHit.bookId,
         provider: recentHit.provider,
       });
+      if (
+        isDramaMarkedUnavailable({
+          slug: canonicalSlug,
+          dramaId: recentHit.bookId,
+          provider: recentHit.provider,
+        })
+      ) {
+        continue;
+      }
       const normalized = { ...recentHit, slug: canonicalSlug };
       if (!normHint || normalizeMediaProviderName(recentHit.provider) === normHint) {
         return normalized;
@@ -2639,6 +2705,15 @@ export async function findDramaBySlugInHomeCache(
   for (const recentItem of recentIndexedBySlug.values()) {
     const check = matchesSlug(recentItem);
     if (!check.matched) continue;
+    if (
+      isDramaMarkedUnavailable({
+        slug: check.canonicalSlug,
+        dramaId: recentItem.bookId,
+        provider: recentItem.provider,
+      })
+    ) {
+      continue;
+    }
     const normalized = { ...recentItem, slug: check.canonicalSlug };
     if (!normHint || normalizeMediaProviderName(recentItem.provider) === normHint) {
       return normalized;
@@ -2652,6 +2727,15 @@ export async function findDramaBySlugInHomeCache(
       if (!item?.title) continue;
       const check = matchesSlug(item);
       if (check.matched) {
+        if (
+          isDramaMarkedUnavailable({
+            slug: check.canonicalSlug,
+            dramaId: item.bookId,
+            provider: item.provider,
+          })
+        ) {
+          continue;
+        }
         const normalized: CachedDramaItem = {
           ...item,
           cover: toBrowserPosterUrl(item.cover, item.provider, {
@@ -2760,6 +2844,15 @@ export async function findDramaBySlugInApiCache(
             ));
 
         if (isDirectMatch || isTailMatch) {
+          if (
+            isDramaMarkedUnavailable({
+              slug: itemSlug,
+              dramaId: item.bookId,
+              provider: item.provider,
+            })
+          ) {
+            continue;
+          }
           const normalized = { ...item, slug: itemSlug };
           if (!normHint || normalizeMediaProviderName(provider) === normHint) {
             return normalized;
@@ -2825,14 +2918,24 @@ export async function searchUpstreamDramaBySlug(
       recentHit &&
       (!normHint || normalizeMediaProviderName(recentHit.provider) === normHint)
     ) {
+      const canonicalSlug = resolveCanonicalDramaSlug({
+        title: recentHit.title,
+        slug: recentHit.slug,
+        bookId: recentHit.bookId,
+        provider: recentHit.provider,
+      });
+      if (
+        isDramaMarkedUnavailable({
+          slug: canonicalSlug,
+          dramaId: recentHit.bookId,
+          provider: recentHit.provider,
+        })
+      ) {
+        continue;
+      }
       return {
         ...recentHit,
-        slug: resolveCanonicalDramaSlug({
-          title: recentHit.title,
-          slug: recentHit.slug,
-          bookId: recentHit.bookId,
-          provider: recentHit.provider,
-        }),
+        slug: canonicalSlug,
       };
     }
   }
@@ -3070,7 +3173,12 @@ export async function getCachedDramasForSitemap(limit = 500000): Promise<{
     if (
       !cleanSlug ||
       INVALID_SITEMAP_DRAMA_SLUGS.has(cleanSlug) ||
-      /(?:molatv)/i.test(cleanSlug)
+      /(?:molatv)/i.test(cleanSlug) ||
+      isDramaMarkedUnavailable({
+        slug: cleanSlug,
+        dramaId: cleanId,
+        provider,
+      })
     ) {
       return;
     }
@@ -3182,6 +3290,11 @@ export async function getCachedDramasForSitemap(limit = 500000): Promise<{
         !cleanSlug ||
         INVALID_SITEMAP_DRAMA_SLUGS.has(cleanSlug) ||
         /(?:molatv)/i.test(cleanSlug) ||
+        isDramaMarkedUnavailable({
+          slug: cleanSlug,
+          dramaId: row.dramaId,
+          provider: normalizedProvider,
+        }) ||
         (row.chapterCount || 0) < 1 ||
         (!row.cover && !row.description)
       ) {
@@ -3214,7 +3327,7 @@ export async function getCachedDramasForSitemap(limit = 500000): Promise<{
 
     if (homeRes) {
       for (const row of homeRes.rows) {
-        const updatedAt = Number(row.updated_at) || Date.now();
+        const updatedAt = Number(row.updated_at) || 0;
         try {
           const parsed =
             typeof row.payload_json === 'string'
@@ -3253,7 +3366,7 @@ export async function getCachedDramasForSitemap(limit = 500000): Promise<{
         for (const row of apiRes.rows) {
           if (seenDramas.size >= limit) break;
           const cacheKey = String(row.cache_key || '');
-          const updatedAt = Number(row.updated_at) || Date.now();
+          const updatedAt = Number(row.updated_at) || 0;
           const segMatch = cacheKey.match(/^mola:\/([^/?]+)/i);
           const segment = segMatch?.[1]?.toLowerCase() || '';
           if (!segment || segment === 'lk21' || segment === 'lookseries') continue;
@@ -3285,19 +3398,18 @@ export async function getCachedDramasForSitemap(limit = 500000): Promise<{
       ...(val.payload.catalogGrid ?? []),
     ];
     for (const item of allLists) {
-      pushItem(item, val.updatedAt);
+      pushItem(item, val.updatedAt || 0);
     }
   }
 
-  const nowTs = Date.now();
   for (const item of recentIndexedBySlug.values()) {
     if (seenDramas.size >= limit) break;
     const itemUpdated =
-      typeof item.updatedAt === 'number'
+      typeof item.updatedAt === 'number' && item.updatedAt > 0
         ? item.updatedAt
         : typeof item.updatedAt === 'string' && !Number.isNaN(Date.parse(item.updatedAt))
         ? Date.parse(item.updatedAt)
-        : nowTs;
+        : 0;
     pushItem(item, itemUpdated);
   }
 
@@ -3311,7 +3423,7 @@ export async function getCachedDramasForSitemap(limit = 500000): Promise<{
       const books = extractBookArray(JSON.parse(cached.payloadJson));
       for (const raw of books) {
         const norm = normalizeDrama(raw, providerGuess);
-        if (norm) pushItem(norm, cached.updatedAt || nowTs);
+        if (norm) pushItem(norm, cached.updatedAt || 0);
         if (seenDramas.size >= limit) break;
       }
     } catch {

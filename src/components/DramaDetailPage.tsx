@@ -437,18 +437,34 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
           <p className="ld-description text-sm text-[#C4C2D2]">
             {t.detail.notFoundDesc}
           </p>
-          <a
-            href={`${DEFAULT_SITE_ORIGIN}/`}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-              e.preventDefault();
-              onBackHome();
-            }}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full cd-accent-bg text-sm font-bold text-white shadow-lg"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t.sections.backToHome}</span>
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <a
+              href={`${DEFAULT_SITE_ORIGIN}/`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onBackHome();
+              }}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full cd-accent-bg text-sm font-bold text-white shadow-lg"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{t.sections.backToHome}</span>
+            </a>
+            <a
+              href={`${DEFAULT_SITE_ORIGIN}/trending`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                window.dispatchEvent(
+                  new CustomEvent('kd:navigate-path', { detail: { path: '/trending' } })
+                );
+              }}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1A1033] border border-violet-500/25 hover:border-violet-400/50 text-sm font-semibold text-white transition-colors"
+            >
+              <Flame className="w-4 h-4 text-fuchsia-400" />
+              <span>{language === 'id' ? 'Drama Populer' : t.nav.trending}</span>
+            </a>
+          </div>
         </div>
       </section>
     );
@@ -738,6 +754,31 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
                     : `${t.detail.watchPrefix} ${formatEpisodeNumberLabel(1, t, language)}`}
               </span>
             </button>
+
+            {!isSingleMovie && totalEpisodes > primaryEpisode && (
+              <a
+                href={`${DEFAULT_SITE_ORIGIN}${getWatchPath(
+                  drama.bookId,
+                  drama.title,
+                  drama.provider,
+                  drama.slug,
+                  primaryEpisode + 1
+                )}`}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onPlayEpisode(drama, primaryEpisode + 1, effectiveEpisodes);
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[48px] px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-semibold text-white transition-colors"
+              >
+                <span>
+                  {language === 'id'
+                    ? `Episode Berikutnya: Ep ${primaryEpisode + 1}`
+                    : `Next Episode: Ep ${primaryEpisode + 1}`}
+                </span>
+                <ChevronRight className="w-4 h-4 text-violet-300" />
+              </a>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5 w-full sm:w-auto sm:flex">
               <button
