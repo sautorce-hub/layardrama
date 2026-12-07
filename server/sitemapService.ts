@@ -90,7 +90,7 @@ export interface SitemapUrlEntry {
   video?: SitemapVideoMeta;
 }
 
-const STATIC_ROUTES_REVISION_DATE = '2026-12-06';
+const STATIC_ROUTES_REVISION_DATE = '2026-12-07';
 
 export interface SitemapBuildStats {
   duplicatesRemoved: number;

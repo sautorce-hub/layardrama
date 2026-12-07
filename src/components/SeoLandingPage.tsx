@@ -357,8 +357,8 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    syncProgrammaticLandingSeo(landing, combinedItems, language);
-  }, [landing, combinedItems, language]);
+    syncProgrammaticLandingSeo(landing, combinedItems, language, page);
+  }, [landing, combinedItems, language, page]);
 
   return (
     <div className="flex-1 pb-24 md:pb-14">

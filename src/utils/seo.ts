@@ -3193,12 +3193,17 @@ export function syncTagDocumentSeo(tag: string, lang: LanguageCode = 'id') {
 export function syncProgrammaticLandingSeo(
   landing: ProgrammaticLandingConfig,
   items: DramaItem[] = [],
-  lang: LanguageCode = 'id'
+  lang: LanguageCode = 'id',
+  page = 1
 ) {
   const origin = getSeoOrigin();
   const ogImage = buildOgImageEndpointUrl(DEFAULT_OG_IMAGE_PATH, origin, landing.title);
   const ogSecureUrl = ogImage.replace(/^http:\/\//i, 'https://');
-  const canonicalUrl = `${origin}${landing.canonicalPath}`;
+  const safePage = Number.isFinite(page) && page > 1 ? Math.floor(page) : 1;
+  const canonicalUrl =
+    safePage > 1
+      ? `${origin}${landing.canonicalPath}?page=${safePage}`
+      : `${origin}${landing.canonicalPath}`;
   document.documentElement.lang = getHtmlLangTag(lang);
   document.title = landing.title;
   upsertMetaTag('name', 'description', landing.description);
