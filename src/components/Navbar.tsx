@@ -25,6 +25,7 @@ import { LayarDramaLogo } from './LayarDramaLogo';
 import { PWAInstallButton } from './PWAInstallBanner';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { useDramaContext } from '../context/DramaContext';
+import { isTelegramMiniAppContext } from '../config/auth';
 import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
 import { KEYWORD_SUBMENU_PAGES } from '../utils/programmaticSeo';
 import type {
@@ -100,6 +101,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 }) => {
   const { t, language, myListItems } = useDramaContext();
   const [subMenuExpanded, setSubMenuExpanded] = useState(true);
+  const inTelegramApp = isTelegramMiniAppContext();
 
   const primaryItems: Array<{
     id: NavTab;
@@ -144,11 +146,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       icon: <Bookmark className="w-4 h-4 shrink-0" />,
       badge: myListItems.length > 0 ? myListItems.length : undefined,
     },
-    {
-      id: 'tg',
-      label: t.nav.tgMiniApp,
-      icon: <Gift className="w-4 h-4 shrink-0 text-fuchsia-400" />,
-    },
+    ...(inTelegramApp
+      ? [
+          {
+            id: 'tg' as NavTab,
+            label: t.nav.tgMiniApp,
+            icon: <Gift className="w-4 h-4 shrink-0 text-fuchsia-400" />,
+          },
+        ]
+      : []),
     {
       id: 'dashboard',
       label: t.nav.dashboard,
@@ -637,25 +643,27 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </button>
 
-          {/* Quick-access Telegram Mini App Spin Gram */}
-          <a
-            href={`${DEFAULT_SITE_ORIGIN}/tg`}
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              onSelectTab('tg');
-            }}
-            aria-label={t.nav.tgMiniApp}
-            title={t.nav.tgMiniApp}
-            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'tg'
-                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 border-fuchsia-400 text-white shadow'
-                : 'bg-violet-500/15 border-violet-400/40 hover:border-fuchsia-400 text-violet-200'
-            }`}
-          >
-            <Gift className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden lg:inline">{t.nav.tgMiniApp}</span>
-          </a>
+          {/* Quick-access Telegram Mini App Spin Gram (Telegram Mini App only) */}
+          {isTelegramMiniAppContext() && (
+            <a
+              href={`${DEFAULT_SITE_ORIGIN}/tg`}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onSelectTab('tg');
+              }}
+              aria-label={t.nav.tgMiniApp}
+              title={t.nav.tgMiniApp}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'tg'
+                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 border-fuchsia-400 text-white shadow'
+                  : 'bg-violet-500/15 border-violet-400/40 hover:border-fuchsia-400 text-violet-200'
+              }`}
+            >
+              <Gift className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">{t.nav.tgMiniApp}</span>
+            </a>
+          )}
 
           {/* Daily Watch Streak Pill (Desktop lg+) */}
           {user && streak.count > 0 && (
@@ -863,29 +871,31 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Telegram Mini App Spin Gram Shortcut */}
-          <a
-            href={`${DEFAULT_SITE_ORIGIN}/tg`}
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              onSelectTab('tg');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 border transition-colors ${
-              activeTab === 'tg'
-                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 border-fuchsia-400 text-white'
-                : 'bg-violet-500/15 border-violet-400/35 text-violet-200'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Gift className="w-4 h-4 shrink-0 text-fuchsia-400" />
-              <span>{t.nav.tgMiniApp}</span>
-            </span>
-            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
-              Telegram Mini App
-            </span>
-          </a>
+          {/* Telegram Mini App Spin Gram Shortcut (Telegram Mini App only) */}
+          {isTelegramMiniAppContext() && (
+            <a
+              href={`${DEFAULT_SITE_ORIGIN}/tg`}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onSelectTab('tg');
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 border transition-colors ${
+                activeTab === 'tg'
+                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 border-fuchsia-400 text-white'
+                  : 'bg-violet-500/15 border-violet-400/35 text-violet-200'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Gift className="w-4 h-4 shrink-0 text-fuchsia-400" />
+                <span>{t.nav.tgMiniApp}</span>
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
+                Telegram Mini App
+              </span>
+            </a>
+          )}
 
           {/* Movies Anchored at Bottom */}
           {mobileMoviesTab && (

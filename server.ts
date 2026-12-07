@@ -196,14 +196,15 @@ import {
   getTelegramChannelUrl,
   getTelegramChannelUsername,
   resolveServerPort,
-  SPIN_SEGMENTS,
 } from './server/config.ts';
 import {
   ALLOWED_GRAM_CLAIM_METHODS,
+  claimDailyReferralShareSpin,
   createGramClaim,
   executeLuckySpin,
   getTelegramWalletSummary,
   parseTelegramStartParam,
+  toPublicSpinSegments,
   upsertTelegramUserAccount,
   verifyTelegramChannelMembership,
   verifyTelegramWebAppInitData,
@@ -758,6 +759,8 @@ interface SessionTokenPayload {
   email: string;
   displayName: string;
   photoURL: string | null;
+  tgMiniApp?: boolean;
+  telegramId?: number | null;
   iat: number;
   exp: number;
 }
@@ -767,6 +770,8 @@ export function signAuthSessionToken(claims: {
   email: string;
   displayName: string;
   photoURL: string | null;
+  tgMiniApp?: boolean;
+  telegramId?: number | null;
 }): string {
   const nowSec = Math.floor(Date.now() / 1000);
   const payload: SessionTokenPayload = {
@@ -774,6 +779,8 @@ export function signAuthSessionToken(claims: {
     email: claims.email,
     displayName: claims.displayName,
     photoURL: claims.photoURL,
+    ...(claims.tgMiniApp ? { tgMiniApp: true } : {}),
+    ...(claims.telegramId ? { telegramId: claims.telegramId } : {}),
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SECONDS,
   };
@@ -1321,7 +1328,12 @@ function isLocalRequestHost(req: Request): boolean {
 }
 
 function buildCanonicalRedirectUrl(req: Request, targetPath: string): string {
-  const cleanTarget = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+  const raw = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+  const qIdx = raw.indexOf('?');
+  const pathPart = (qIdx >= 0 ? raw.slice(0, qIdx) : raw).replace(/\/{2,}/g, '/') || '/';
+  const normalizedPath = pathPart.length > 1 ? pathPart.replace(/\/+$/, '') || '/' : pathPart;
+  const queryPart = qIdx >= 0 ? raw.slice(qIdx) : '';
+  const cleanTarget = `${normalizedPath}${queryPart}`;
   if (isLocalRequestHost(req)) {
     return cleanTarget;
   }
@@ -2525,13 +2537,30 @@ const INVALID_SSR_PLACEHOLDER_SLUGS = new Set([
   'none',
   'error',
   '404',
+  'tg',
+  'telegram',
+  'spin',
+  'rewards',
+  'referral',
+  'admin',
+  'login',
+  'auth',
+  'search',
+  'account',
+  'dashboard',
+  'watchlist',
 ]);
 
 function isValidSitemapSlug(slug: string | undefined | null): boolean {
   const clean = String(slug || '').trim().toLowerCase();
   if (!clean || INVALID_SSR_PLACEHOLDER_SLUGS.has(clean)) return false;
   if (/[\s/?#\\<>%"'`]/.test(clean)) return false;
-  if (clean.startsWith('__cleanup_tmp_') || clean.includes('molatv')) return false;
+  if (
+    clean.startsWith('__cleanup_tmp_') ||
+    /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i.test(clean)
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -2941,16 +2970,21 @@ function injectDramaSeoIntoHtml(
   );
 
   const ogType = isWatchOrEpisodeView ? 'video.episode' : 'video.other';
-  const imageHeadBlock = validatedPosterUrl
-    ? `
-    <meta property="og:image" content="${escapeHtmlAttr(validatedPosterUrl)}" />
-    <meta property="og:image:secure_url" content="${escapeHtmlAttr(validatedPosterUrl.replace(/^http:\/\//i, 'https://'))}" />
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:alt" content="${escapeHtmlAttr(built.imageAlt)}" />`
-    : '';
-  const twitterImageHeadLine = validatedPosterUrl
-    ? `\n    <meta name="twitter:image" content="${escapeHtmlAttr(validatedPosterUrl)}" />`
-    : '';
+  const fallbackSocialImg = `${brandOrigin}${DEFAULT_OG_IMAGE_PATH}`;
+  const effectiveOgImageUrl = validatedPosterUrl || fallbackSocialImg;
+  const effectiveOgAlt = built.imageAlt || `Poster ${drama.title} | LayarDrama`;
+  const imageHeadBlock = `
+    <meta property="og:image" content="${escapeHtmlAttr(effectiveOgImageUrl)}" />
+    <meta property="og:image:secure_url" content="${escapeHtmlAttr(effectiveOgImageUrl.replace(/^http:\/\//i, 'https://'))}" />
+    <meta property="og:image:type" content="image/jpeg" />${
+      validatedPosterUrl
+        ? ''
+        : `
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />`
+    }
+    <meta property="og:image:alt" content="${escapeHtmlAttr(effectiveOgAlt)}" />`;
+  const twitterImageHeadLine = `\n    <meta name="twitter:image" content="${escapeHtmlAttr(effectiveOgImageUrl)}" />`;
 
   const seoHeadBlock = `
     <title>${escapeHtmlAttr(pageTitle)}</title>
@@ -3435,10 +3469,26 @@ function injectNotFoundSeoIntoHtml(
   const pageTitle = `404 — ${heading} | LayarDrama`;
   const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
 
+  const nfOgImage = `${DEFAULT_SITE_ORIGIN}${DEFAULT_OG_IMAGE_PATH}`;
   const seoHeadBlock = `
     <title>${escapeHtmlAttr(pageTitle)}</title>
     <meta name="description" content="${escapeHtmlAttr(message)}" />
     <meta name="robots" content="noindex, nofollow" />
+    <meta property="og:site_name" content="LayarDrama" />
+    <meta property="og:locale" content="${escapeHtmlAttr(getOgLocaleTag(ssrLang))}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtmlAttr(pageTitle)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(message)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(nfOgImage)}" />
+    <meta property="og:image:secure_url" content="${escapeHtmlAttr(nfOgImage)}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${escapeHtmlAttr(pageTitle)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(message)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(nfOgImage)}" />
     <script>window.__INITIAL_NOT_FOUND__=${JSON.stringify({
       pathname: cleanPath,
       kind,
@@ -3640,16 +3690,21 @@ function injectMovieSeoIntoHtml(
   );
 
   const ogType = isSeries && isWatchOrEpisodeView ? 'video.episode' : 'video.other';
-  const imageHeadBlock = validatedPosterUrl
-    ? `
-    <meta property="og:image" content="${escapeHtmlAttr(validatedPosterUrl)}" />
-    <meta property="og:image:secure_url" content="${escapeHtmlAttr(validatedPosterUrl.replace(/^http:\/\//i, 'https://'))}" />
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:alt" content="${escapeHtmlAttr(built.imageAlt)}" />`
-    : '';
-  const twitterImageHeadLine = validatedPosterUrl
-    ? `\n    <meta name="twitter:image" content="${escapeHtmlAttr(validatedPosterUrl)}" />`
-    : '';
+  const fallbackSocialImg = `${brandOrigin}${DEFAULT_OG_IMAGE_PATH}`;
+  const effectiveOgImageUrl = validatedPosterUrl || fallbackSocialImg;
+  const effectiveOgAlt = built.imageAlt || `Poster ${cleanMovieBaseTitle} | LayarDrama`;
+  const imageHeadBlock = `
+    <meta property="og:image" content="${escapeHtmlAttr(effectiveOgImageUrl)}" />
+    <meta property="og:image:secure_url" content="${escapeHtmlAttr(effectiveOgImageUrl.replace(/^http:\/\//i, 'https://'))}" />
+    <meta property="og:image:type" content="image/jpeg" />${
+      validatedPosterUrl
+        ? ''
+        : `
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />`
+    }
+    <meta property="og:image:alt" content="${escapeHtmlAttr(effectiveOgAlt)}" />`;
+  const twitterImageHeadLine = `\n    <meta name="twitter:image" content="${escapeHtmlAttr(effectiveOgImageUrl)}" />`;
 
   const seoHeadBlock = `
     <title>${escapeHtmlAttr(pageTitle)}</title>
@@ -5646,6 +5701,14 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Allow: /api/og?*',
           'Disallow: /*/watch/',
           'Disallow: /watch/',
+          'Disallow: /tg',
+          'Disallow: /telegram',
+          'Disallow: /spin',
+          'Disallow: /rewards',
+          'Disallow: /referral',
+          'Disallow: /admin',
+          'Disallow: /login',
+          'Disallow: /auth',
           'Disallow: /account',
           'Disallow: /dashboard',
           'Disallow: /watchlist',
@@ -5657,6 +5720,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Disallow: /*&token=*',
           'Disallow: /*?st=*',
           'Disallow: /*&st=*',
+          'Disallow: /*?ref=*',
+          'Disallow: /*&ref=*',
+          'Disallow: /*?ep=*',
+          'Disallow: /*&ep=*',
+          'Disallow: /*?q=*',
+          'Disallow: /*&q=*',
           '',
           `Sitemap: ${siteOrigin}/sitemap.xml`,
           '',
@@ -8611,7 +8680,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       minGramWithdraw: getMinGramWithdraw(),
       gramClaimMethods: Array.from(ALLOWED_GRAM_CLAIM_METHODS),
       referralSpinQualifySeconds: payoutCfg.referralSpinQualifySeconds,
-      segments: SPIN_SEGMENTS,
+      segments: toPublicSpinSegments(),
       botTokenConfigured: Boolean(getTelegramBotToken()),
       dbConnected: isDatabaseEnabled(),
     });
@@ -8687,6 +8756,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         email: '',
         displayName: tgAccount.displayName,
         photoURL: tgAccount.photoURL,
+        tgMiniApp: true,
+        telegramId: tgAccount.telegramId,
       });
       setAuthSessionCookie(req, res, sessionToken);
 
@@ -8725,11 +8796,27 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
+  function sendMiniAppRequiredError(req: Request, res: Response): void {
+    const isId = isIndonesianRequest(req);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(403).json({
+      ok: false,
+      reason: 'telegram_mini_app_required',
+      error: isId
+        ? 'Fitur Spin & Token GRAM hanya aktif di dalam Telegram Mini App terverifikasi.'
+        : 'Spin & GRAM rewards are only available inside the verified Telegram Mini App.',
+    });
+  }
+
   app.get('/api/tg/wallet', async (req: Request, res: Response) => {
     try {
       const { session } = extractAuthSessionFromRequest(req);
       if (!session) {
         res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
         return;
       }
       const wallet = await getTelegramWalletSummary(session.uid, {
@@ -8752,6 +8839,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const { session, viaCookie } = extractAuthSessionFromRequest(req);
       if (!session) {
         res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
         return;
       }
       if (viaCookie && !isTrustedSameOriginMutation(req)) {
@@ -8797,6 +8888,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         status: result.status,
         channelUsername: result.channelUsername,
         channelUrl: result.channelUrl,
+        spinAwarded: result.spinAwarded,
         wallet,
       });
     } catch (err) {
@@ -8807,11 +8899,67 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
+  app.post('/api/tg/share-daily', async (req: Request, res: Response) => {
+    try {
+      const { session, viaCookie } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`tg-share:${session.uid}`, 15, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering mengklaim tugas bagikan harian. Tunggu sebentar.',
+        });
+        return;
+      }
+
+      const channel = cleanText(req.body?.channel, 'telegram').slice(0, 32);
+      const result = await claimDailyReferralShareSpin({
+        userId: session.uid,
+        channel,
+      });
+      const wallet = await getTelegramWalletSummary(session.uid, {
+        displayName: session.displayName,
+        photoURL: session.photoURL,
+        timeZone: extractUserTimeZone(req),
+      });
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        granted: result.granted,
+        alreadyClaimed: result.alreadyClaimed,
+        spinsAwarded: result.spinsAwarded,
+        spinTickets: result.spinTickets,
+        shareDate: result.shareDate,
+        wallet,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to record daily referral share task',
+      });
+    }
+  });
+
   app.post('/api/tg/spin', async (req: Request, res: Response) => {
     try {
       const { session, viaCookie } = extractAuthSessionFromRequest(req);
       if (!session) {
         res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
         return;
       }
       if (viaCookie && !isTrustedSameOriginMutation(req)) {
@@ -8835,8 +8983,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           error:
             result.reason === 'no_spin_tickets'
               ? isId
-                ? 'Tiket Spin habis. Undang teman menonton minimal 15 menit untuk mendapatkan +1 Spin gratis.'
-                : 'No spin tickets left. Invite a friend to watch at least 15 minutes to get +1 free Spin.'
+                ? 'Tiket Spin habis. Selesaikan referral 15 menit, gabung channel Telegram, atau bagikan referral harian untuk mendapatkan +1 Spin.'
+                : 'No spin tickets left. Complete a 15-min referral, join our Telegram channel, or share your daily referral link to earn +1 Spin.'
               : 'Spin temporarily unavailable for this account.',
         });
         return;
@@ -8870,6 +9018,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const { session, viaCookie } = extractAuthSessionFromRequest(req);
       if (!session) {
         res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
         return;
       }
       if (viaCookie && !isTrustedSameOriginMutation(req)) {
@@ -10513,7 +10665,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         html = await vite.transformIndexHtml(req.originalUrl, html);
       }
 
-      const cleanPath = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
+      const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
+      const cleanPath =
+        collapsedReqPath.length > 1
+          ? collapsedReqPath.replace(/\/+$/, '') || '/'
+          : collapsedReqPath;
       const lowerCleanPath = cleanPath.toLowerCase();
 
       if (lowerCleanPath === '/index.html') {
@@ -11956,15 +12112,32 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           ssrLang === 'id'
             ? 'Putar spin mode Grid & Roda di Telegram Mini App LayarDrama, undang teman nonton minimal 15 menit (+1 Spin), verifikasi Channel Telegram, dan tarik Token GRAM (Min. 5 GRAM).'
             : 'Play Putar Grid & Wheel spin in LayarDrama Telegram Mini App, invite friends to watch at least 15 min (+1 Spin), verify Telegram Channel, and withdraw GRAM tokens (Min. 5 GRAM).';
+        const tgUrl = `${DEFAULT_SITE_ORIGIN}/tg`;
+        const tgOgImg = `${DEFAULT_SITE_ORIGIN}${DEFAULT_OG_IMAGE_PATH}`;
         html = applyHtmlLangTag(stripStaticSeoHeadTags(html), ssrLang).replace(
           '</head>',
           `
     <title>${escapeHtmlAttr(tgMetaTitle)}</title>
     <meta name="description" content="${escapeHtmlAttr(tgMetaDesc)}" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="canonical" href="${escapeHtmlAttr(tgUrl)}" />
     <meta property="og:site_name" content="LayarDrama" />
+    <meta property="og:locale" content="${escapeHtmlAttr(getOgLocaleTag(ssrLang))}" />
+    <meta property="og:type" content="website" />
     <meta property="og:title" content="${escapeHtmlAttr(tgMetaTitle)}" />
     <meta property="og:description" content="${escapeHtmlAttr(tgMetaDesc)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(tgUrl)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(tgOgImg)}" />
+    <meta property="og:image:secure_url" content="${escapeHtmlAttr(tgOgImg)}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${escapeHtmlAttr(tgMetaTitle)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(tgMetaTitle)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(tgMetaDesc)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(tgOgImg)}" />
+    <meta name="twitter:url" content="${escapeHtmlAttr(tgUrl)}" />
   </head>`
         );
       } else if (cleanPath === '/' || cleanPath === '') {

@@ -12,7 +12,7 @@ import { LayarDramaLogo } from './LayarDramaLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { PWAInstallButton } from './PWAInstallBanner';
 import { useDramaContext } from '../context/DramaContext';
-import { getTelegramMiniAppLink } from '../config/auth';
+import { getTelegramMiniAppLink, isTelegramMiniAppContext } from '../config/auth';
 import { DEFAULT_SITE_ORIGIN, getLanguageIntlLocale } from '../i18n/helpers';
 import { KEYWORD_SUBMENU_PAGES } from '../utils/programmaticSeo';
 import type { LegalModalTopic } from '../types/drama';
@@ -374,23 +374,25 @@ export const Footer: React.FC = () => {
                     {t.nav.trending}
                   </a>
                 </li>
-                <li>
-                  <a
-                    href={`${DEFAULT_SITE_ORIGIN}/tg`}
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      e.preventDefault();
-                      window.dispatchEvent(
-                        new CustomEvent('kd:navigate-path', {
-                          detail: { path: '/tg' },
-                        })
-                      );
-                    }}
-                    className="inline-flex items-center min-h-[36px] text-xs font-semibold text-violet-300 hover:text-violet-200 transition-colors"
-                  >
-                    {t.nav.tgMiniApp}
-                  </a>
-                </li>
+                {isTelegramMiniAppContext() && (
+                  <li>
+                    <a
+                      href={`${DEFAULT_SITE_ORIGIN}/tg`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        window.dispatchEvent(
+                          new CustomEvent('kd:navigate-path', {
+                            detail: { path: '/tg' },
+                          })
+                        );
+                      }}
+                      className="inline-flex items-center min-h-[36px] text-xs font-semibold text-violet-300 hover:text-violet-200 transition-colors"
+                    >
+                      {t.nav.tgMiniApp}
+                    </a>
+                  </li>
+                )}
                 <li>
                   <button
                     type="button"

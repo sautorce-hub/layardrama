@@ -546,7 +546,7 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     description:
       'LayarDrama is your streaming destination for free ad-free vertical short dramas, Asian mini-series, and HD movies with subtitles.',
     introId:
-      'Selamat datang di halaman resmi LayarDrama—jelajahi ribuan judul drama pendek vertikal, serial Asia terpopuler, dan fitur poin hadiah dalam satu tempat.',
+      'Selamat datang di halaman resmi LayarDrama—jelajahi ribuan judul drama pendek vertikal, serial Asia terpopuler, dan tayangan episode HD dalam satu tempat.',
     intro:
       'Welcome to LayarDrama—explore curated vertical short dramas, trending Asian series, and multi-provider HD streaming in one hub.',
     sort: 'popular',

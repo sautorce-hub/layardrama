@@ -20,6 +20,7 @@ import {
   User,
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
+import { isTelegramMiniAppContext } from '../config/auth';
 import {
   DEFAULT_SITE_ORIGIN,
   SUPPORTED_LANGUAGES,
@@ -300,7 +301,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </div>
 
         {/* KPI Metric Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-2 border-t border-violet-500/15">
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${
+            isTelegramMiniAppContext() ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+          } gap-3 pt-2 border-t border-violet-500/15`}
+        >
           <div className="p-3.5 rounded-2xl bg-[#1A1033]/80 border border-violet-500/20">
             <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
               <Bookmark className="w-3.5 h-3.5 text-violet-400" />
@@ -345,25 +350,27 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              window.dispatchEvent(
-                new CustomEvent('kd:navigate', {
-                  detail: { tab: 'tg' },
-                })
-              );
-            }}
-            className="p-3.5 rounded-2xl bg-gradient-to-br from-violet-900/50 to-[#160C2B] border border-violet-400/35 hover:border-fuchsia-400/60 text-left transition-colors"
-          >
-            <div className="flex items-center gap-1.5 text-[11px] text-violet-200">
-              <Gift className="w-3.5 h-3.5 text-fuchsia-400" />
-              <span>{t.nav.tgMiniApp}</span>
-            </div>
-            <p className="text-sm font-extrabold text-white mt-2">
-              {language === 'id' ? 'Putar & Klaim GRAM →' : 'Spin & Claim GRAM →'}
-            </p>
-          </button>
+          {isTelegramMiniAppContext() && (
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent('kd:navigate', {
+                    detail: { tab: 'tg' },
+                  })
+                );
+              }}
+              className="p-3.5 rounded-2xl bg-gradient-to-br from-violet-900/50 to-[#160C2B] border border-violet-400/35 hover:border-fuchsia-400/60 text-left transition-colors"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] text-violet-200">
+                <Gift className="w-3.5 h-3.5 text-fuchsia-400" />
+                <span>{t.nav.tgMiniApp}</span>
+              </div>
+              <p className="text-sm font-extrabold text-white mt-2">
+                {language === 'id' ? 'Putar & Klaim GRAM →' : 'Spin & Claim GRAM →'}
+              </p>
+            </button>
+          )}
         </div>
       </section>
 

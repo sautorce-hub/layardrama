@@ -1216,3 +1216,86 @@ test('C15. Sentence-boundary synopsis truncation and Google Indexing URL eligibi
   }
 });
 
+test('C16. Sitemap canonical domain, crawl-budget hygiene, guaranteed lastmod, and Mini App/query route exclusion', () => {
+  const futureDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+  const snap = buildSitemapSnapshotFromCatalog({
+    siteOrigin: 'http://www.layar-drama.xyz/',
+    storeInCache: false,
+    extraTags: ['HD', 'Sub Indo', '99', 'Romance', 'Time Travel', 'KanoDrama', 'Telegram Spin'],
+    dramas: [
+      {
+        dramaId: 'sm-1',
+        bookId: 'sm-1',
+        provider: 'DramaBoxV2',
+        title: 'Takdir Senja',
+        slug: 'takdir-senja',
+        cover: 'https://cdn.public-drama.live/takdir-senja.jpg',
+        description: 'Kisah pewaris yang kembali mengungkap kebenaran keluarga besar.',
+        chapterCount: 25,
+        genres: ['Time Travel'],
+        updatedAt: undefined,
+      },
+      {
+        dramaId: 'sm-2',
+        bookId: 'sm-2',
+        provider: 'DramaBoxV2',
+        title: 'Spin Trap',
+        slug: 'spin',
+        cover: 'https://cdn.public-drama.live/spin.jpg',
+        description: 'Judul slug spin harus diblokir dari sitemap.',
+        chapterCount: 10,
+      },
+      {
+        dramaId: 'sm-3',
+        bookId: 'sm-3',
+        provider: 'NetShort',
+        title: 'Future Clock Drama',
+        slug: 'future-clock-drama',
+        cover: 'https://cdn.public-drama.live/future.jpg',
+        description: 'Timestamp masa depan harus diklem ke waktu sekarang yang valid.',
+        chapterCount: 18,
+        updatedAt: futureDate,
+      },
+    ],
+    movies: [
+      {
+        slug: 'film-malam-ini',
+        title: 'Film Malam Ini',
+        cover: 'https://cdn.public-drama.live/film-malam.jpg',
+        description: 'Film pilihan malam ini di LayarDrama.',
+      },
+    ],
+  });
+
+  assert.equal(snap.validation.valid, true);
+  assert.equal(snap.validation.watchUrlLeaks, 0);
+  assert.equal(snap.validation.queryStringLeaks, 0);
+  assert.equal(snap.validation.legacyBrandLeaks, 0);
+
+  for (const loc of [...snap.staticLocs, ...snap.detailLocs]) {
+    assert.ok(loc.startsWith('https://layar-drama.xyz/'), `Non-canonical loc: ${loc}`);
+    assert.doesNotMatch(loc, /[?#]|\/(?:tg|telegram|spin|rewards|referral|watch)(?:\/|$)/i);
+    if (loc !== 'https://layar-drama.xyz/') {
+      assert.equal(loc.endsWith('/'), false, `Trailing slash leak on non-root loc: ${loc}`);
+    }
+  }
+
+  assert.ok(snap.detailLocs.includes('https://layar-drama.xyz/dramaboxv2/detail/takdir-senja'));
+  assert.ok(snap.detailLocs.includes('https://layar-drama.xyz/netshort/detail/future-clock-drama'));
+  assert.ok(snap.detailLocs.includes('https://layar-drama.xyz/movie/detail/film-malam-ini'));
+  assert.ok(!snap.detailLocs.some((u) => u.endsWith('/spin')));
+
+  // Crawl-budget extra tag hygiene: curated/low-value/legacy tags excluded, valid new tag included
+  assert.ok(!snap.staticLocs.includes('https://layar-drama.xyz/tag/hd'));
+  assert.ok(!snap.staticLocs.includes('https://layar-drama.xyz/tag/sub-indo'));
+  assert.ok(!snap.staticLocs.includes('https://layar-drama.xyz/tag/99'));
+  assert.ok(!snap.staticLocs.includes('https://layar-drama.xyz/tag/kanodrama'));
+  assert.ok(snap.staticLocs.includes('https://layar-drama.xyz/tag/time-travel'));
+
+  // Google Indexing URL guard also blocks Mini App / spin / referral / search / legacy brands
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/tg'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/spin'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/referral'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://layar-drama.xyz/dramaboxv2/detail/takdir-senja?ref=abc'), false);
+  assert.equal(isEligibleGoogleIndexingUrl('https://kano-drama.live/dramaboxv2/detail/takdir-senja'), false);
+});

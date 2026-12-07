@@ -128,7 +128,7 @@ const CANONICAL_PROVIDER_ROUTE_SLUGS = new Set<string>(
     .map(([, slug]) => slug.toLowerCase())
 );
 
-const LEGACY_SLUGS_BRAND_RE = /(?:molatv)/i;
+const LEGACY_SLUGS_BRAND_RE = /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i;
 
 export function parseCanonicalProviderDisambiguatedSlug(
   rawSlug: string,
@@ -634,7 +634,7 @@ const INVALID_SEO_TEXT_VALUES = new Set([
 ]);
 
 const GENERIC_FALLBACK_DESC_RE =
-  /^(?:(?:Watch|Stream)(?:\s+free)?\s+.+\s+(?:in\s+(?:Full\s+)?HD\s+)?on\s+(?:LayarDrama|MolaTV)\.?|Nonton\s+streaming\s+.+\s+di\s+(?:LayarDrama|MolaTV)\.?)$/i;
+  /^(?:(?:Watch|Stream)(?:\s+free)?\s+.+\s+(?:in\s+(?:Full\s+)?HD\s+)?on\s+(?:LayarDrama|MolaTV|KanoDrama|HouseDrama)\.?|Nonton\s+streaming\s+.+\s+di\s+(?:LayarDrama|MolaTV|KanoDrama|HouseDrama)\.?)$/i;
 
 export function cleanSeoDescription(raw: unknown): string {
   if (typeof raw !== 'string') return '';
@@ -2985,20 +2985,37 @@ export function syncSectionDocumentSeo(
   if (section === 'tg') {
     const isId = lang === 'id';
     const tgTitle = isId
-      ? 'LayarDrama Spin Gram — Telegram Mini App | LayarDrama'
-      : 'LayarDrama Spin Gram — Telegram Mini App | LayarDrama';
+      ? 'LayarDrama Mini App Telegram — Putar Spin & Token GRAM'
+      : 'LayarDrama Telegram Mini App — Putar Spin & GRAM Tokens';
     const tgDesc = isId
-      ? 'Putar Lucky Spin LayarDrama dan menangkan hadiah token GRAM Telegram lewat Telegram Mini App.'
-      : 'Spin the LayarDrama Lucky Wheel and win Telegram GRAM token rewards in the Telegram Mini App.';
-    document.documentElement.lang = lang === 'id' ? 'id' : 'en';
+      ? 'Putar spin mode Grid & Roda di Telegram Mini App LayarDrama, undang teman nonton minimal 15 menit (+1 Spin), verifikasi Channel Telegram, dan tarik Token GRAM.'
+      : 'Play Putar Grid & Wheel spin in LayarDrama Telegram Mini App, invite friends to watch 15+ min (+1 Spin), verify Telegram Channel, and withdraw GRAM tokens.';
+    const tgUrl = `${origin}/tg`;
+    const tgOgImage = `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+    document.documentElement.lang = isId ? 'id' : 'en';
     document.title = tgTitle;
+    removeMetaTag('name', 'keywords');
     upsertMetaTag('name', 'description', tgDesc);
     upsertMetaTag('name', 'robots', 'noindex, nofollow');
     upsertMetaTag('property', 'og:site_name', 'LayarDrama');
+    upsertMetaTag('property', 'og:locale', isId ? 'id_ID' : 'en_US');
+    upsertMetaTag('property', 'og:type', 'website');
     upsertMetaTag('property', 'og:title', tgTitle);
     upsertMetaTag('property', 'og:description', tgDesc);
-    upsertMetaTag('property', 'og:url', `${origin}/tg`);
-    upsertCanonicalLink(`${origin}/tg`);
+    upsertMetaTag('property', 'og:url', tgUrl);
+    upsertMetaTag('property', 'og:image', tgOgImage);
+    upsertMetaTag('property', 'og:image:secure_url', tgOgImage);
+    upsertMetaTag('property', 'og:image:type', 'image/jpeg');
+    upsertMetaTag('property', 'og:image:width', '1200');
+    upsertMetaTag('property', 'og:image:height', '630');
+    upsertMetaTag('property', 'og:image:alt', tgTitle);
+    upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+    upsertMetaTag('name', 'twitter:title', tgTitle);
+    upsertMetaTag('name', 'twitter:description', tgDesc);
+    upsertMetaTag('name', 'twitter:image', tgOgImage);
+    upsertMetaTag('name', 'twitter:url', tgUrl);
+    upsertCanonicalLink(tgUrl);
+    upsertHreflangLinks(tgUrl);
     return;
   }
   const pageKey = mapNavTabToMetadataPage(section);
@@ -3432,23 +3449,26 @@ export function syncEpisodePlayerSeo(
   upsertMetaTag('property', 'og:description', meta.description);
   upsertMetaTag('property', 'og:type', 'video.episode');
   upsertMetaTag('property', 'og:url', meta.canonicalUrl);
-  if (validatedCover && primaryImg?.url) {
-    upsertMetaTag('property', 'og:image', primaryImg.url);
-    upsertMetaTag('property', 'og:image:secure_url', primaryImg.secureUrl);
-    upsertMetaTag('property', 'og:image:type', primaryImg.type);
-    upsertMetaTag('property', 'og:image:alt', primaryImg.alt);
-    removeMetaTag('property', 'og:image:width');
-    removeMetaTag('property', 'og:image:height');
-    upsertMetaTag('name', 'twitter:image', primaryImg.url);
+  const resolvedCoverImg = primaryImg?.url || `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+  upsertMetaTag('property', 'og:image', resolvedCoverImg);
+  upsertMetaTag(
+    'property',
+    'og:image:secure_url',
+    primaryImg?.secureUrl || resolvedCoverImg.replace(/^http:\/\//i, 'https://')
+  );
+  upsertMetaTag('property', 'og:image:type', primaryImg?.type || 'image/jpeg');
+  upsertMetaTag('property', 'og:image:alt', primaryImg?.alt || meta.title);
+  if (primaryImg?.width) {
+    upsertMetaTag('property', 'og:image:width', String(primaryImg.width));
   } else {
-    removeMetaTag('property', 'og:image');
-    removeMetaTag('property', 'og:image:secure_url');
-    removeMetaTag('property', 'og:image:type');
     removeMetaTag('property', 'og:image:width');
-    removeMetaTag('property', 'og:image:height');
-    removeMetaTag('property', 'og:image:alt');
-    removeMetaTag('name', 'twitter:image');
   }
+  if (primaryImg?.height) {
+    upsertMetaTag('property', 'og:image:height', String(primaryImg.height));
+  } else {
+    removeMetaTag('property', 'og:image:height');
+  }
+  upsertMetaTag('name', 'twitter:image', resolvedCoverImg);
   upsertMetaTag('name', 'twitter:card', meta.twitter.card);
   upsertMetaTag('name', 'twitter:title', meta.title);
   upsertMetaTag('name', 'twitter:description', meta.description);
@@ -3476,7 +3496,7 @@ export function generateSitemapXml(
   const base = originUrl.replace(/\/$/, '');
   const seen = new Set<string>([`${base}/`]);
   const entries: { loc: string; changefreq: string; priority: string }[] = [
-    { loc: `${base}/`, changefreq: 'hourly', priority: '1.0' },
+    { loc: `${base}/`, changefreq: 'daily', priority: '1.0' },
   ];
 
   for (const item of items) {
@@ -3488,7 +3508,7 @@ export function generateSitemapXml(
     )}`;
     if (!seen.has(loc)) {
       seen.add(loc);
-      entries.push({ loc, changefreq: 'daily', priority: '0.8' });
+      entries.push({ loc, changefreq: 'weekly', priority: '0.6' });
     }
   }
 

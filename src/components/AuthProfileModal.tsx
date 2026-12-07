@@ -24,7 +24,7 @@ import {
   History,
   MessageSquare,
 } from 'lucide-react';
-import { renderGoogleCredentialButton } from '../config/auth';
+import { isTelegramMiniAppContext, renderGoogleCredentialButton } from '../config/auth';
 import { useDramaContext } from '../context/DramaContext';
 
 const EMAIL_INPUT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -473,26 +473,28 @@ export const AuthProfileModal: React.FC = () => {
             </form>
 
             <div className="pt-2 border-t border-white/10 space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  closeAuthModal();
-                  window.dispatchEvent(
-                    new CustomEvent('kd:navigate-path', {
-                      detail: { path: '/tg' },
-                    })
-                  );
-                }}
-                className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-xs font-bold text-violet-200 flex items-center justify-between transition-colors"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-violet-400" />
-                  <span>
-                    {isId ? 'Putar Spin GRAM Telegram' : 'Telegram GRAM Spin'}
+              {isTelegramMiniAppContext() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAuthModal();
+                    window.dispatchEvent(
+                      new CustomEvent('kd:navigate-path', {
+                        detail: { path: '/tg' },
+                      })
+                    );
+                  }}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-xs font-bold text-violet-200 flex items-center justify-between transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-violet-400" />
+                    <span>
+                      {isId ? 'Putar Spin GRAM Telegram' : 'Telegram GRAM Spin'}
+                    </span>
                   </span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-violet-400" />
-              </button>
+                  <ChevronRight className="w-4 h-4 text-violet-400" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -745,24 +747,26 @@ export const AuthProfileModal: React.FC = () => {
                 <ChevronRight className="w-4 h-4 text-violet-300" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  closeAuthModal();
-                  window.dispatchEvent(
-                    new CustomEvent('kd:navigate', {
-                      detail: { tab: 'tg' },
-                    })
-                  );
-                }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-violet-900/60 to-fuchsia-900/40 hover:brightness-110 border border-violet-400/40 text-xs font-bold text-violet-100 flex items-center justify-between transition-all"
-              >
-                <span className="inline-flex items-center gap-2.5">
-                  <Gift className="w-4 h-4 text-fuchsia-400" />
-                  <span>{t.nav.tgMiniApp}</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-fuchsia-300" />
-              </button>
+              {isTelegramMiniAppContext() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAuthModal();
+                    window.dispatchEvent(
+                      new CustomEvent('kd:navigate', {
+                        detail: { tab: 'tg' },
+                      })
+                    );
+                  }}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-violet-900/60 to-fuchsia-900/40 hover:brightness-110 border border-violet-400/40 text-xs font-bold text-violet-100 flex items-center justify-between transition-all"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Gift className="w-4 h-4 text-fuchsia-400" />
+                    <span>{t.nav.tgMiniApp}</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-fuchsia-300" />
+                </button>
+              )}
 
               <button
                 type="button"

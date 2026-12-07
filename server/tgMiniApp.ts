@@ -17,6 +17,7 @@ import {
 import {
   buildReferralCodeForUser,
   ensureDatabaseReady,
+  getCanonicalResetPeriod,
   getDateKeyInTimeZone,
   getPayoutRuntimeConfig,
   getPool,
@@ -122,6 +123,14 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
   };
 }
 
+export type PublicSpinSegmentConfig = Omit<SpinSegmentConfig, 'weight'>;
+
+export function toPublicSpinSegments(
+  segments: readonly SpinSegmentConfig[] = SPIN_SEGMENTS
+): PublicSpinSegmentConfig[] {
+  return segments.map(({ weight: _omitWeight, ...rest }) => rest);
+}
+
 export interface TelegramWalletSummary {
   userId: string;
   displayName: string;
@@ -133,6 +142,9 @@ export interface TelegramWalletSummary {
   telegramChannelUrl: string;
   telegramChannelJoined: boolean;
   telegramChannelJoinedAt: string | null;
+  telegramChannelSpinGranted: boolean;
+  dailyShareClaimedToday: boolean;
+  dailyShareDate: string;
   referralCode: string;
   hasReferrer: boolean;
   referredByCode: string | null;
@@ -153,7 +165,7 @@ export interface TelegramWalletSummary {
     totalSpinsEarned: number;
   };
   referrals: MiniAppReferralItem[];
-  segments: readonly SpinSegmentConfig[];
+  segments: readonly PublicSpinSegmentConfig[];
   spinHistory: SpinHistoryRecord[];
   gramClaims: GramClaimRecord[];
 }
@@ -277,6 +289,9 @@ interface PreviewWalletUser {
   telegramUsername: string;
   telegramChannelJoined: boolean;
   telegramChannelJoinedAt: string | null;
+  telegramChannelSpinGranted?: boolean;
+  telegramChannelSpinGrantedAt?: string | null;
+  lastShareSpinDate?: string | null;
   spinTickets: number;
   gramBalanceMicros: number;
   spinHistory: SpinHistoryRecord[];
@@ -356,6 +371,9 @@ function getOrCreatePreviewUser(
       telegramUsername: defaults?.telegramUsername || '',
       telegramChannelJoined: false,
       telegramChannelJoinedAt: null,
+      telegramChannelSpinGranted: false,
+      telegramChannelSpinGrantedAt: null,
+      lastShareSpinDate: null,
       spinTickets: 0,
       gramBalanceMicros: 0,
       spinHistory: [],
@@ -553,6 +571,8 @@ export async function getTelegramWalletSummary(
   const telegramChannelUrl = getTelegramChannelUrl();
   const cfg = getPayoutRuntimeConfig();
   const todayKey = getDateKeyInTimeZone(new Date(), options?.timeZone || 'Asia/Jakarta');
+  const dailyShareDate = getCanonicalResetPeriod().periodKey;
+  const publicSegments = toPublicSpinSegments();
 
   const activePool = await resolveActiveMiniAppPool();
   if (!activePool) {
@@ -574,6 +594,9 @@ export async function getTelegramWalletSummary(
         telegramChannelUrl,
         telegramChannelJoined: Boolean(rec.telegramChannelJoined),
         telegramChannelJoinedAt: rec.telegramChannelJoinedAt ?? null,
+        telegramChannelSpinGranted: Boolean(rec.telegramChannelSpinGranted),
+        dailyShareClaimedToday: rec.lastShareSpinDate === dailyShareDate,
+        dailyShareDate,
         referralCode: buildReferralCodeForUser(rec.uid),
         hasReferrer: false,
         referredByCode: null,
@@ -594,7 +617,7 @@ export async function getTelegramWalletSummary(
           totalSpinsEarned: 0,
         },
         referrals: [],
-        segments: SPIN_SEGMENTS,
+        segments: publicSegments,
         spinHistory: (rec.spinHistory || []).slice(0, 25),
         gramClaims: (rec.gramClaims || []).slice(0, 20),
       };
@@ -623,6 +646,7 @@ export async function getTelegramWalletSummary(
       referralsRes,
       referredByRes,
       watchTodayRes,
+      dailyShareRes,
     ] = await Promise.all([
       client.query<{
         uid: string;
@@ -635,9 +659,12 @@ export async function getTelegramWalletSummary(
         gram_balance_micros: string | number;
         telegram_channel_joined: boolean | null;
         telegram_channel_joined_at: Date | string | null;
+        telegram_channel_spin_granted: boolean | null;
       }>(
         `SELECT uid, display_name, photo_url, telegram_id, telegram_username, referral_code, spin_tickets, gram_balance_micros,
-                COALESCE(telegram_channel_joined, FALSE) AS telegram_channel_joined, telegram_channel_joined_at
+                COALESCE(telegram_channel_joined, FALSE) AS telegram_channel_joined,
+                telegram_channel_joined_at,
+                COALESCE(telegram_channel_spin_granted, FALSE) AS telegram_channel_spin_granted
          FROM users WHERE uid = $1 LIMIT 1`,
         [userId]
       ),
@@ -707,6 +734,10 @@ export async function getTelegramWalletSummary(
         `SELECT today_watch_seconds, today_watch_date FROM watch_telemetry WHERE user_id = $1 LIMIT 1`,
         [userId]
       ).catch(() => ({ rows: [] })),
+      client.query<{ id: string }>(
+        `SELECT id FROM daily_share_spins WHERE user_id = $1 AND share_date = $2 LIMIT 1`,
+        [userId, dailyShareDate]
+      ).catch(() => ({ rows: [] })),
     ]);
 
     const u = userRes.rows[0];
@@ -764,6 +795,9 @@ export async function getTelegramWalletSummary(
           : u?.telegram_channel_joined_at
           ? String(u.telegram_channel_joined_at)
           : null,
+      telegramChannelSpinGranted: Boolean(u?.telegram_channel_spin_granted),
+      dailyShareClaimedToday: (dailyShareRes.rows?.length ?? 0) > 0,
+      dailyShareDate,
       referralCode: u?.referral_code || buildReferralCodeForUser(userId),
       hasReferrer: Boolean(referredByCode),
       referredByCode,
@@ -784,7 +818,7 @@ export async function getTelegramWalletSummary(
         totalSpinsEarned: mappedReferrals.reduce((acc, r) => acc + r.spinsAwarded, 0),
       },
       referrals: mappedReferrals,
-      segments: SPIN_SEGMENTS,
+      segments: publicSegments,
       spinHistory: historyRes.rows.map((r) => {
         const gm = Math.max(0, Number(r.gram_micros) || 0);
         const rawType = String(r.reward_type || 'gram');
@@ -1024,6 +1058,7 @@ export async function verifyTelegramChannelMembership(input: {
       status: string;
       channelUsername: string;
       channelUrl: string;
+      spinAwarded: number;
     }
   | {
       ok: false;
@@ -1138,23 +1173,63 @@ export async function verifyTelegramChannelMembership(input: {
     };
   }
 
+  let spinAwarded = 0;
   if (!activePool) {
     await withPreviewLock(() => {
       const store = loadPreviewStore();
       const rec = getOrCreatePreviewUser(store, input.userId);
       rec.telegramChannelJoined = joined;
-      rec.telegramChannelJoinedAt = joined ? new Date().toISOString() : null;
+      rec.telegramChannelJoinedAt = joined
+        ? rec.telegramChannelJoinedAt || new Date().toISOString()
+        : null;
+      if (joined && !rec.telegramChannelSpinGranted) {
+        rec.telegramChannelSpinGranted = true;
+        rec.telegramChannelSpinGrantedAt = new Date().toISOString();
+        rec.spinTickets = Math.max(0, rec.spinTickets || 0) + 1;
+        spinAwarded = 1;
+      }
       savePreviewStore(store);
     });
   } else {
-    await activePool.query(
-      `UPDATE users
-       SET telegram_channel_joined = $2,
-           telegram_channel_joined_at = CASE WHEN $2 THEN COALESCE(telegram_channel_joined_at, NOW()) ELSE NULL END,
-           updated_at = NOW()
-       WHERE uid = $1`,
-      [input.userId, joined]
-    );
+    let client: PoolClient | null = null;
+    try {
+      client = await activePool.connect();
+      await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+        `tg_ch:${input.userId}`,
+      ]);
+      const curRes = await client.query<{
+        telegram_channel_spin_granted: boolean | null;
+      }>(
+        `SELECT COALESCE(telegram_channel_spin_granted, FALSE) AS telegram_channel_spin_granted
+         FROM users WHERE uid = $1 FOR UPDATE`,
+        [input.userId]
+      );
+      const alreadyGranted = Boolean(curRes.rows[0]?.telegram_channel_spin_granted);
+      const shouldGrantSpin = joined && !alreadyGranted;
+      await client.query(
+        `UPDATE users
+         SET telegram_channel_joined = $2,
+             telegram_channel_joined_at = CASE WHEN $2 THEN COALESCE(telegram_channel_joined_at, NOW()) ELSE NULL END,
+             telegram_channel_spin_granted = CASE WHEN $3 THEN TRUE ELSE telegram_channel_spin_granted END,
+             telegram_channel_spin_granted_at = CASE WHEN $3 THEN NOW() ELSE telegram_channel_spin_granted_at END,
+             spin_tickets = CASE WHEN $3 THEN COALESCE(spin_tickets, 0) + 1 ELSE COALESCE(spin_tickets, 0) END,
+             updated_at = NOW()
+         WHERE uid = $1`,
+        [input.userId, joined, shouldGrantSpin]
+      );
+      await client.query('COMMIT');
+      spinAwarded = shouldGrantSpin ? 1 : 0;
+    } catch (err) {
+      try {
+        await client?.query('ROLLBACK');
+      } catch {
+        // Ignore rollback error
+      }
+      throw new Error(`Channel verification sync failed: ${sanitizeDbErrorMessage(err)}`);
+    } finally {
+      client?.release();
+    }
   }
 
   return {
@@ -1163,7 +1238,115 @@ export async function verifyTelegramChannelMembership(input: {
     status: memberStatus,
     channelUsername,
     channelUrl,
+    spinAwarded,
   };
+}
+
+export async function claimDailyReferralShareSpin(input: {
+  userId: string;
+  channel?: string;
+}): Promise<{
+  ok: true;
+  granted: boolean;
+  alreadyClaimed: boolean;
+  spinsAwarded: number;
+  spinTickets: number;
+  shareDate: string;
+}> {
+  const shareDate = getCanonicalResetPeriod().periodKey;
+  const channel = (input.channel || 'telegram').trim().slice(0, 32) || 'telegram';
+
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const rec = getOrCreatePreviewUser(store, input.userId);
+      if (rec.lastShareSpinDate === shareDate) {
+        return {
+          ok: true as const,
+          granted: false,
+          alreadyClaimed: true,
+          spinsAwarded: 0,
+          spinTickets: Math.max(0, rec.spinTickets || 0),
+          shareDate,
+        };
+      }
+      rec.lastShareSpinDate = shareDate;
+      rec.spinTickets = Math.max(0, rec.spinTickets || 0) + 1;
+      savePreviewStore(store);
+      return {
+        ok: true as const,
+        granted: true,
+        alreadyClaimed: false,
+        spinsAwarded: 1,
+        spinTickets: rec.spinTickets,
+        shareDate,
+      };
+    });
+  }
+
+  let client: PoolClient | null = null;
+  try {
+    client = await activePool.connect();
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `tg_share:${input.userId}`,
+    ]);
+
+    await client.query(
+      `INSERT INTO users (uid, email, display_name, referral_code, updated_at)
+       VALUES ($1, '', 'Layar Viewer', $2, NOW())
+       ON CONFLICT (uid) DO NOTHING`,
+      [input.userId, buildReferralCodeForUser(input.userId)]
+    );
+
+    const shareInsert = await client.query<{ id: string }>(
+      `INSERT INTO daily_share_spins (id, user_id, share_date, spins_granted, channel, created_at)
+       VALUES ($1, $2, $3, 1, $4, NOW())
+       ON CONFLICT (user_id, share_date) DO NOTHING
+       RETURNING id`,
+      [crypto.randomUUID(), input.userId, shareDate, channel]
+    );
+
+    const granted = shareInsert.rows.length > 0;
+    let spinTickets = 0;
+    if (granted) {
+      const upd = await client.query<{ spin_tickets: number }>(
+        `UPDATE users
+         SET spin_tickets = COALESCE(spin_tickets, 0) + 1,
+             updated_at = NOW()
+         WHERE uid = $1
+         RETURNING spin_tickets`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(upd.rows[0]?.spin_tickets) || 0);
+    } else {
+      const cur = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(cur.rows[0]?.spin_tickets) || 0);
+    }
+
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      granted,
+      alreadyClaimed: !granted,
+      spinsAwarded: granted ? 1 : 0,
+      spinTickets,
+      shareDate,
+    };
+  } catch (err) {
+    try {
+      await client?.query('ROLLBACK');
+    } catch {
+      // Ignore rollback error
+    }
+    throw new Error(`Daily share spin failed: ${sanitizeDbErrorMessage(err)}`);
+  } finally {
+    client?.release();
+  }
 }
 
 export async function createGramClaim(input: {

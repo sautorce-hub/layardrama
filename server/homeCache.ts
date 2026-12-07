@@ -3412,16 +3412,16 @@ export async function getCachedSitemapDetailEnrichment(): Promise<SitemapCachedD
     ): number | undefined => {
       if (obj && typeof obj === 'object') {
         for (const k of [
+          'updateTime',
+          'updatedAt',
+          'update_time',
+          'updated_at',
           'publishTime',
           'publishedAt',
           'publish_time',
           'published_at',
           'shelfTime',
           'releaseTime',
-          'updateTime',
-          'updatedAt',
-          'update_time',
-          'updated_at',
           'createTime',
           'createdAt',
           'create_time',
@@ -3488,16 +3488,16 @@ export async function getCachedSitemapDetailEnrichment(): Promise<SitemapCachedD
     ): number | undefined => {
       if (obj && typeof obj === 'object') {
         for (const k of [
+          'updateTime',
+          'updatedAt',
+          'update_time',
+          'updated_at',
           'publishTime',
           'publishedAt',
           'publish_time',
           'published_at',
           'shelfTime',
           'releaseTime',
-          'updateTime',
-          'updatedAt',
-          'update_time',
-          'updated_at',
           'createTime',
           'createdAt',
           'create_time',

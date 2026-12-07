@@ -738,19 +738,19 @@ const SECTION_SEO_COPY: Record<
       path: '/explore',
       title: 'Explore Short Dramas by Genre, Status & Rating — Watch Online HD | LayarDrama',
       description:
-        'Filter 82+ short drama catalogs by CEO Romance, Revenge, Fantasy, completed full episodes & top ratings. Watch Chinese & Korean series online ad-free on LayarDrama.',
+        'Filter 82+ short drama catalogs by CEO Romance, Revenge, Fantasy & top ratings. Watch Chinese & Korean full episodes online ad-free on LayarDrama.',
     },
     providers: {
       path: '/providers',
       title: '82+ Short Drama Providers — Stream Chinese & Asian Series HD | LayarDrama',
       description:
-        'Browse 82+ official short drama hubs including DramaBox V2, MeloLo V2, NetShort, and ReelShort V2. Watch full episodes online ad-free with multi-lang subs.',
+        'Browse 82+ official short drama hubs including DramaBox V2, MeloLo V2, NetShort & ReelShort V2. Stream full episodes ad-free on LayarDrama.',
     },
     trending: {
       path: '/trending',
       title: 'Trending Short Dramas Today — Top Viral Asian Mini-Series HD | LayarDrama',
       description:
-        'Watch today’s #1 viral Chinese & Korean short dramas and top-ranked full episodes online free without ads in crisp HD with multi-lang subtitles on LayarDrama.',
+        'Watch today’s #1 viral Chinese & Korean short dramas and top-ranked full episodes online free without ads in HD with subtitles on LayarDrama.',
     },
     latest: {
       path: '/latest',
@@ -1386,10 +1386,10 @@ const EXTERNAL_PROMO_DETECT_RE =
   /(?:https?:\/\/|www\.[^\s/$.?#].\S*|\bt\.me(?:\/\S*)?|\btelegram\.me(?:\/\S*)?|\bwa\.me(?:\/\S*)?|chat\.whatsapp\.com|discord\.gg|\b(?:bit\.ly|tinyurl\.com|linktr\.ee|s\.id)\/\S*|\b(?:telegram|whatsapp)\b|\b(?:join|ikuti|gabung|follow|subscribe|kunjungi)\s+(?:us\s+on\s+|kami\s+di\s+|our\s+|di\s+)?(?:channel|grup|group|discord|instagram|ig|tiktok|admin|bio)\b)/i;
 
 const TECHNICAL_WRAPPER_DETECT_RE =
-  /(?:\bmolatv\b|\bmola\s+tv\b|api\.?molatv\.id|wrapped\s+by|wrapper\s*note|debug\s*note|third[-\s]?party\s*api|upstream\s*(?:api|note|feed)|api\s*endpoint|response\s*code|http\s*(?:status|code)|status\s*code(?:\s*[:=]?\s*\d{3})?|json\s*payload|synced\s*from|scraped\s*(?:from|by)|fetched\s*from|re-?upload(?:\s+by)?|uploaded\s*by|auto[- ]?translated|machine[- ]?translated|terjemahan\s+otomatis|\$(?:provider|title|genre|tag|episode)\b|\b(?:api|feed|data|wrapper)\s*source\s*[:\-–—]|\b(?:provider|upstream|wrapper|debug)\s*note\s*[:\-–—])/i;
+  /(?:\bmolatv\b|\bmola\s+tv\b|api\.?molatv\.id|\bkanodrama\b|\bkano-?drama(?:\.live)?\b|\bhousedrama\b|\bhouse-?drama(?:\.xyz)?\b|wrapped\s+by|wrapper\s*note|debug\s*note|third[-\s]?party\s*api|upstream\s*(?:api|note|feed)|api\s*endpoint|response\s*code|http\s*(?:status|code)|status\s*code(?:\s*[:=]?\s*\d{3})?|json\s*payload|synced\s*from|scraped\s*(?:from|by)|fetched\s*from|re-?upload(?:\s+by)?|uploaded\s*by|auto[- ]?translated|machine[- ]?translated|terjemahan\s+otomatis|\$(?:provider|title|genre|tag|episode)\b|\b(?:api|feed|data|wrapper)\s*source\s*[:\-–—]|\b(?:provider|upstream|wrapper|debug)\s*note\s*[:\-–—])/i;
 
 const LEGACY_BRAND_DETECT_RE =
-  /\b(?:molatv)\b|\bmola\s+tv\b/i;
+  /\b(?:molatv|kanodrama|housedrama)\b|\bmola\s+tv\b|\bkano[-\s]?drama(?:\.live)?\b|\bhouse[-\s]?drama(?:\.xyz)?\b/i;
 
 const CONTACT_INSTRUCTION_DETECT_RE =
   /(?:(?:^|[\s(,;:/[\-])@[a-z0-9_.]{3,}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b|\b(?:klik\s*link|click\s*link|link\s+in\s+bio|dm\s+(?:admin|kami|us)|chat\s+(?:admin|wa|whatsapp)|hubungi\s+(?:kami|admin)|contact\s+(?:admin|us)|wa\.me|t\.me)\b|\b(?:telegram|whatsapp|wa|ig|instagram|tiktok|discord|line|telp|cp)\b\s*(?:[:=\-]\s*(?:\+?\d[\d\s\-().]{6,}|[@#]?\S+)|\s+(?:\+?\d[\d\s\-().]{6,}|@[\w.]+))|\+62[\d\s\-]{7,}|\b08\d{8,12}\b)/i;
@@ -1488,9 +1488,9 @@ function decodeBasicHtmlEntities(text: string): string {
 
 function splitAndCleanDirtyClauseSegments(text: string): string {
   const dirtyTokenInFragmentRe =
-    /(?:https?:\/\/|\bt\.me\b|telegram|\bwhatsapp\b|\bwa\.me\b|\bmolatv\b|\bmola\s+tv\b|api\.?molatv\.id|wrapper\s*note|debug\s*note|wrapped\s+by|synced\s+from|scraped\s+(?:from|by)|fetched\s+from|third[-\s]?party\s*api|api\s*endpoint|response\s*code|http\s*(?:status|code)|status\s*code|klik\s*link|click\s*link|link\s+in\s+bio|bokep|porno|porn|\bxxx\b|nsfw|indo18\+|\+62[\d\s\-]{7,}|\b08\d{8,12}\b)/i;
+    /(?:https?:\/\/|\bt\.me\b|telegram|\bwhatsapp\b|\bwa\.me\b|\bmolatv\b|\bmola\s+tv\b|\bkanodrama\b|\bkano-?drama(?:\.live)?\b|\bhousedrama\b|\bhouse-?drama(?:\.xyz)?\b|api\.?molatv\.id|wrapper\s*note|debug\s*note|wrapped\s+by|synced\s+from|scraped\s+(?:from|by)|fetched\s+from|third[-\s]?party\s*api|api\s*endpoint|response\s*code|http\s*(?:status|code)|status\s*code|klik\s*link|click\s*link|link\s+in\s+bio|bokep|porno|porn|\bxxx\b|nsfw|indo18\+|\+62[\d\s\-]{7,}|\b08\d{8,12}\b)/i;
   const dirtyLeadClauseRe =
-    /^(?:join|ikuti|gabung|follow|subscribe|hubungi|chat|dm|kontak|contact|promo|iklan|kunjungi|klik\s*link|click\s*link|link\s+in\s+bio|channel|grup|telegram|whatsapp|wrapper|debug|source|sumber|synced|wrapped|uploaded|credit|scraped|fetched|third[-\s]?party|api\s*endpoint|response\s*code|http\s*(?:status|code)|status\s*code|molatv|mola\s+tv)\b/i;
+    /^(?:join|ikuti|gabung|follow|subscribe|hubungi|chat|dm|kontak|contact|promo|iklan|kunjungi|klik\s*link|click\s*link|link\s+in\s+bio|channel|grup|telegram|whatsapp|wrapper|debug|source|sumber|synced|wrapped|uploaded|credit|scraped|fetched|third[-\s]?party|api\s*endpoint|response\s*code|http\s*(?:status|code)|status\s*code|molatv|mola\s+tv|kanodrama|kano-?drama|housedrama|house-?drama)\b/i;
 
   const rawClauses = text
     .split(/(?:\r?\n+|\s*[|•]\s*|\s*[—–]\s+|;\s+)/)
@@ -1536,12 +1536,12 @@ export function sanitizeMetaText(raw?: string | null): string {
     .replace(/\b(?:t\.me|telegram\.me|wa\.me|chat\.whatsapp\.com|discord\.gg|line\.me|bit\.ly|tinyurl\.com|linktr\.ee|s\.id)(?:\/\S*)?\b/gi, ' ')
     .replace(SOURCE_NOTE_CLAUSE_RE, ' ')
     .replace(PROMO_CONTACT_CLAUSE_RE, ' ')
-    .replace(/\b(?:via|from|powered\s+by|wrapped\s+by|synced\s+from|scraped\s+(?:from|by)|fetched\s+from)\s+(?:api\.?molatv\.id|molatv(?:\s+api)?|mola\s+tv|upstream\s+(?:api|feed)|third[-\s]?party\s*api|wrapper)\b[^.!?\n]*[.!?]?/gi, ' ')
+    .replace(/\b(?:via|from|powered\s+by|wrapped\s+by|synced\s+from|scraped\s+(?:from|by)|fetched\s+from)\s+(?:api\.?molatv\.id|molatv(?:\s+api)?|mola\s+tv|kanodrama|kano[-\s]?drama(?:\.live)?|housedrama|house[-\s]?drama(?:\.xyz)?|upstream\s+(?:api|feed)|third[-\s]?party\s*api|wrapper)\b[^.!?\n]*[.!?]?/gi, ' ')
     .replace(/\b(?:telegram|whatsapp|wa|ig|instagram|tiktok|discord|line|telp|cp)\b\s*(?:[:=\-]\s*(?:\+?\d[\d\s\-().]{6,}|[@#]?[^\s,;]+(?:\s+[@#]?[^\s,;]+){0,2})|\s+(?:\+?\d[\d\s\-().]{6,}|@[a-zA-Z0-9_.]{2,}))/gi, ' ')
     .replace(/\+62[\d\s\-]{7,}|\b08\d{8,12}\b/g, ' ')
     .replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, ' ')
     .replace(/(?:^|[\s(,;:/[\-])@[a-zA-Z0-9_.]{2,}\b/g, ' ')
-    .replace(/\b(?:molatv|mola\s+tv|api\.?molatv\.id)\b/gi, ' ')
+    .replace(/\b(?:molatv|mola\s+tv|api\.?molatv\.id|kanodrama|kano[-\s]?drama(?:\.live)?|housedrama|house[-\s]?drama(?:\.xyz)?)\b/gi, ' ')
     .replace(/\b(?:third[-\s]?party\s*api|api\s*endpoint|response\s*code(?:\s*[:=]?\s*\d+)?|http\s*(?:status|code)(?:\s*[:=]?\s*\d+)?|status\s*code(?:\s*[:=]?\s*\d+)?|json\s*payload|wrapper\s+note|debug\s+note|wrapped\s+by|synced\s+from|auto[- ]?translated|machine[- ]?translated|terjemahan\s+otomatis)\b/gi, ' ')
     .replace(/\b(?:telegram|whatsapp)\b/gi, ' ')
     .replace(/\b(?:klik\s*link|click\s*link|link\s+in\s+bio)\b/gi, ' ')
@@ -2327,9 +2327,13 @@ export function generateMetadata(
   const rawPath = path || '/';
   const [rawPathOnly, rawQuery = ''] = rawPath.split('#')[0].split('?');
   const pathWithoutQuery = rawPathOnly || '/';
-  const baseNormalizedPath = pathWithoutQuery.startsWith('/')
-    ? pathWithoutQuery
-    : `/${pathWithoutQuery}`;
+  const collapsedSlashes = (
+    pathWithoutQuery.startsWith('/') ? pathWithoutQuery : `/${pathWithoutQuery}`
+  ).replace(/\/{2,}/g, '/');
+  const baseNormalizedPath =
+    collapsedSlashes.length > 1
+      ? collapsedSlashes.replace(/\/+$/, '') || '/'
+      : collapsedSlashes;
   let normalizedPath = baseNormalizedPath;
   if (rawQuery) {
     try {
@@ -2640,12 +2644,12 @@ export function generateMetadata(
     : origin;
   const ogOrigin = isLocalOrigin ? DEFAULT_SITE_ORIGIN : effectiveOrigin;
 
-  const hasExplicitDetailImage = isDetailPage
-    ? Boolean(input.image && !/\/og-image\.jpg(?:\?|#|$)/i.test(input.image))
-    : true;
+  const isDetailFallbackOg =
+    isDetailPage &&
+    (!input.image || /\/og-image\.jpg(?:\?|#|$)/i.test(input.image));
 
-  const ogImageUrl = !hasExplicitDetailImage
-    ? ''
+  const ogImageUrl = isDetailFallbackOg
+    ? `${effectiveOrigin}/og-image.jpg`
     : input.directImageUrl
     ? String(input.image)
     : buildOgImageEndpointUrl(
@@ -2666,7 +2670,7 @@ export function generateMetadata(
         {
           url: ogImageUrl,
           secureUrl: ogSecureUrl,
-          ...(isDetailPage ? {} : { width: 1200, height: 630 }),
+          ...(isDetailPage && !isDetailFallbackOg ? {} : { width: 1200, height: 630 }),
           type: 'image/jpeg',
           alt: input.imageAlt || title,
         },

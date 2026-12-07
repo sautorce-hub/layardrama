@@ -1232,9 +1232,10 @@ test('8. Mixed ID+EN keywords & meta on Drama Detail, Home, /genre/* vs /tag/*, 
   );
   assert.doesNotMatch(fallbackId.description, /subtitle Indonesia/i);
   assert.equal(fallbackId.image, '');
-  assert.equal(fallbackId.openGraph.image, '');
-  assert.equal(fallbackId.openGraph.images.length, 0);
-  assert.equal(fallbackId.twitter.image, '');
+  assert.equal(fallbackId.openGraph.image, 'https://layar-drama.xyz/og-image.jpg');
+  assert.equal(fallbackId.openGraph.images.length, 1);
+  assert.equal(fallbackId.openGraph.images[0]?.url, 'https://layar-drama.xyz/og-image.jpg');
+  assert.equal(fallbackId.twitter.image, 'https://layar-drama.xyz/og-image.jpg');
 });
 
 test('9. Compact sitemap /sitemap.xml (2-5 children), /sitemaps/static.xml, and /sitemaps/dramas-1.xml emit valid detail-only XML, clean robots rules, and XML 404s for deprecated v2 routes', async () => {
@@ -1350,12 +1351,32 @@ test('9. Compact sitemap /sitemap.xml (2-5 children), /sitemaps/static.xml, and 
       assert.ok(staticXml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
       assert.match(staticXml, /<urlset\s+xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
       assert.doesNotMatch(staticXml, /<html|<!doctype/i);
-      assert.doesNotMatch(staticXml, /LegacyMirror|legacy-mirror|old-legacy-mirror\.example/i);
-      assert.doesNotMatch(staticXml, /\/(?:featured|anime|account|dashboard|watchlist)<\/loc>/i);
+      assert.doesNotMatch(staticXml, /LegacyMirror|legacy-mirror|old-legacy-mirror\.example|KanoDrama|HouseDrama/i);
+      assert.doesNotMatch(
+        staticXml,
+        /\/(?:featured|anime|account|dashboard|watchlist|tg|telegram|spin|rewards|referral)<\/loc>/i
+      );
       assert.doesNotMatch(staticXml, /\/tag\/series<\/loc>/i);
-      for (const pubRoute of ['/', '/explore', '/trending', '/latest', '/movies', '/providers', '/vip', '/rewards']) {
+      for (const pubRoute of ['/', '/explore', '/trending', '/latest', '/movies', '/providers', '/vip']) {
         assert.ok(staticXml.includes(`<loc>https://layar-drama.xyz${pubRoute}</loc>`), `static.xml missing ${pubRoute}`);
       }
+      const staticBlocks = staticXml.match(/<url>[\s\S]*?<\/url>/g) || [];
+      const findStaticBlock = (path: string) =>
+        staticBlocks.find((b) => b.includes(`<loc>https://layar-drama.xyz${path}</loc>`)) || '';
+      const homeBlock = findStaticBlock('/');
+      assert.ok(homeBlock.includes('<priority>1.0</priority>'));
+      assert.ok(homeBlock.includes('<changefreq>daily</changefreq>'));
+      for (const hubRoute of ['/explore', '/trending', '/latest', '/movies']) {
+        const hubBlock = findStaticBlock(hubRoute);
+        assert.ok(hubBlock.includes('<priority>0.8</priority>'), `${hubRoute} should have priority 0.8`);
+        assert.ok(hubBlock.includes('<changefreq>daily</changefreq>'), `${hubRoute} should have changefreq daily`);
+      }
+      assert.match(robotsTxt, /Disallow:\s*\/tg/);
+      assert.match(robotsTxt, /Disallow:\s*\/spin/);
+      assert.match(robotsTxt, /Disallow:\s*\/referral/);
+      assert.match(robotsTxt, /Disallow:\s*\/\*?\?ref=\*/);
+      assert.match(robotsTxt, /Disallow:\s*\/\*?\?ep=\*/);
+      assert.match(robotsTxt, /Disallow:\s*\/\*?\?q=\*/);
 
       const staticLocs = Array.from(staticXml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
       assert.ok(staticLocs.length >= 20, `Expected core static sitemap entries, got ${staticLocs.length}`);
@@ -1888,7 +1909,8 @@ test('11. Video Sitemap emits compliant tags only for real external player_loc o
 
       const coffeeDetail = findBlock('https://layar-drama.xyz/dramaboxv2/detail/coffee-vow');
       assert.ok(coffeeDetail.includes('<lastmod>2026-11-29T16:00:00+07:00</lastmod>'));
-      assert.ok(coffeeDetail.includes('<changefreq>daily</changefreq>'));
+      assert.ok(coffeeDetail.includes('<changefreq>weekly</changefreq>'));
+      assert.ok(coffeeDetail.includes('<priority>0.6</priority>'));
       assert.ok(coffeeDetail.includes('<image:title>Coffee Vow</image:title>'));
       assert.ok(
         coffeeDetail.includes('finally revealed in court.</image:caption>'),

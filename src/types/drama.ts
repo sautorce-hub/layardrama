@@ -460,7 +460,7 @@ export interface SpinSegmentItem {
   gramAmount?: number;
   spinsAwarded?: number;
   spinsReward?: number;
-  weight: number;
+  weight?: number;
   color: string;
   accentColor?: string;
   accent?: string;
@@ -518,6 +518,9 @@ export interface TgWalletSummary {
   telegramChannelUrl?: string;
   telegramChannelJoined?: boolean;
   telegramChannelJoinedAt?: string | null;
+  telegramChannelSpinGranted?: boolean;
+  dailyShareClaimedToday?: boolean;
+  dailyShareDate?: string;
   referralCode: string;
   hasReferrer?: boolean;
   referredByCode?: string | null;

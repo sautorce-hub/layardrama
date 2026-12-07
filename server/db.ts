@@ -542,6 +542,8 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS gram_balance_micros BIGINT NOT NULL DEFAULT 0`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_joined BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_joined_at TIMESTAMPTZ`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_spin_granted BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_spin_granted_at TIMESTAMPTZ`,
   `CREATE INDEX IF NOT EXISTS idx_users_email ON users (email)`,
   `CREATE INDEX IF NOT EXISTS idx_users_created_at ON users (created_at DESC)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id_unique ON users (telegram_id) WHERE telegram_id IS NOT NULL`,
@@ -913,6 +915,17 @@ const SCHEMA_STATEMENTS: string[] = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_referral_spin_logs_referrer_created ON referral_spin_logs (referrer_uid, created_at DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS daily_share_spins (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    share_date TEXT NOT NULL,
+    spins_granted INTEGER NOT NULL DEFAULT 1,
+    channel TEXT NOT NULL DEFAULT 'telegram',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, share_date)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_daily_share_spins_user_date ON daily_share_spins (user_id, share_date DESC)`,
 
   `CREATE TABLE IF NOT EXISTS watch_telemetry (
     user_id TEXT PRIMARY KEY,
@@ -3864,12 +3877,14 @@ export async function listCatalogForSitemapResultFromDb(
   const safeLimit = Math.min(1_000_000, Math.max(1, Math.floor(limit)));
   const sql = `SELECT slug, drama_id, provider, title, description, cover, chapter_count, genres, updated_at,
             COALESCE(
+              NULLIF(drama_json->>'updateTime', ''),
+              NULLIF(drama_json->>'updatedAt', ''),
+              NULLIF(drama_json->>'update_time', ''),
+              NULLIF(drama_json->>'updated_at', ''),
               NULLIF(drama_json->>'publishTime', ''),
               NULLIF(drama_json->>'publishedAt', ''),
               NULLIF(drama_json->>'shelfTime', ''),
               NULLIF(drama_json->>'releaseTime', ''),
-              NULLIF(drama_json->>'updateTime', ''),
-              NULLIF(drama_json->>'updatedAt', ''),
               NULLIF(drama_json->>'createTime', ''),
               NULLIF(drama_json->>'createdAt', '')
             ) AS drama_json_ts
@@ -3922,20 +3937,22 @@ export async function listCatalogForSitemapResultFromDb(
         ? Date.parse(updatedAtVal)
         : Date.now();
     const scalarTs = parseCandidateTs(dramaJsonTs);
-    if (scalarTs !== null) return scalarTs;
+    if (scalarTs !== null) return Math.max(scalarTs, dbMs);
     if (dramaJson && typeof dramaJson === 'object') {
       for (const key of [
+        'updateTime',
+        'updatedAt',
+        'update_time',
+        'updated_at',
         'publishTime',
         'publishedAt',
         'shelfTime',
         'releaseTime',
-        'updateTime',
-        'updatedAt',
         'createTime',
         'createdAt',
       ]) {
         const parsed = parseCandidateTs(dramaJson[key]);
-        if (parsed !== null) return parsed;
+        if (parsed !== null) return Math.max(parsed, dbMs);
       }
     }
     return dbMs;

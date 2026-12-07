@@ -7,9 +7,7 @@ import {
   ExternalLink,
   Film,
   Gem,
-  Gift,
   History,
-  Info,
   Link2,
   Loader2,
   Play,
@@ -24,16 +22,15 @@ import {
   Trophy,
   Users,
   Wallet,
-  X,
 } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
 import {
   authenticateTelegramMiniApp,
   buildTelegramDramaDeepLink,
   captureReferralCodeFromUrl,
+  claimDailyReferralShareApi,
   claimGramBalanceApi,
   fetchTelegramConfig,
-  fetchTelegramWallet,
   getPendingReferralCode,
   getProductionReferralUrl,
   getTelegramMiniAppLink,
@@ -92,14 +89,14 @@ interface TelegramMiniAppViewProps {
 type MiniAppTabId = 'drama' | 'spin' | 'referral';
 
 const DEFAULT_SEGMENTS: SpinSegmentItem[] = [
-  { id: 'gram_001', label: '0.01 GRAM', rewardType: 'gram', gramMicros: 10000, gramAmount: 0.01, spinsAwarded: 0, weight: 30, color: '#1A1033', accentColor: '#C084FC', isWin: true },
-  { id: 'free_spin_1', label: 'Putar +1', rewardType: 'spin', gramMicros: 0, gramAmount: 0, spinsAwarded: 1, weight: 15, color: '#261447', accentColor: '#E879F9', isWin: true },
-  { id: 'gram_002', label: '0.02 GRAM', rewardType: 'gram', gramMicros: 20000, gramAmount: 0.02, spinsAwarded: 0, weight: 20, color: '#1E113A', accentColor: '#A855F7', isWin: true },
-  { id: 'gram_003', label: '0.03 GRAM', rewardType: 'gram', gramMicros: 30000, gramAmount: 0.03, spinsAwarded: 0, weight: 12, color: '#2B1450', accentColor: '#8B5CF6', isWin: true },
-  { id: 'gram_005', label: '0.05 GRAM', rewardType: 'gram', gramMicros: 50000, gramAmount: 0.05, spinsAwarded: 0, weight: 8, color: '#1A1033', accentColor: '#10B981', isWin: true },
-  { id: 'retry', label: 'Coba Lagi', rewardType: 'retry', gramMicros: 0, gramAmount: 0, spinsAwarded: 0, weight: 12, color: '#150D26', accentColor: '#94A3B8', isWin: false },
-  { id: 'gram_05', label: '0.5 GRAM', rewardType: 'gram', gramMicros: 500000, gramAmount: 0.5, spinsAwarded: 0, weight: 2, color: '#3B0764', accentColor: '#FDE047', isWin: true },
-  { id: 'gram_1', label: '1 GRAM', rewardType: 'gram', gramMicros: 1000000, gramAmount: 1, spinsAwarded: 0, weight: 1, color: '#4C1D95', accentColor: '#FBBF24', isWin: true },
+  { id: 'gram_001', label: '0.01 GRAM', rewardType: 'gram', gramMicros: 10000, gramAmount: 0.01, spinsAwarded: 0, color: '#1A1033', accentColor: '#C084FC', isWin: true },
+  { id: 'free_spin_1', label: 'Putar +1', rewardType: 'spin', gramMicros: 0, gramAmount: 0, spinsAwarded: 1, color: '#261447', accentColor: '#E879F9', isWin: true },
+  { id: 'gram_002', label: '0.02 GRAM', rewardType: 'gram', gramMicros: 20000, gramAmount: 0.02, spinsAwarded: 0, color: '#1E113A', accentColor: '#A855F7', isWin: true },
+  { id: 'gram_003', label: '0.03 GRAM', rewardType: 'gram', gramMicros: 30000, gramAmount: 0.03, spinsAwarded: 0, color: '#2B1450', accentColor: '#8B5CF6', isWin: true },
+  { id: 'gram_005', label: '0.05 GRAM', rewardType: 'gram', gramMicros: 50000, gramAmount: 0.05, spinsAwarded: 0, color: '#1A1033', accentColor: '#10B981', isWin: true },
+  { id: 'retry', label: 'Coba Lagi', rewardType: 'retry', gramMicros: 0, gramAmount: 0, spinsAwarded: 0, color: '#150D26', accentColor: '#94A3B8', isWin: false },
+  { id: 'gram_05', label: '0.5 GRAM', rewardType: 'gram', gramMicros: 500000, gramAmount: 0.5, spinsAwarded: 0, color: '#3B0764', accentColor: '#FDE047', isWin: true },
+  { id: 'gram_1', label: '1 GRAM', rewardType: 'gram', gramMicros: 1000000, gramAmount: 1, spinsAwarded: 0, color: '#4C1D95', accentColor: '#FBBF24', isWin: true },
 ];
 
 // Clockwise outer perimeter indices around center cell (-1) in a 3x3 grid
@@ -183,7 +180,6 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   catalogItems = [],
 }) => {
   const {
-    user,
     authToken,
     language,
     openAuthModal,
@@ -207,7 +203,6 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const [spinMode, setSpinMode] = useState<'grid' | 'wheel'>('grid');
   const [highlightedTileIdx, setHighlightedTileIdx] = useState<number | null>(null);
   const [autoSpinActive, setAutoSpinActive] = useState(false);
-  const [hadiahModalOpen, setHadiahModalOpen] = useState(false);
   const [wheelAngle, setWheelAngle] = useState(0);
   const [lastSpinOutcome, setLastSpinOutcome] = useState<{
     label: string;
@@ -218,6 +213,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   } | null>(null);
 
   const [verifyingChannel, setVerifyingChannel] = useState(false);
+  const [claimingDailyShare, setClaimingDailyShare] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
   const [copiedFilmId, setCopiedFilmId] = useState<string | null>(null);
 
@@ -370,7 +366,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         dbConnected: Boolean(runtimeCfg.dbConnected),
       });
 
-      if (tgInitData && !telegramAuthAttemptedRef.current) {
+      if (!tgInitData) {
+        setWallet(null);
+        setAuthMode('guest');
+        return;
+      }
+
+      if (!telegramAuthAttemptedRef.current || !wallet) {
         telegramAuthAttemptedRef.current = true;
         const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
         const refCode = getPendingReferralCode() || startParam || undefined;
@@ -385,16 +387,6 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         });
         setWallet(authRes.wallet!);
         setAuthMode('telegram_webapp');
-        return;
-      }
-
-      if (user || tgInitData) {
-        const loadedWallet = await fetchTelegramWallet(authToken);
-        setWallet(loadedWallet);
-        setAuthMode(tgInitData ? 'telegram_webapp' : 'web_session');
-      } else {
-        setWallet(null);
-        setAuthMode('guest');
       }
     } catch (err) {
       const msg =
@@ -413,7 +405,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     isId,
     tgInitData,
     tgWebApp?.initDataUnsafe?.start_param,
-    user,
+    wallet,
   ]);
 
   useEffect(() => {
@@ -458,18 +450,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     }
   }, [wallet?.displayName, claimHolder]);
 
-  useEffect(() => {
-    if (!hadiahModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setHadiahModalOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hadiahModalOpen]);
-
   const handleVerifyTelegramChannel = async () => {
-    if (!wallet) {
-      openAuthModal();
+    if (!wallet || !inTelegramApp) {
       return;
     }
     setVerifyingChannel(true);
@@ -478,12 +460,26 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       if (res.wallet) {
         setWallet(res.wallet);
       }
-      pushToast(
-        isId
-          ? `Terverifikasi! Kamu sudah bergabung di @${channelUsername}.`
-          : `Verified! You are a member of @${channelUsername}.`,
-        'purple'
-      );
+      if (res.joined) {
+        const gotSpin = Number(res.spinAwarded || 0) > 0;
+        pushToast(
+          isId
+            ? gotSpin
+              ? `Terverifikasi di @${channelUsername}! Kamu mendapat +1 Tiket Spin!`
+              : `Terverifikasi! Kamu sudah bergabung di @${channelUsername}.`
+            : gotSpin
+              ? `Verified in @${channelUsername}! You earned +1 Spin Ticket!`
+              : `Verified! You are a member of @${channelUsername}.`,
+          'purple'
+        );
+      } else {
+        pushToast(
+          isId
+            ? `Belum terdeteksi di @${channelUsername}. Buka channel lalu gabung terlebih dahulu.`
+            : `Membership in @${channelUsername} not detected yet. Join the channel first.`,
+          'error'
+        );
+      }
     } catch (err) {
       pushToast(
         err instanceof Error
@@ -495,6 +491,77 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       );
     } finally {
       setVerifyingChannel(false);
+    }
+  };
+
+  const handleClaimDailyShare = async () => {
+    if (!wallet || !inTelegramApp) return;
+    setClaimingDailyShare(true);
+    try {
+      const referralShareLink = getTelegramMiniAppLink(wallet.referralCode);
+      const shareText = isId
+        ? `Nonton drama pendek sub Indo gratis di LayarDrama Mini App!`
+        : `Watch free vertical short dramas on LayarDrama Mini App!`;
+
+      if (tgWebApp?.openTelegramLink) {
+        const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(
+          referralShareLink
+        )}&text=${encodeURIComponent(shareText)}`;
+        try {
+          tgWebApp.openTelegramLink(tgShareUrl);
+        } catch {
+          // Fallback to clipboard below
+        }
+      } else if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: 'LayarDrama',
+            text: shareText,
+            url: referralShareLink,
+          });
+        } catch {
+          // User cancelled or share unsupported, continue to clipboard + backend task
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(referralShareLink);
+        setCopiedRef(true);
+        window.setTimeout(() => setCopiedRef(false), 2000);
+      } catch {
+        // Ignore clipboard errors in restricted webviews
+      }
+
+      const res = await claimDailyReferralShareApi(authToken, 'telegram');
+      if (res.wallet) {
+        setWallet(res.wallet);
+      }
+      if (res.granted) {
+        pushToast(
+          isId
+            ? 'Tugas Bagikan Referral Harian selesai! +1 Tiket Spin ditambahkan.'
+            : 'Daily Referral Share task completed! +1 Spin Ticket added.',
+          'purple'
+        );
+      } else {
+        pushToast(
+          isId
+            ? 'Link referral dibagikan! Tiket Spin harian sudah diklaim hari ini.'
+            : 'Referral link shared! Daily Spin ticket already claimed today.',
+          'neutral'
+        );
+      }
+    } catch (err) {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : isId
+            ? 'Gagal mencatat tugas bagikan referral harian.'
+            : 'Failed to claim daily referral share task.',
+        'error'
+      );
+    } finally {
+      setClaimingDailyShare(false);
     }
   };
 
@@ -703,8 +770,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         );
       }
       setBindCodeInput('');
-      const refreshed = await fetchTelegramWallet(authToken);
-      setWallet(refreshed);
+      const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
+      const authRes = await authenticateTelegramMiniApp(
+        tgInitData,
+        startParam || undefined,
+        authToken
+      );
+      setWallet(authRes.wallet!);
       pushToast(
         isId
           ? `Berhasil terhubung ke kode ${cleanCode}! Nonton ${referralSpinQualifyMinutes} menit memberi pengundang +1 Spin.`
@@ -876,6 +948,110 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
           : undefined,
     },
   ];
+
+  if (!inTelegramApp) {
+    return (
+      <div className="max-w-[760px] mx-auto px-4 md:px-6 py-8 md:py-14 space-y-5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#120B24] border border-violet-500/25 text-xs font-semibold text-violet-100 hover:border-violet-400/60 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{isId ? 'Kembali ke Beranda' : 'Back to Home'}</span>
+          </button>
+        </div>
+
+        {deepLinkSpotlight && (
+          <section className="rounded-2xl border border-violet-400/35 bg-gradient-to-r from-[#1A1033] via-[#130B24] to-[#1E103B] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-16 h-24 rounded-xl overflow-hidden bg-[#120B24] border border-violet-500/25 shrink-0">
+                {deepLinkSpotlight.drama.cover ? (
+                  <img
+                    src={toBrowserPosterUrl(
+                      deepLinkSpotlight.drama.cover,
+                      deepLinkSpotlight.drama.provider,
+                      { bookId: deepLinkSpotlight.drama.bookId }
+                    )}
+                    alt={deepLinkSpotlight.drama.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <Film className="w-6 h-6 text-violet-300" />
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-base sm:text-lg font-extrabold text-white truncate">
+                  {deepLinkSpotlight.drama.title}
+                </h2>
+                <p className="text-xs text-violet-200/75 line-clamp-2">
+                  {deepLinkSpotlight.drama.description || deepLinkSpotlight.drama.provider}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                onWatchDrama?.(
+                  deepLinkSpotlight.drama,
+                  deepLinkSpotlight.episode
+                )
+              }
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-extrabold shadow-lg hover:brightness-110 transition-all"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>
+                {isId
+                  ? `Tonton Ep ${deepLinkSpotlight.episode}`
+                  : `Watch Ep ${deepLinkSpotlight.episode}`}
+              </span>
+            </button>
+          </section>
+        )}
+
+        <section className="rounded-2xl border border-violet-500/35 bg-gradient-to-b from-[#170A2E] via-[#100622] to-[#0A0415] p-6 sm:p-8 text-center space-y-4 shadow-[0_0_50px_rgba(139,92,246,0.18)]">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-violet-500/15 border border-violet-400/40 flex items-center justify-center text-fuchsia-300">
+            <Send className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-white">
+            {isId
+              ? 'Eksklusif di Telegram Mini App'
+              : 'Telegram Mini App Exclusive'}
+          </h1>
+          <p className="text-xs sm:text-sm text-violet-200/80 max-w-md mx-auto leading-relaxed">
+            {isId
+              ? `Fitur Putar & Roda Token GRAM hanya tersedia dan terverifikasi ketika dibuka langsung di dalam Telegram Mini App (@${botUsername}).`
+              : `The Spin & GRAM Token feature is exclusively available and verified when opened inside the Telegram Mini App (@${botUsername}).`}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <a
+              href={telegramBotUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs sm:text-sm font-extrabold shadow-lg hover:brightness-110 transition-all"
+            >
+              <Send className="w-4 h-4" />
+              <span>
+                {isId ? 'Buka Telegram Mini App' : 'Open Telegram Mini App'}
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+            </a>
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1A1033] border border-violet-500/30 text-xs font-bold text-violet-100 hover:border-violet-400/60"
+            >
+              <span>{isId ? 'Tonton Drama di Beranda' : 'Watch Dramas on Home'}</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1160px] mx-auto px-4 md:px-6 py-4 md:py-7 space-y-5">
@@ -1628,7 +1804,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 </div>
               )}
 
-              {/* Bottom Action Bar: PUTAR + OTOMATIS + Hadiah */}
+              {/* Bottom Action Bar: PUTAR + OTOMATIS */}
               <div className="w-full flex flex-wrap sm:flex-nowrap items-center gap-2.5">
                 <button
                   type="button"
@@ -1661,15 +1837,6 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   <Repeat className={`w-3.5 h-3.5 ${autoSpinActive ? 'animate-spin' : ''}`} />
                   <span>OTOMATIS</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setHadiahModalOpen(true)}
-                  className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1B0E33] border border-violet-500/40 text-violet-100 hover:border-fuchsia-400 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Info className="w-3.5 h-3.5 text-fuchsia-300" />
-                  <span>{isId ? 'Hadiah' : 'Prizes'}</span>
-                </button>
               </div>
 
               {lastSpinOutcome && (
@@ -1693,22 +1860,27 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               )}
             </section>
 
-            {/* Right: How to Get Spin Tickets (15m Referral) + Join Telegram Channel Verification */}
-            <div className="lg:col-span-5 space-y-5">
-              {/* Earn Spin Tickets via 15-Minute Valid Referral */}
-              <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-4">
-                <div>
-                  <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    <Ticket className="w-4 h-4 text-fuchsia-400" />
-                    <span>
-                      {isId ? `Cara Dapat Tiket Spin (+1 per ${referralSpinQualifyMinutes}m)` : `Earn Spin Tickets (+1 per ${referralSpinQualifyMinutes}m)`}
-                    </span>
-                  </h2>
-                  <p className="text-xs text-violet-200/75 mt-1 leading-relaxed">
-                    {isId
-                      ? `Bagikan link film atau tautan undanganmu. Setiap teman baru yang menonton aktif minimal ${referralSpinQualifyMinutes} menit (${referralSpinQualifySeconds} detik) langsung memberimu +1 Tiket Spin.`
-                      : `Share a film link or invite link. Each invited friend who watches actively for ${referralSpinQualifyMinutes} minutes (${referralSpinQualifySeconds}s) automatically grants you +1 Spin Ticket.`}
-                  </p>
+            {/* Right: 3 Strict Spin Ticket Sources */}
+            <div className="lg:col-span-5 space-y-4">
+              {/* Task 1: Referral Valid (15m Watch = +1 Spin) */}
+              <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                      <Ticket className="w-4 h-4 text-fuchsia-400 shrink-0" />
+                      <span>
+                        {isId ? `1. Referral Valid (${referralSpinQualifyMinutes} Menit)` : `1. Valid Referral (${referralSpinQualifyMinutes}m)`}
+                      </span>
+                    </h2>
+                    <p className="text-[11px] text-violet-200/75 mt-1 leading-relaxed">
+                      {isId
+                        ? `Setiap 1 teman yang menonton aktif minimal ${referralSpinQualifyMinutes} menit (${referralSpinQualifySeconds} detik) langsung memberimu +1 Tiket Spin.`
+                        : `Each invited friend reaching ${referralSpinQualifyMinutes} active minutes (${referralSpinQualifySeconds}s) grants +1 Spin Ticket (once per friend).`}
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/35 text-[10px] font-bold text-fuchsia-300 shrink-0">
+                    +1 Spin / Ref
+                  </span>
                 </div>
 
                 {wallet && (
@@ -1721,53 +1893,55 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleCopyReferral()}
-                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-extrabold hover:brightness-110"
+                        className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-extrabold hover:brightness-110"
                       >
                         {copiedRef ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         <span>{copiedRef ? (isId ? 'Disalin' : 'Copied') : (isId ? 'Salin Link Undang' : 'Copy Invite Link')}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setActiveMiniTab('drama')}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#241646] border border-violet-500/35 text-xs font-bold text-violet-100 hover:border-fuchsia-400"
+                        onClick={() => setActiveMiniTab('referral')}
+                        className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#241646] border border-violet-500/35 text-xs font-bold text-violet-100 hover:border-fuchsia-400"
                       >
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>{isId ? 'Bagikan Film' : 'Share Film'}</span>
+                        <Users className="w-3.5 h-3.5" />
+                        <span>{isId ? 'Progres' : 'Progress'}</span>
                       </button>
                     </div>
                   </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setActiveMiniTab('referral')}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-violet-500/15 border border-violet-400/35 text-xs font-bold text-violet-200 hover:bg-violet-500/25 transition-colors"
-                >
-                  {isId ? 'Pantau Progres Nonton 15 Menit Referral' : 'Track 15m Referral Watch Progress'}
-                </button>
               </section>
 
-              {/* Join Official Telegram Channel Card */}
+              {/* Task 2: Mandatory Join Official Telegram Channel (+1 Spin once) */}
               <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-violet-200 flex items-center gap-1.5">
-                    <Send className="w-3.5 h-3.5 text-fuchsia-400" />
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Send className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
                     <span>
                       {isId
-                        ? `Wajib Gabung Channel @${channelUsername}`
-                        : `Join Official Channel @${channelUsername}`}
+                        ? `2. Gabung Channel @${channelUsername}`
+                        : `2. Join Channel @${channelUsername}`}
                     </span>
                   </p>
-                  {wallet?.telegramChannelJoined && (
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300">
-                      {isId ? 'Terverifikasi' : 'Verified'}
+                  {wallet?.telegramChannelJoined ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 shrink-0">
+                      {wallet?.telegramChannelSpinGranted
+                        ? isId
+                          ? 'Selesai · +1 Spin'
+                          : 'Done · +1 Spin'
+                        : isId
+                          ? 'Terverifikasi'
+                          : 'Verified'}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/35 text-[10px] font-bold text-fuchsia-300 shrink-0">
+                      +1 Spin (1x)
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-violet-200/75 leading-relaxed">
                   {isId
-                    ? `Gabung ke channel Telegram resmi (@${channelUsername}) lalu tekan Verifikasi (via Bot API) untuk membuka penarikan Token GRAM (minimal ${minClaimGram} GRAM).`
-                    : `Join our official Telegram channel (@${channelUsername}) and click Verify (via Bot API) to unlock GRAM Token withdrawals (minimum ${minClaimGram} GRAM).`}
+                    ? `Gabung ke channel Telegram resmi (@${channelUsername}) lalu tekan Verifikasi untuk klaim +1 Spin (1x) dan membuka penarikan minimal ${minClaimGram} GRAM.`
+                    : `Join our official Telegram channel (@${channelUsername}) and click Verify to claim +1 Spin (once) and unlock ${minClaimGram} GRAM withdrawals.`}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
@@ -1777,7 +1951,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-violet-500/15 border border-violet-400/35 text-xs font-bold text-violet-200 hover:bg-violet-500/25"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{isId ? 'Buka Channel Telegram' : 'Open Telegram Channel'}</span>
+                    <span>{isId ? 'Buka Channel' : 'Open Channel'}</span>
                     <ExternalLink className="w-3 h-3 opacity-80" />
                   </a>
                   <button
@@ -1794,14 +1968,69 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     <span>
                       {wallet?.telegramChannelJoined
                         ? isId
-                          ? 'Keanggotaan Terverifikasi'
-                          : 'Membership Verified'
+                          ? 'Terverifikasi'
+                          : 'Verified'
                         : isId
-                          ? 'Verifikasi Gabung'
-                          : 'Verify Membership'}
+                          ? 'Verifikasi & +1 Spin'
+                          : 'Verify & +1 Spin'}
                     </span>
                   </button>
                 </div>
+              </section>
+
+              {/* Task 3: Daily Referral Share (+1 Spin per day) */}
+              <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Share2 className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+                    <span>
+                      {isId
+                        ? '3. Bagikan Referral Harian'
+                        : '3. Daily Referral Share'}
+                    </span>
+                  </p>
+                  {wallet?.dailyShareClaimedToday ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 shrink-0">
+                      {isId ? 'Selesai Hari Ini' : 'Claimed Today'}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/35 text-[10px] font-bold text-fuchsia-300 shrink-0">
+                      +1 Spin / {isId ? 'Hari' : 'Day'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-violet-200/75 leading-relaxed">
+                  {isId
+                    ? 'Bagikan tautan referral Mini App kamu setiap hari untuk mendapatkan +1 Tiket Spin harian (maks. 1x per 24 jam).'
+                    : 'Share your Mini App referral link once a day to receive +1 daily Spin Ticket (max once every 24h).'}
+                </p>
+                <button
+                  type="button"
+                  disabled={claimingDailyShare || !wallet}
+                  onClick={() => void handleClaimDailyShare()}
+                  className={`w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                    wallet?.dailyShareClaimedToday
+                      ? 'bg-[#1A1033] border border-emerald-500/35 text-emerald-300 hover:bg-[#241646]'
+                      : 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:brightness-110'
+                  }`}
+                >
+                  {claimingDailyShare ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : wallet?.dailyShareClaimedToday ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {wallet?.dailyShareClaimedToday
+                      ? isId
+                        ? 'Bagikan Lagi (Sudah Klaim Hari Ini)'
+                        : 'Share Again (Claimed Today)'
+                      : isId
+                        ? 'Bagikan Referral & Klaim +1 Spin'
+                        : 'Share Referral & Claim +1 Spin'}
+                  </span>
+                </button>
               </section>
             </div>
           </div>
@@ -2004,109 +2233,6 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   ))}
               </div>
             </section>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Hadiah (Spin Prize Table Modal) */}
-      {hadiahModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="hadiah-modal-title"
-          onClick={() => setHadiahModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-violet-500/40 bg-gradient-to-b from-[#1A0C33] to-[#0E061E] p-5 sm:p-6 shadow-[0_0_50px_rgba(168,85,247,0.3)] space-y-4"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 flex items-center justify-center text-fuchsia-300">
-                  <Gift className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 id="hadiah-modal-title" className="text-base font-extrabold text-white">
-                    {isId ? 'Daftar Hadiah Layar Putar' : 'Spin Arena Prize Pool'}
-                  </h3>
-                  <p className="text-[11px] text-violet-200/75">
-                    {isId
-                      ? 'Hadiah diundi acak oleh server (RNG atomic)'
-                      : 'Server-side randomized rewards (atomic RNG)'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHadiahModalOpen(false)}
-                aria-label={isId ? 'Tutup modal hadiah' : 'Close prizes modal'}
-                className="p-1.5 rounded-lg text-violet-200 hover:text-white hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="divide-y divide-violet-500/20 rounded-xl bg-[#0A0416] border border-violet-500/25 overflow-hidden">
-              {segments.map((seg) => {
-                const rType =
-                  seg.rewardType === 'spin' || seg.spinsAwarded || seg.spinsReward
-                    ? 'spin'
-                    : seg.gramMicros > 0
-                      ? 'gram'
-                      : 'retry';
-                return (
-                  <div key={seg.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                          rType === 'gram'
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : rType === 'spin'
-                              ? 'bg-fuchsia-500/20 text-fuchsia-300'
-                              : 'bg-slate-500/20 text-slate-300'
-                        }`}
-                      >
-                        {rType === 'gram' ? (
-                          <Gem className="w-3.5 h-3.5" />
-                        ) : rType === 'spin' ? (
-                          <Ticket className="w-3.5 h-3.5" />
-                        ) : (
-                          <RotateCw className="w-3.5 h-3.5" />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate">{seg.label}</p>
-                        <p className="text-[10px] text-violet-200/70">
-                          {rType === 'gram'
-                            ? isId
-                              ? 'Langsung masuk ke Saldo Token GRAM'
-                              : 'Credited directly to GRAM balance'
-                            : rType === 'spin'
-                              ? isId
-                                ? 'Bonus +1 Putaran gratis'
-                                : 'Bonus +1 Free Spin ticket'
-                              : isId
-                                ? 'Putar lagi untuk kesempatan berikutnya'
-                                : 'Better luck on your next spin'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-bold text-violet-300 tabular-nums shrink-0">
-                      {seg.weight}%
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setHadiahModalOpen(false)}
-              className="w-full min-h-[42px] py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-xs font-extrabold text-white"
-            >
-              {isId ? 'Tutup & Mulai Putar' : 'Close & Spin'}
-            </button>
           </div>
         </div>
       )}

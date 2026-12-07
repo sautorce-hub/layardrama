@@ -860,6 +860,16 @@ export async function fetchTelegramWallet(bearerToken?: string | null) {
   return data.wallet;
 }
 
+export function isTelegramMiniAppContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const tg = (window as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp;
+    return Boolean(typeof tg?.initData === 'string' && tg.initData.trim().length > 0);
+  } catch {
+    return false;
+  }
+}
+
 export async function verifyTelegramChannelApi(bearerToken?: string | null) {
   const res = await fetch('/api/tg/verify-channel', {
     method: 'POST',
@@ -875,11 +885,39 @@ export async function verifyTelegramChannelApi(bearerToken?: string | null) {
     reason?: string;
     channelUsername?: string;
     channelUrl?: string;
+    spinAwarded?: number;
     error?: string;
     wallet?: import('../types/drama').TgWalletSummary;
   };
   if (!res.ok || !data.ok) {
     throw new Error(data.error || 'Gagal memverifikasi keanggotaan channel Telegram.');
+  }
+  return data;
+}
+
+export async function claimDailyReferralShareApi(
+  bearerToken?: string | null,
+  channel = 'telegram'
+) {
+  const res = await fetch('/api/tg/share-daily', {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: buildTgHeaders(bearerToken, true),
+    body: JSON.stringify({ channel }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    granted?: boolean;
+    alreadyClaimed?: boolean;
+    spinsAwarded?: number;
+    spinTickets?: number;
+    shareDate?: string;
+    error?: string;
+    wallet?: import('../types/drama').TgWalletSummary;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Gagal mencatat tugas bagikan referral harian.');
   }
   return data;
 }

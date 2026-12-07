@@ -80,6 +80,7 @@ import {
   movieToDramaItem,
 } from './services/movieService';
 import { useDramaContext } from './context/DramaContext';
+import { isTelegramMiniAppContext } from './config/auth';
 import {
   DEFAULT_SITE_ORIGIN,
   getDictionary,
@@ -4796,7 +4797,9 @@ export default function App() {
                         { path: '/latest', label: t.sections.newReleases },
                         { path: '/trending', label: t.nav.trending },
                         { path: '/explore', label: t.nav.explore },
-                        { path: '/tg', label: t.nav.tgMiniApp },
+                        ...(isTelegramMiniAppContext()
+                          ? [{ path: '/tg', label: t.nav.tgMiniApp }]
+                          : []),
                         { path: '/providers', label: t.nav.providers },
                         { path: '/genre/ceo-romance', label: 'CEO Romance' },
                         { path: '/genre/billionaire-revenge', label: 'Billionaire Revenge' },

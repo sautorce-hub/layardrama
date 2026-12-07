@@ -19,11 +19,14 @@ import {
   buildDramaMetaTags,
   cleanImageCaption,
   cleanSynopsis,
+  detectLegacyBrand,
+  generateMetadata,
   generateUniqueMetaDescription,
   generateUniqueTitle,
   resolveCanonicalDramaSlug,
   validateDramaPosterUrl,
 } from '../src/utils/seo';
+import { sanitizeMetaText } from '../src/i18n/helpers';
 
 async function withDetailTestServer<T>(
   upstreamHandler: (url: string) => Response | Promise<Response>,
@@ -210,11 +213,12 @@ function assertCleanDetailHeadAndJsonLd(
     assert.ok(imageNode, 'JSON-LD must include ImageObject when poster is valid');
     assert.equal(imageNode.url, ogImages[0]);
   } else {
-    assert.equal(ogImages.length, 0, 'Must NOT render og:image when poster invalid');
-    assert.equal(ogSecureImages.length, 0, 'Must NOT render og:image:secure_url when poster invalid');
-    assert.equal(ogImageTypes.length, 0, 'Must NOT render og:image:type when poster invalid');
-    assert.equal(ogImageAlts.length, 0, 'Must NOT render og:image:alt when poster invalid');
-    assert.equal(twImages.length, 0, 'Must NOT render twitter:image when poster invalid');
+    const fallbackSocialOg = 'https://layar-drama.xyz/og-image.jpg';
+    assert.deepEqual(ogImages, [fallbackSocialOg], 'Must fall back og:image to LayarDrama default when poster invalid');
+    assert.deepEqual(ogSecureImages, [fallbackSocialOg], 'Must fall back og:image:secure_url when poster invalid');
+    assert.deepEqual(ogImageTypes, ['image/jpeg']);
+    assert.equal(ogImageAlts.length, 1);
+    assert.deepEqual(twImages, [fallbackSocialOg], 'Must fall back twitter:image to LayarDrama default when poster invalid');
     assert.equal(imageNode, undefined, 'Must NOT include ImageObject in JSON-LD when poster invalid');
     assert.equal(webPageNode.primaryImageOfPage, undefined);
     assert.equal(entityNode.image, undefined);
@@ -891,6 +895,239 @@ test('3. Drama detail SEO preserves original API title/H1/description, language,
       assert.ok(descs2[0].includes('35 episode'));
       assert.ok(descs2[0].includes('Thriller, Drama'));
       assert.doesNotMatch(descs2[0], /\bundefined\b|\bnull\b|\.\./i);
+    }
+  );
+});
+
+test('4. Full LayarDrama Google SEO, OG, Twitter Card, Canonical Slash/Param Hygiene, Robots, and Legacy Brand Sanitization across Home, Hubs, /tg, and 404 routes', async () => {
+  assert.equal(detectLegacyBrand('Nonton di KanoDrama atau HouseDrama'), true);
+  assert.equal(detectLegacyBrand('https://kano-drama.live dan house-drama.xyz'), true);
+  assert.equal(
+    sanitizeMetaText('Kisah cinta hangat di LayarDrama. via KanoDrama dan HouseDrama.'),
+    'Kisah cinta hangat di LayarDrama.'
+  );
+
+  const normalizedMeta = generateMetadata({
+    page: 'explore',
+    lang: 'en',
+    origin: 'https://layar-drama.xyz/',
+    pathname: '//explore/?ref=abc&q=ceo&ep=3',
+  });
+  assert.equal(normalizedMeta.canonicalUrl, 'https://layar-drama.xyz/explore');
+  assert.equal(normalizedMeta.openGraph.url, 'https://layar-drama.xyz/explore');
+  assert.equal(normalizedMeta.openGraph.siteName, 'LayarDrama');
+  assert.equal(normalizedMeta.twitter.card, 'summary_large_image');
+
+  await withDetailTestServer(
+    (url) => {
+      const sampleItem = {
+        bookId: '8801',
+        bookName: 'Takdir Senja',
+        cover: '',
+        description: 'Kisah romansa hangat tentang pertemuan kembali dua sahabat lama di kota senja.',
+        chapterCount: 40,
+        tags: ['Romansa'],
+      };
+      if (url.includes('/detail')) {
+        return new Response(
+          JSON.stringify({ data: sampleItem }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/search') || url.includes('/ranking') || url.includes('/for-you')) {
+        return new Response(
+          JSON.stringify({ books: [sampleItem], data: [sampleItem] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+    async (base) => {
+      const botHeaders = {
+        'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)',
+      };
+
+      const hubs = [
+        { path: '/', canonical: 'https://layar-drama.xyz/' },
+        { path: '/explore', canonical: 'https://layar-drama.xyz/explore' },
+        { path: '/trending', canonical: 'https://layar-drama.xyz/trending' },
+        { path: '/latest', canonical: 'https://layar-drama.xyz/latest' },
+        { path: '/movies', canonical: 'https://layar-drama.xyz/movies' },
+      ];
+
+      for (const lang of ['id', 'en'] as const) {
+        const seenTitles = new Set<string>();
+        const seenDescs = new Set<string>();
+        for (const hub of hubs) {
+          const res = await fetch(`${base}${hub.path}?lang=${lang}&ref=spam&q=test`, {
+            headers: botHeaders,
+          });
+          assert.equal(res.status, 200, `Expected 200 for ${hub.path} (${lang})`);
+          const html = await res.text();
+
+          assert.doesNotMatch(
+            html,
+            /kanodrama|kano-drama\.live|housedrama|house-drama\.xyz/i,
+            `Legacy brand leaked on ${hub.path} (${lang})`
+          );
+
+          const titles = extractAllMatches(html, /<title\b[^>]*>([\s\S]*?)<\/title>/gi).map(decodeHtmlEntities);
+          const descs = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bname=["']description["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          ).map(decodeHtmlEntities);
+          const canonicals = extractAllMatches(
+            html,
+            /<link\b[^>]*\brel=["']canonical["'][^>]*\bhref=["']([^"']*)["'][^>]*>/gi
+          );
+          const ogSiteNames = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bproperty=["']og:site_name["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          );
+          const ogTitles = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bproperty=["']og:title["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          ).map(decodeHtmlEntities);
+          const ogDescs = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bproperty=["']og:description["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          ).map(decodeHtmlEntities);
+          const ogUrls = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bproperty=["']og:url["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          );
+          const ogImgs = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bproperty=["']og:image["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          );
+          const twCards = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bname=["']twitter:card["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          );
+          const twTitles = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bname=["']twitter:title["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          ).map(decodeHtmlEntities);
+          const twDescs = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bname=["']twitter:description["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          ).map(decodeHtmlEntities);
+          const twImgs = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bname=["']twitter:image["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          );
+          const robotsMeta = extractAllMatches(
+            html,
+            /<meta\b[^>]*\bname=["']robots["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi
+          );
+
+          assert.equal(titles.length, 1);
+          assert.equal(descs.length, 1);
+          assert.ok(descs[0].length >= 115 && descs[0].length <= 160, `Description length ${descs[0].length} out of range on ${hub.path} (${lang}): ${descs[0]}`);
+          assert.match(descs[0], /LayarDrama/);
+          assert.ok(!seenTitles.has(titles[0]), `Duplicate hub title: ${titles[0]}`);
+          assert.ok(!seenDescs.has(descs[0]), `Duplicate hub desc: ${descs[0]}`);
+          seenTitles.add(titles[0]);
+          seenDescs.add(descs[0]);
+
+          assert.deepEqual(canonicals, [hub.canonical]);
+          assert.deepEqual(ogUrls, [hub.canonical]);
+          assert.deepEqual(ogSiteNames, ['LayarDrama']);
+          assert.deepEqual(ogTitles, titles);
+          assert.deepEqual(ogDescs, descs);
+          assert.deepEqual(ogImgs, ['https://layar-drama.xyz/og-image.jpg']);
+          assert.deepEqual(twCards, ['summary_large_image']);
+          assert.deepEqual(twTitles, titles);
+          assert.deepEqual(twDescs, descs);
+          assert.deepEqual(twImgs, ['https://layar-drama.xyz/og-image.jpg']);
+          assert.deepEqual(robotsMeta, ['index, follow, max-image-preview:large']);
+
+          if (hub.path === '/') {
+            const ldMatches = extractAllMatches(
+              html,
+              /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+            );
+            assert.equal(ldMatches.length, 1);
+            const ld = JSON.parse(ldMatches[0]);
+            const org = ld['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'Organization');
+            const ws = ld['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'WebSite');
+            assert.equal(org?.name, 'LayarDrama');
+            assert.deepEqual(org?.sameAs, ['https://t.me/LayarDramaBot']);
+            assert.equal(ws?.name, 'LayarDrama');
+            assert.equal(ws?.potentialAction?.['@type'], 'SearchAction');
+          }
+        }
+      }
+
+      // Double slash + trailing slash + ?ref=/?ep=/?q= normalization on detail & hub SSR
+      const messyExploreRes = await fetch(`${base}//explore/?ref=abc&q=ceo`, { headers: botHeaders });
+      assert.equal(messyExploreRes.status, 200);
+      const messyExploreHtml = await messyExploreRes.text();
+      assert.ok(messyExploreHtml.includes('rel="canonical" href="https://layar-drama.xyz/explore"'));
+      assert.ok(messyExploreHtml.includes('property="og:url" content="https://layar-drama.xyz/explore"'));
+
+      const legacyRedirectDetailRes = await fetch(
+        `${base}/dramaboxv2//detail/8801/?ref=xyz`,
+        { headers: botHeaders, redirect: 'manual' }
+      );
+      assert.equal(legacyRedirectDetailRes.status, 301);
+      const redirLoc = legacyRedirectDetailRes.headers.get('location') || '';
+      assert.ok(
+        redirLoc === '/dramaboxv2/detail/takdir-senja' ||
+          redirLoc === 'https://layar-drama.xyz/dramaboxv2/detail/takdir-senja',
+        `Unexpected redirect location: ${redirLoc}`
+      );
+
+      const messyDetailRes = await fetch(
+        `${base}/dramaboxv2//detail/takdir-senja/?ep=2&ref=xyz`,
+        { headers: botHeaders, redirect: 'manual' }
+      );
+      assert.equal(messyDetailRes.status, 200);
+      const messyDetailHtml = await messyDetailRes.text();
+      assert.ok(messyDetailHtml.includes('rel="canonical" href="https://layar-drama.xyz/dramaboxv2/detail/takdir-senja"'));
+      assert.ok(messyDetailHtml.includes('property="og:url" content="https://layar-drama.xyz/dramaboxv2/detail/takdir-senja"'));
+      assert.ok(messyDetailHtml.includes('property="og:image" content="https://layar-drama.xyz/og-image.jpg"'));
+      assert.ok(messyDetailHtml.includes('name="twitter:image" content="https://layar-drama.xyz/og-image.jpg"'));
+
+      // /tg Mini App & /spin 404 noindex + complete OG/Twitter metadata
+      const tgRes = await fetch(`${base}/tg`, { headers: botHeaders });
+      assert.equal(tgRes.status, 200);
+      assert.equal(tgRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+      const tgHtml = await tgRes.text();
+      assert.ok(tgHtml.includes('name="robots" content="noindex, nofollow"'));
+      assert.ok(tgHtml.includes('property="og:site_name" content="LayarDrama"'));
+      assert.ok(tgHtml.includes('property="og:url" content="https://layar-drama.xyz/tg"'));
+      assert.ok(tgHtml.includes('name="twitter:card" content="summary_large_image"'));
+      assert.ok(tgHtml.includes('property="og:image" content="https://layar-drama.xyz/og-image.jpg"'));
+
+      for (const blockedPath of ['/spin', '/rewards']) {
+        const blockedRes = await fetch(`${base}${blockedPath}`, { headers: botHeaders });
+        assert.equal(blockedRes.status, 404);
+        assert.equal(blockedRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+        const blockedHtml = await blockedRes.text();
+        assert.ok(blockedHtml.includes('name="robots" content="noindex, nofollow"'));
+        assert.ok(blockedHtml.includes('property="og:site_name" content="LayarDrama"'));
+        assert.ok(blockedHtml.includes('name="twitter:card" content="summary_large_image"'));
+        assert.equal(
+          extractAllMatches(blockedHtml, /<link\b[^>]*\brel=["']canonical["'][^>]*>/gi).length,
+          0
+        );
+      }
+
+      const robotsRes = await fetch(`${base}/robots.txt`);
+      assert.equal(robotsRes.status, 200);
+      const robotsTxt = await robotsRes.text();
+      assert.match(robotsTxt, /Disallow:\s*\/tg/);
+      assert.match(robotsTxt, /Disallow:\s*\/spin/);
+      assert.match(robotsTxt, /Disallow:\s*\/rewards/);
+      assert.match(robotsTxt, /Disallow:\s*\/referral/);
+      assert.match(robotsTxt, /Disallow:\s*\/\*\?ref=\*/);
+      assert.match(robotsTxt, /Disallow:\s*\/\*\?ep=\*/);
+      assert.match(robotsTxt, /Disallow:\s*\/\*\?q=\*/);
+      assert.match(robotsTxt, /Sitemap:\s*https:\/\/layar-drama\.xyz\/sitemap\.xml/);
     }
   );
 });

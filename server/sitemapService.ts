@@ -43,7 +43,7 @@ export const SITEMAP_MAX_DRAMA_FILES = SITEMAP_MAX_CHILD_SITEMAPS - 1; // 1 stat
 export const SITEMAP_GOOGLE_PROTOCOL_MAX_URLS = 50_000;
 export const SITEMAP_LEGACY_MAX_URLS_PER_FILE = 1200;
 
-const SITEMAP_CACHE_SCHEMA_VERSION = 3;
+const SITEMAP_CACHE_SCHEMA_VERSION = 5;
 const SITEMAP_MAX_XML_BYTES = 45 * 1024 * 1024; // Safety margin below Google's 50 MB uncompressed cap
 const SITEMAP_MAX_CACHED_PART_XMLS = 16;
 const SITEMAP_DB_FETCH_LIMIT = 500_000;
@@ -56,7 +56,7 @@ const SITEMAP_UPSTREAM_TIMEOUT_MS = 2_500;
 const SITEMAP_COLD_BUILD_TIMEOUT_MS = 6_500;
 const SITEMAP_REFRESH_WAIT_MS = 1_500;
 
-const LEGACY_SITEMAP_BLOCK_RE = /(?:molatv)/i;
+const LEGACY_SITEMAP_BLOCK_RE = /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i;
 const LEGACY_ID_SUFFIX_SLUG_RE =
   /(?:^|-)(?:dram|book|db|ns|ar|ml|rs|sm|gs|fr|dw|fl|vg|fx|dd|ff|sr|vs|ct|md|fd|fs|ts|hs|pd|id)-\d{2,}$|-\d{5,}$/i;
 const SECRET_OR_INTERNAL_URL_RE =
@@ -90,7 +90,7 @@ export interface SitemapUrlEntry {
   video?: SitemapVideoMeta;
 }
 
-const STATIC_ROUTES_REVISION_DATE = '2026-12-03';
+const STATIC_ROUTES_REVISION_DATE = '2026-12-06';
 
 export interface SitemapBuildStats {
   duplicatesRemoved: number;
@@ -171,6 +171,20 @@ const LOCAL_INVALID_SLUG_SET = new Set([
   'none',
   'error',
   '404',
+  'tg',
+  'telegram',
+  'spin',
+  'rewards',
+  'referral',
+  'admin',
+  'login',
+  'auth',
+  'search',
+  'account',
+  'dashboard',
+  'watchlist',
+  'api',
+  'embed',
 ]);
 
 function defaultCleanText(val: unknown, fallback = ''): string {
@@ -266,10 +280,20 @@ export function validateSitemapRecord(
   let legacyBrandLeaks = 0;
   let missingCaptionCount = 0;
 
+  let nonCanonicalLeaks = 0;
   for (const entry of allEntries) {
     if (seen.has(entry.loc)) dupCount += 1;
     seen.add(entry.loc);
-    if (/\/watch\/|\?ep=/i.test(entry.loc)) watchUrlLeaks += 1;
+    if (
+      /\/watch\/|\?ep=|\/(?:tg|telegram|spin|rewards|referral|account|dashboard|watchlist)(?:\/|$)/i.test(
+        entry.loc
+      )
+    ) {
+      watchUrlLeaks += 1;
+    }
+    if (!entry.loc.startsWith(`${DEFAULT_SITE_ORIGIN}/`)) {
+      nonCanonicalLeaks += 1;
+    }
     if (/\?/.test(entry.loc) || SECRET_OR_INTERNAL_URL_RE.test(entry.loc)) {
       queryStringLeaks += 1;
     }
@@ -308,7 +332,8 @@ export function validateSitemapRecord(
     xmlErrors.push(`Part XML size ${maxPartXmlBytes} bytes exceeds 50 MB limit`);
   }
   if (dupCount > 0) xmlErrors.push(`${dupCount} duplicate <loc> entries found`);
-  if (watchUrlLeaks > 0) xmlErrors.push(`${watchUrlLeaks} /watch/ URL leaks found`);
+  if (watchUrlLeaks > 0) xmlErrors.push(`${watchUrlLeaks} /watch/ or blocked route leaks found`);
+  if (nonCanonicalLeaks > 0) xmlErrors.push(`${nonCanonicalLeaks} non-canonical origin <loc> entries found`);
   if (queryStringLeaks > 0) xmlErrors.push(`${queryStringLeaks} query string or token URLs found`);
   if (legacyBrandLeaks > 0) xmlErrors.push(`${legacyBrandLeaks} legacy brand references found`);
   if (missingCaptionCount > 0) xmlErrors.push(`${missingCaptionCount} images missing clean caption`);
@@ -450,10 +475,44 @@ function parseSitemapTimestampMs(rawDate: unknown): number | null {
     if (!Number.isFinite(ms)) return null;
     const year = new Date(ms).getUTCFullYear();
     if (year < 2020 || year > 2100) return null;
-    return ms;
+    const nowMs = Date.now();
+    return ms > nowMs + 60_000 ? nowMs : ms;
   } catch {
     return null;
   }
+}
+
+function pickNewestSitemapTimestampMs(...candidates: unknown[]): number | null {
+  let newestMs: number | null = null;
+  for (const candidate of candidates) {
+    const parsed = parseSitemapTimestampMs(candidate);
+    if (parsed !== null && (newestMs === null || parsed > newestMs)) {
+      newestMs = parsed;
+    }
+  }
+  return newestMs;
+}
+
+export function normalizeCanonicalSitemapOrigin(rawOrigin?: string): string {
+  const trimmed = String(rawOrigin || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return DEFAULT_SITE_ORIGIN;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'layar-drama.xyz' ||
+      host === 'www.layar-drama.xyz' ||
+      LEGACY_SITEMAP_BLOCK_RE.test(host)
+    ) {
+      return DEFAULT_SITE_ORIGIN;
+    }
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to canonical LayarDrama origin
+  }
+  return DEFAULT_SITE_ORIGIN;
 }
 
 export function formatSitemapWibIso(rawDate: unknown, fallbackIso: string): string {
@@ -475,23 +534,29 @@ export function formatSitemapLastmod(rawDate: unknown, fallbackIso: string): str
   if (ms === null) {
     return fallbackIso;
   }
-  return new Date(ms).toISOString().split('T')[0];
+  const wib = new Date(ms + WIB_OFFSET_MS);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${wib.getUTCFullYear()}-${pad(wib.getUTCMonth() + 1)}-${pad(
+    wib.getUTCDate()
+  )}`;
 }
 
 export function sanitizeSitemapLoc(
   rawLoc: string,
   siteOrigin = DEFAULT_SITE_ORIGIN
 ): string | null {
+  const normalizedOrigin = normalizeCanonicalSitemapOrigin(siteOrigin);
   const trimmed = String(rawLoc || '').trim();
-  if (!trimmed.startsWith(`${siteOrigin}/`)) return null;
+  if (!trimmed.startsWith(`${normalizedOrigin}/`)) return null;
   if (LEGACY_SITEMAP_BLOCK_RE.test(trimmed)) return null;
   if (/[\s#?\\<>]/.test(trimmed)) return null;
-  const afterOrigin = trimmed.slice(siteOrigin.length);
+  const afterOrigin = trimmed.slice(normalizedOrigin.length);
   if (afterOrigin.includes('//') || afterOrigin.includes('%25')) return null;
+  if (afterOrigin.length > 1 && afterOrigin.endsWith('/')) return null;
 
-  // Never include watch/player, private account routes, or internal routes in sitemaps
+  // Never include watch/player, Mini App/spin, query/search, private account, or internal routes in sitemaps
   if (
-    /^\/(?:watch(?:\/|$)|account(?:\/|$)|dashboard(?:\/|$)|watchlist(?:\/|$)|_serverFn(?:\/|$)|api(?:\/|$)|embed(?:\/|$)|featured(?:\/|$)|anime(?:\/|$))/i.test(
+    /^\/(?:watch(?:\/|$)|tg(?:\/|$)|telegram(?:\/|$)|spin(?:\/|$)|rewards(?:\/|$)|referral(?:\/|$)|admin(?:\/|$)|login(?:\/|$)|auth(?:\/|$)|search(?:\/|$)|account(?:\/|$)|dashboard(?:\/|$)|watchlist(?:\/|$)|_serverFn(?:\/|$)|api(?:\/|$)|embed(?:\/|$)|featured(?:\/|$)|anime(?:\/|$))/i.test(
       afterOrigin
     ) ||
     /^\/[^/]+\/watch(?:\/|$)/i.test(afterOrigin)
@@ -500,7 +565,7 @@ export function sanitizeSitemapLoc(
   }
 
   if (
-    /\/(?:detail|provider|genre|tag|category)\/(?:null|undefined|unknown|none|404|error|series|watch-drama|hd-movie)(?:\/|$)/i.test(
+    /\/(?:detail|provider|genre|tag|category|sub-menu)\/(?:null|undefined|unknown|none|404|error|series|watch-drama|hd-movie|tg|telegram|spin|rewards|referral|admin|login|auth|search|account|dashboard|watchlist)(?:\/|$)/i.test(
       afterOrigin
     )
   ) {
@@ -724,12 +789,39 @@ export function resolveCompliantVideoMeta(input: {
   };
 }
 
+const CURATED_STATIC_SLUG_SET = new Set(
+  CURATED_PROGRAMMATIC_PAGES.map((p) => p.slug.toLowerCase())
+);
+const LOW_VALUE_EXTRA_TAG_RE =
+  /^(?:\d+|sub-?indo|indo-?sub|gratis|free|vip|hd|1080p|720p|4k|telegram|mini-?app|spin|reward|rewards|referral|gram|point|points|poin|nsfw|18|dewasa|all|other|lainnya|short-?drama|drama)$/i;
+const SITEMAP_MAX_EXTRA_TAGS = 20;
+
+function resolveLatestContentDateFromEntries(
+  detailEntries: readonly SitemapUrlEntry[],
+  fallbackDate: string
+): string {
+  let latest = fallbackDate;
+  for (const entry of detailEntries) {
+    const d = entry.lastmod?.slice(0, 10);
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > latest) {
+      latest = d;
+    }
+  }
+  return latest;
+}
+
 function buildCoreStaticSitemapEntries(
   siteOrigin: string,
   extraTags: string[] = [],
-  deps?: Pick<SitemapServiceDeps, 'cleanText' | 'slugifyTitle' | 'isValidSitemapSlug'>
+  deps?: Pick<SitemapServiceDeps, 'cleanText' | 'slugifyTitle' | 'isValidSitemapSlug'>,
+  hubLastmodDate?: string
 ): SitemapUrlEntry[] {
+  const canonicalOrigin = normalizeCanonicalSitemapOrigin(siteOrigin);
   const staticRevisionDate = STATIC_ROUTES_REVISION_DATE;
+  const effectiveHubDate =
+    hubLastmodDate && /^\d{4}-\d{2}-\d{2}$/.test(hubLastmodDate)
+      ? hubLastmodDate
+      : staticRevisionDate;
   const seenLocs = new Set<string>();
   const entries: SitemapUrlEntry[] = [];
 
@@ -739,27 +831,27 @@ function buildCoreStaticSitemapEntries(
     priority: string,
     lastmod = staticRevisionDate
   ) => {
-    const safeLoc = sanitizeSitemapLoc(rawLoc, siteOrigin);
+    const safeLoc = sanitizeSitemapLoc(rawLoc, canonicalOrigin);
     if (!safeLoc || seenLocs.has(safeLoc)) return;
     seenLocs.add(safeLoc);
     entries.push({ loc: safeLoc, changefreq, priority, lastmod });
   };
 
   // Primary public navigation & homepage routes (all return HTTP 200)
-  pushStatic(`${siteOrigin}/`, 'hourly', '1.0', staticRevisionDate);
-  pushStatic(`${siteOrigin}/explore`, 'hourly', '0.95', staticRevisionDate);
-  pushStatic(`${siteOrigin}/trending`, 'hourly', '0.9', staticRevisionDate);
-  pushStatic(`${siteOrigin}/latest`, 'hourly', '0.9', staticRevisionDate);
-  pushStatic(`${siteOrigin}/movies`, 'hourly', '0.95', staticRevisionDate);
-  pushStatic(`${siteOrigin}/providers`, 'daily', '0.95', staticRevisionDate);
-  pushStatic(`${siteOrigin}/vip`, 'daily', '0.85', staticRevisionDate);
+  pushStatic(`${canonicalOrigin}/`, 'daily', '1.0', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/explore`, 'daily', '0.8', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/trending`, 'daily', '0.8', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/latest`, 'daily', '0.8', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/movies`, 'daily', '0.8', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/providers`, 'daily', '0.7', staticRevisionDate);
+  pushStatic(`${canonicalOrigin}/vip`, 'daily', '0.7', staticRevisionDate);
 
   // Active canonical drama provider hubs (excludes LK21 & LookSeries which redirect to /movies)
   for (const provName of Object.keys(PROVIDER_SLUG_MAP)) {
     if (provName === 'LK21' || provName === 'LookSeries') continue;
     const provSlug = getProviderRouteSlug(provName);
     if (deps && !deps.isValidSitemapSlug(provSlug)) continue;
-    pushStatic(`${siteOrigin}/provider/${provSlug}`, 'daily', '0.85', staticRevisionDate);
+    pushStatic(`${canonicalOrigin}/provider/${provSlug}`, 'daily', '0.7', effectiveHubDate);
   }
 
   // Curated genre & keyword sub-menu landing pages (HTTP 200)
@@ -771,7 +863,7 @@ function buildCoreStaticSitemapEntries(
         : preset.preferredBasePath === 'category'
           ? 'category'
           : 'genre';
-    pushStatic(`${siteOrigin}/${baseSegment}/${preset.slug}`, 'daily', '0.85', staticRevisionDate);
+    pushStatic(`${canonicalOrigin}/${baseSegment}/${preset.slug}`, 'daily', '0.7', staticRevisionDate);
   }
 
   // Active topic/tag landing pages (HTTP 200)
@@ -785,17 +877,33 @@ function buildCoreStaticSitemapEntries(
     'action',
     'dubbed',
   ];
+  const coreTagSet = new Set(coreTagSlugs);
   for (const slug of coreTagSlugs) {
-    pushStatic(`${siteOrigin}/tag/${slug}`, 'daily', '0.8', staticRevisionDate);
+    pushStatic(`${canonicalOrigin}/tag/${slug}`, 'weekly', '0.7', staticRevisionDate);
   }
 
   if (deps) {
+    let addedExtraTags = 0;
     for (const rawTag of extraTags) {
+      if (addedExtraTags >= SITEMAP_MAX_EXTRA_TAGS) break;
       const cleanTag = deps.cleanText(rawTag);
       if (!cleanTag || LEGACY_SITEMAP_BLOCK_RE.test(cleanTag)) continue;
       const slug = deps.slugifyTitle(cleanTag);
-      if (slug && slug !== 'series' && deps.isValidSitemapSlug(slug)) {
-        pushStatic(`${siteOrigin}/tag/${slug}`, 'daily', '0.75', staticRevisionDate);
+      if (
+        !slug ||
+        slug.length < 3 ||
+        slug === 'series' ||
+        coreTagSet.has(slug) ||
+        CURATED_STATIC_SLUG_SET.has(slug) ||
+        LOW_VALUE_EXTRA_TAG_RE.test(slug) ||
+        !deps.isValidSitemapSlug(slug)
+      ) {
+        continue;
+      }
+      const beforeCount = entries.length;
+      pushStatic(`${canonicalOrigin}/tag/${slug}`, 'weekly', '0.6', staticRevisionDate);
+      if (entries.length > beforeCount) {
+        addedExtraTags += 1;
       }
     }
   }
@@ -811,6 +919,7 @@ function buildCompactIndexXmlString(
   siteOrigin: string,
   escapeXml: (val: string) => string
 ): string {
+  const canonicalOrigin = normalizeCanonicalSitemapOrigin(siteOrigin);
   const baselineDate = (record.builtAtIso || STATIC_ROUTES_REVISION_DATE).slice(0, 10);
   let staticLastmod = STATIC_ROUTES_REVISION_DATE;
   for (const s of record.staticEntries) {
@@ -818,7 +927,7 @@ function buildCompactIndexXmlString(
   }
 
   const sitemapItems: string[] = [
-    `  <sitemap>\n    <loc>${escapeXml(`${siteOrigin}${SITEMAP_STATIC_PATH}`)}</loc>\n    <lastmod>${escapeXml(staticLastmod.slice(0, 10))}</lastmod>\n  </sitemap>`,
+    `  <sitemap>\n    <loc>${escapeXml(`${canonicalOrigin}${SITEMAP_STATIC_PATH}`)}</loc>\n    <lastmod>${escapeXml(staticLastmod.slice(0, 10))}</lastmod>\n  </sitemap>`,
   ];
 
   const totalParts = SITEMAP_MAX_DRAMA_FILES;
@@ -944,8 +1053,14 @@ export function buildSitemapSnapshotFromCatalog(
   detailLocs: string[];
   validation: SitemapValidationReport;
 } {
-  const siteOrigin = input.siteOrigin || DEFAULT_SITE_ORIGIN;
+  const siteOrigin = normalizeCanonicalSitemapOrigin(input.siteOrigin);
   const { cleanText, escapeXml, isValidSitemapSlug } = DEFAULT_SITEMAP_TEXT_DEPS;
+  const builtAt = Date.now();
+  const builtAtWibIso = formatSitemapWibIso(
+    builtAt,
+    `${STATIC_ROUTES_REVISION_DATE}T00:00:00+07:00`
+  );
+  const todayIso = builtAtWibIso.slice(0, 10);
 
   const extraTagSet = new Set<string>(input.extraTags || []);
   for (const d of input.dramas) {
@@ -958,21 +1073,10 @@ export function buildSitemapSnapshotFromCatalog(
     }
   }
 
-  const staticEntries = buildCoreStaticSitemapEntries(
-    siteOrigin,
-    Array.from(extraTagSet),
-    DEFAULT_SITEMAP_TEXT_DEPS
-  );
-
   const seenDetailUrls = new Set<string>();
   const detailEntries: SitemapUrlEntry[] = [];
-  const legacyEntries: SitemapUrlEntry[] = staticEntries.map((s) => ({
-    loc: s.loc,
-    changefreq: s.changefreq,
-    priority: s.priority,
-    lastmod: s.lastmod,
-  }));
-  const seenLegacy = new Set<string>(legacyEntries.map((e) => e.loc));
+  const legacyDetailEntries: SitemapUrlEntry[] = [];
+  const seenLegacy = new Set<string>();
   const buildStats: SitemapBuildStats = {
     duplicatesRemoved: 0,
     invalidUrlsFiltered: 0,
@@ -1033,14 +1137,8 @@ export function buildSitemapSnapshotFromCatalog(
     seenDetailUrls.add(detailLoc);
 
     const parsedUpdatedMs = parseSitemapTimestampMs(row.updatedAt);
-    const lastmod =
-      parsedUpdatedMs !== null
-        ? formatSitemapWibIso(parsedUpdatedMs, '') || undefined
-        : undefined;
-    const legacyDateLastmod =
-      parsedUpdatedMs !== null
-        ? formatSitemapLastmod(parsedUpdatedMs, '') || undefined
-        : undefined;
+    const lastmod = formatSitemapWibIso(parsedUpdatedMs, builtAtWibIso);
+    const legacyDateLastmod = formatSitemapLastmod(parsedUpdatedMs, todayIso);
     const googleImageLoc = resolveGooglebotImageLoc(effectiveRawCover);
     const rawDesc = cleanSynopsis(cleanText(row.description));
     const fullDesc = isRealVideoDescription(rawDesc, cleanTitle) ? rawDesc : '';
@@ -1054,13 +1152,13 @@ export function buildSitemapSnapshotFromCatalog(
     const captionDesc = isSafeImage
       ? cleanImageCaption(fullDesc, cleanTitle, String(row.provider), false)
       : '';
-    const priority = dramaIdx < 150 ? '0.9' : '0.8';
+    const priority = '0.6';
 
     detailEntries.push({
       loc: detailLoc,
-      changefreq: 'daily',
+      changefreq: 'weekly',
       priority,
-      ...(lastmod ? { lastmod } : {}),
+      lastmod,
       image:
         isSafeImage && googleImageLoc
           ? {
@@ -1073,11 +1171,11 @@ export function buildSitemapSnapshotFromCatalog(
 
     if (!seenLegacy.has(detailLoc)) {
       seenLegacy.add(detailLoc);
-      legacyEntries.push({
+      legacyDetailEntries.push({
         loc: detailLoc,
-        changefreq: 'daily',
+        changefreq: 'weekly',
         priority,
-        ...(legacyDateLastmod ? { lastmod: legacyDateLastmod } : {}),
+        lastmod: legacyDateLastmod,
       });
     }
     dramaIdx++;
@@ -1116,14 +1214,8 @@ export function buildSitemapSnapshotFromCatalog(
     seenDetailUrls.add(detailLoc);
 
     const parsedUpdatedMs = parseSitemapTimestampMs(m.updatedAt);
-    const lastmod =
-      parsedUpdatedMs !== null
-        ? formatSitemapWibIso(parsedUpdatedMs, '') || undefined
-        : undefined;
-    const legacyDateLastmod =
-      parsedUpdatedMs !== null
-        ? formatSitemapLastmod(parsedUpdatedMs, '') || undefined
-        : undefined;
+    const lastmod = formatSitemapWibIso(parsedUpdatedMs, builtAtWibIso);
+    const legacyDateLastmod = formatSitemapLastmod(parsedUpdatedMs, todayIso);
     const googleImageLoc = resolveGooglebotImageLoc(m.cover);
     const rawDesc = cleanSynopsis(cleanText(m.description));
     const fullDesc = isRealVideoDescription(rawDesc, cleanTitle) ? rawDesc : '';
@@ -1142,13 +1234,13 @@ export function buildSitemapSnapshotFromCatalog(
           true
         )
       : '';
-    const priority = movieIdx < 50 ? '0.9' : '0.85';
+    const priority = '0.6';
 
     detailEntries.push({
       loc: detailLoc,
-      changefreq: 'daily',
+      changefreq: 'weekly',
       priority,
-      ...(lastmod ? { lastmod } : {}),
+      lastmod,
       image:
         isSafeImage && googleImageLoc
           ? {
@@ -1161,18 +1253,37 @@ export function buildSitemapSnapshotFromCatalog(
 
     if (!seenLegacy.has(detailLoc)) {
       seenLegacy.add(detailLoc);
-      legacyEntries.push({
+      legacyDetailEntries.push({
         loc: detailLoc,
-        changefreq: 'daily',
+        changefreq: 'weekly',
         priority,
-        ...(legacyDateLastmod ? { lastmod: legacyDateLastmod } : {}),
+        lastmod: legacyDateLastmod,
       });
     }
     movieIdx++;
   }
 
+  const latestContentDate = resolveLatestContentDateFromEntries(
+    detailEntries,
+    STATIC_ROUTES_REVISION_DATE
+  );
+  const staticEntries = buildCoreStaticSitemapEntries(
+    siteOrigin,
+    Array.from(extraTagSet),
+    DEFAULT_SITEMAP_TEXT_DEPS,
+    latestContentDate
+  );
+  const legacyEntries: SitemapUrlEntry[] = [
+    ...staticEntries.map((s) => ({
+      loc: s.loc,
+      changefreq: s.changefreq,
+      priority: s.priority,
+      lastmod: s.lastmod,
+    })),
+    ...legacyDetailEntries,
+  ];
+
   const { batchSize, totalParts } = computeDramaSitemapPagination(detailEntries.length);
-  const builtAt = Date.now();
   const dramaPartXmls = new Map<number, string>();
   for (let p = 1; p <= SITEMAP_MAX_DRAMA_FILES; p++) {
     const { start, end } = getDramaSitemapSliceBounds(
@@ -1192,7 +1303,7 @@ export function buildSitemapSnapshotFromCatalog(
     version: getSitemapCatalogVersion(),
     schemaVersion: SITEMAP_CACHE_SCHEMA_VERSION,
     batchSize,
-    builtAtIso: STATIC_ROUTES_REVISION_DATE,
+    builtAtIso: todayIso,
     degraded: false,
     staticEntries,
     detailEntries,
@@ -1320,7 +1431,10 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
           legacyPartXmls: new Map(),
         };
       }
-      const todayIso = new Date().toISOString().split('T')[0];
+      const todayIso = formatSitemapLastmod(
+        Date.now(),
+        STATIC_ROUTES_REVISION_DATE
+      );
       const staticEntries = buildCoreStaticSitemapEntries(siteOrigin, [], deps);
       return {
         expiresAt: now + SITEMAP_COLD_CACHE_TTL_MS,
@@ -1385,15 +1499,9 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         ]);
 
       const isDegraded = cachedSitemap.dbCatalogStatus === 'timeout';
-      const staticEntries = buildCoreStaticSitemapEntries(
-        siteOrigin,
-        cachedSitemap.tags,
-        deps
-      );
-
       const seenDetailUrls = new Set<string>();
       const detailEntries: SitemapUrlEntry[] = [];
-      const legacyEntries: SitemapUrlEntry[] = [];
+      const legacyDetailEntries: SitemapUrlEntry[] = [];
       const seenLegacy = new Set<string>();
       const buildStats: SitemapBuildStats = {
         duplicatesRemoved: 0,
@@ -1401,18 +1509,6 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         invalidImagesOmitted: 0,
         fallbackCaptionsUsed: 0,
       };
-
-      for (const s of staticEntries) {
-        if (!seenLegacy.has(s.loc)) {
-          seenLegacy.add(s.loc);
-          legacyEntries.push({
-            loc: s.loc,
-            changefreq: s.changefreq,
-            priority: s.priority,
-            lastmod: s.lastmod,
-          });
-        }
-      }
 
       const addDramaDetail = (input: {
         title: string;
@@ -1475,17 +1571,13 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         const ep1UpdatedAt = cachedDetailEnrichment.episodesByDrama
           .get(`${input.provider}:${input.bookId}`)
           ?.get(1)?.updatedAt;
-        const effectiveUpdatedAt =
-          ep1UpdatedAt || enrichedDramaMeta?.updatedAt || input.updatedAt;
-        const parsedUpdatedMs = parseSitemapTimestampMs(effectiveUpdatedAt);
-        const lastmod =
-          parsedUpdatedMs !== null
-            ? formatSitemapWibIso(parsedUpdatedMs, '') || undefined
-            : undefined;
-        const legacyDateLastmod =
-          parsedUpdatedMs !== null
-            ? formatSitemapLastmod(parsedUpdatedMs, '') || undefined
-            : undefined;
+        const parsedUpdatedMs = pickNewestSitemapTimestampMs(
+          ep1UpdatedAt,
+          enrichedDramaMeta?.updatedAt,
+          input.updatedAt
+        );
+        const lastmod = formatSitemapWibIso(parsedUpdatedMs, builtAtWibIso);
+        const legacyDateLastmod = formatSitemapLastmod(parsedUpdatedMs, todayIso);
         const googleImageLoc = resolveGooglebotImageLoc(effectiveRawCover);
         const rawInputDesc = cleanSynopsis(cleanText(input.description));
         const rawEnrichedDesc = cleanSynopsis(cleanText(enrichedDramaMeta?.description));
@@ -1504,13 +1596,13 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         const captionDesc = isSafeImage
           ? cleanImageCaption(fullDesc, cleanTitle, String(input.provider), false)
           : '';
-        const priority = input.priorityIndex < 150 ? '0.9' : '0.8';
+        const priority = '0.6';
 
         detailEntries.push({
           loc: detailLoc,
-          changefreq: 'daily',
+          changefreq: 'weekly',
           priority,
-          ...(lastmod ? { lastmod } : {}),
+          lastmod,
           image: isSafeImage && googleImageLoc
             ? {
                 loc: googleImageLoc,
@@ -1522,11 +1614,11 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
 
         if (!seenLegacy.has(detailLoc)) {
           seenLegacy.add(detailLoc);
-          legacyEntries.push({
+          legacyDetailEntries.push({
             loc: detailLoc,
-            changefreq: 'daily',
+            changefreq: 'weekly',
             priority,
-            ...(legacyDateLastmod ? { lastmod: legacyDateLastmod } : {}),
+            lastmod: legacyDateLastmod,
           });
         }
       };
@@ -1583,14 +1675,8 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         seenDetailUrls.add(detailLoc);
 
         const parsedUpdatedMs = parseSitemapTimestampMs(input.updatedAt);
-        const lastmod =
-          parsedUpdatedMs !== null
-            ? formatSitemapWibIso(parsedUpdatedMs, '') || undefined
-            : undefined;
-        const legacyDateLastmod =
-          parsedUpdatedMs !== null
-            ? formatSitemapLastmod(parsedUpdatedMs, '') || undefined
-            : undefined;
+        const lastmod = formatSitemapWibIso(parsedUpdatedMs, builtAtWibIso);
+        const legacyDateLastmod = formatSitemapLastmod(parsedUpdatedMs, todayIso);
         const googleImageLoc = resolveGooglebotImageLoc(input.cover);
         const rawDesc = cleanSynopsis(cleanText(input.description));
         const fullDesc = isRealVideoDescription(rawDesc, cleanTitle) ? rawDesc : '';
@@ -1609,13 +1695,13 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
               true
             )
           : '';
-        const priority = input.priorityIndex < 50 ? '0.9' : '0.85';
+        const priority = '0.6';
 
         detailEntries.push({
           loc: detailLoc,
-          changefreq: 'daily',
+          changefreq: 'weekly',
           priority,
-          ...(lastmod ? { lastmod } : {}),
+          lastmod,
           image: isSafeImage && googleImageLoc
             ? {
                 loc: googleImageLoc,
@@ -1627,11 +1713,11 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
 
         if (!seenLegacy.has(detailLoc)) {
           seenLegacy.add(detailLoc);
-          legacyEntries.push({
+          legacyDetailEntries.push({
             loc: detailLoc,
-            changefreq: 'daily',
+            changefreq: 'weekly',
             priority,
-            ...(legacyDateLastmod ? { lastmod: legacyDateLastmod } : {}),
+            lastmod: legacyDateLastmod,
           });
         }
       };
@@ -1783,11 +1869,11 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
                           item.episode_count ??
                           1
                       ) || 1,
-                    updatedAt: (item.publishTime ??
+                    updatedAt: (item.updateTime ??
+                      item.updatedAt ??
+                      item.publishTime ??
                       item.publishedAt ??
                       item.shelfTime ??
-                      item.updateTime ??
-                      item.updatedAt ??
                       item.createTime ??
                       item.createdAt) as number | string | undefined,
                     priorityIndex: validDramaIndex++,
@@ -1849,6 +1935,26 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         return preserved;
       }
 
+      const latestContentDate = resolveLatestContentDateFromEntries(
+        detailEntries,
+        STATIC_ROUTES_REVISION_DATE
+      );
+      const staticEntries = buildCoreStaticSitemapEntries(
+        siteOrigin,
+        cachedSitemap.tags,
+        deps,
+        latestContentDate
+      );
+      const legacyEntries: SitemapUrlEntry[] = [
+        ...staticEntries.map((s) => ({
+          loc: s.loc,
+          changefreq: s.changefreq,
+          priority: s.priority,
+          lastmod: s.lastmod,
+        })),
+        ...legacyDetailEntries,
+      ];
+
       const { batchSize, totalParts } = computeDramaSitemapPagination(detailEntries.length);
       const builtAt = Date.now();
       const ttl =
@@ -1862,7 +1968,7 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         version: buildVersion,
         schemaVersion: SITEMAP_CACHE_SCHEMA_VERSION,
         batchSize,
-        builtAtIso: STATIC_ROUTES_REVISION_DATE,
+        builtAtIso: todayIso,
         degraded: isDegraded,
         staticEntries,
         detailEntries,
@@ -1981,7 +2087,7 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
           detailEntries: [],
           totalDramaParts: SITEMAP_MAX_DRAMA_FILES,
           batchSize: SITEMAP_DRAMAS_MAX_URLS_PER_FILE,
-          builtAtIso: new Date().toISOString().split('T')[0],
+          builtAtIso: formatSitemapLastmod(Date.now(), STATIC_ROUTES_REVISION_DATE),
         },
         siteOrigin,
         escapeXml
@@ -2168,7 +2274,7 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
     handleDramasSitemapXml
   );
   // Legacy /sitemaps/v2/* routes cleanly return 404 XML + noindex so GSC drops fragmented episode sitemaps
-  app.use('/sitemaps/v2', (_req: Request, res: Response) => {
+  app.use(['/sitemaps/v2', '/sitemaps/v2.xml'], (_req: Request, res: Response) => {
     sendXml404(res, 'Deprecated sitemap endpoint removed');
   });
   // Legacy compatibility endpoints (detail + static URLs only, zero watch URLs)
