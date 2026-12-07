@@ -3872,6 +3872,11 @@ export async function filterCatalogFromDb(input: {
   status?: string;
   sort?: string;
   provider?: string;
+  providers?: string[];
+  excludeProviders?: string[];
+  keywordsAny?: string[];
+  matchMode?: 'and' | 'provider_or_keywords';
+  requireSynopsis?: boolean;
   q?: string;
   limit?: number;
   offset?: number;
@@ -3889,6 +3894,57 @@ export async function filterCatalogFromDb(input: {
     conditions.push(`LOWER(provider) = LOWER($${params.length})`);
   }
 
+  const normalizedExcludeProviders = Array.isArray(input.excludeProviders)
+    ? input.excludeProviders.map((p) => p.trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (normalizedExcludeProviders.length > 0) {
+    params.push(normalizedExcludeProviders);
+    conditions.push(`LOWER(provider) <> ALL($${params.length}::text[])`);
+  }
+
+  const normalizedIncludeProviders = Array.isArray(input.providers)
+    ? input.providers.map((p) => p.trim().toLowerCase()).filter(Boolean)
+    : [];
+  const normalizedKeywords = Array.isArray(input.keywordsAny)
+    ? input.keywordsAny.map((k) => `%${k.trim()}%`).filter((k) => k.length > 2)
+    : [];
+
+  if (input.matchMode === 'provider_or_keywords' && (normalizedIncludeProviders.length > 0 || normalizedKeywords.length > 0)) {
+    const orParts: string[] = [];
+    if (normalizedIncludeProviders.length > 0) {
+      params.push(normalizedIncludeProviders);
+      orParts.push(`LOWER(provider) = ANY($${params.length}::text[])`);
+    }
+    if (normalizedKeywords.length > 0) {
+      params.push(normalizedKeywords);
+      const kwIdx = params.length;
+      orParts.push(
+        `(title ILIKE ANY($${kwIdx}::text[]) OR description ILIKE ANY($${kwIdx}::text[]) OR EXISTS (SELECT 1 FROM unnest(genres) AS g WHERE g ILIKE ANY($${kwIdx}::text[])))`
+      );
+    }
+    if (orParts.length > 0) {
+      conditions.push(`(${orParts.join(' OR ')})`);
+    }
+  } else {
+    if (normalizedIncludeProviders.length > 0) {
+      params.push(normalizedIncludeProviders);
+      conditions.push(`LOWER(provider) = ANY($${params.length}::text[])`);
+    }
+    if (normalizedKeywords.length > 0 && !input.genre) {
+      params.push(normalizedKeywords);
+      const kwIdx = params.length;
+      conditions.push(
+        `(title ILIKE ANY($${kwIdx}::text[]) OR description ILIKE ANY($${kwIdx}::text[]) OR EXISTS (SELECT 1 FROM unnest(genres) AS g WHERE g ILIKE ANY($${kwIdx}::text[])))`
+      );
+    }
+  }
+
+  if (input.requireSynopsis) {
+    conditions.push(
+      `LENGTH(COALESCE(TRIM(description), '')) >= 28 AND COALESCE(description, '') !~* '^(Watch free .+ in vertical HD theater mode|Tonton gratis .+ dalam mode teater HD vertikal)'`
+    );
+  }
+
   if (input.status && input.status !== 'all') {
     params.push(input.status);
     conditions.push(`LOWER(status) = LOWER($${params.length})`);
@@ -3898,9 +3954,17 @@ export async function filterCatalogFromDb(input: {
     const gPattern = `%${input.genre.trim()}%`;
     params.push(gPattern);
     const idx = params.length;
-    conditions.push(
-      `(EXISTS (SELECT 1 FROM unnest(genres) AS g WHERE g ILIKE $${idx}) OR title ILIKE $${idx} OR description ILIKE $${idx})`
-    );
+    if (normalizedKeywords.length > 0) {
+      params.push(normalizedKeywords);
+      const kwIdx = params.length;
+      conditions.push(
+        `(EXISTS (SELECT 1 FROM unnest(genres) AS g WHERE g ILIKE $${idx} OR g ILIKE ANY($${kwIdx}::text[])) OR title ILIKE $${idx} OR description ILIKE $${idx} OR title ILIKE ANY($${kwIdx}::text[]) OR description ILIKE ANY($${kwIdx}::text[]))`
+      );
+    } else {
+      conditions.push(
+        `(EXISTS (SELECT 1 FROM unnest(genres) AS g WHERE g ILIKE $${idx}) OR title ILIKE $${idx} OR description ILIKE $${idx})`
+      );
+    }
   }
 
   if (input.q && input.q.trim()) {
@@ -3917,10 +3981,10 @@ export async function filterCatalogFromDb(input: {
 
   const orderBy =
     input.sort === 'rating'
-      ? 'ORDER BY rating DESC, popularity_score DESC, updated_at DESC'
+      ? `ORDER BY rating DESC, (CASE WHEN LOWER(status) = 'completed' THEN 1 ELSE 0 END) DESC, chapter_count DESC, (CASE WHEN LENGTH(COALESCE(description, '')) >= 28 THEN 1 ELSE 0 END) DESC, popularity_score DESC, title ASC`
       : input.sort === 'newest'
-      ? 'ORDER BY updated_at DESC, popularity_score DESC'
-      : 'ORDER BY popularity_score DESC, rating DESC, updated_at DESC';
+      ? `ORDER BY COALESCE(NULLIF(drama_json->>'updateTime',''), NULLIF(drama_json->>'publishTime',''), NULLIF(drama_json->>'releaseTime',''), to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) DESC, (CASE WHEN LOWER(status) = 'ongoing' THEN 1 ELSE 0 END) DESC, updated_at DESC, chapter_count ASC, popularity_score DESC`
+      : `ORDER BY popularity_score DESC, rating DESC, chapter_count DESC, updated_at DESC`;
 
   const safeLimit = Math.min(120, Math.max(1, Math.floor(input.limit || 24)));
   const safeOffset = Math.max(0, Math.floor(input.offset || 0));
@@ -3935,9 +3999,11 @@ export async function filterCatalogFromDb(input: {
     slug: string;
     status: string;
     rating: string | number;
+    popularity_score: string | number;
+    updated_at: string | Date;
     total_count: string;
   }>(
-    `SELECT drama_json, slug, status, rating, COUNT(*) OVER()::text AS total_count
+    `SELECT drama_json, slug, status, rating, popularity_score, updated_at, COUNT(*) OVER()::text AS total_count
      FROM drama_catalog
      ${whereClause}
      ${orderBy}
@@ -3965,10 +4031,18 @@ export async function filterCatalogFromDb(input: {
         provider,
       });
       const numericRating = Number(r.rating);
+      const numericPopularity = Number(r.popularity_score);
+      const parsedUpdatedAt = r.updated_at ? new Date(r.updated_at).getTime() : NaN;
       return {
         ...json,
         slug: canonicalSlug,
         status: r.status,
+        ...(Number.isFinite(numericPopularity) && numericPopularity > 0
+          ? { popularityScore: numericPopularity }
+          : {}),
+        ...(Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt > 0 && !json.updatedAt
+          ? { updatedAt: parsedUpdatedAt }
+          : {}),
         ...(Number.isFinite(numericRating) && numericRating > 0
           ? { rating: numericRating }
           : {}),

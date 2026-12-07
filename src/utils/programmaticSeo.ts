@@ -1,3 +1,128 @@
+import type { ProviderName } from '../types/drama';
+
+export const ANIME_ONLY_PROVIDERS: ProviderName[] = [
+  'Bstation',
+  'Anichin',
+  'DonghuaQueen',
+  'Samehadaku',
+  'AnimeX',
+];
+
+export const KOREAN_DRAMA_PROVIDERS: ProviderName[] = [
+  'DrakorID',
+  'Vigloo',
+  'DramaQueen',
+];
+
+export const KOREAN_KEYWORDS: string[] = [
+  'korea',
+  'korean',
+  'k-drama',
+  'kdrama',
+  'drakor',
+  'seoul',
+  'joseon',
+  'busan',
+  'chaebol',
+];
+
+export const CHINESE_DRAMA_PROVIDERS: ProviderName[] = [
+  'DrachinReborn',
+  'DramaBoxV2',
+  'MeloLoV2',
+  'NetShort',
+  'WeTV',
+  'AnyReel',
+  'GoodShort',
+  'FreeReels',
+  'FlickReels',
+  'DramaWave',
+  'ShortMaxV2',
+  'ReelShortV2',
+  'iQIYI',
+  'HuangDou',
+  'DynastyShorts',
+  'PetaDrama',
+  'DramaOra',
+  'MeloShort',
+  'RadReels',
+  'DramaVerse',
+  'KalosTV',
+  'StardustTV',
+  'StarShort',
+  'DramaBite',
+  'LoveShots',
+  'MyDrama',
+  'ShotShort',
+  'MoboReels',
+  'BlinkDrama',
+  'CubeTV',
+  'FlareFlow',
+  'FunDrama',
+  'FreeShort',
+  'ToonShort',
+  'HappyShort',
+  'DramaDash',
+  'StoryReelV2',
+  'VibeShortV2',
+  'FlexTV',
+  'DotDrama',
+  'iDramaV2',
+  'JoyReels',
+  'SodaReels',
+  'BonusTV',
+  'AudioToon',
+  'Playlet',
+  'MomeShort',
+  'StoReel',
+  'MyMuse',
+  'MoreShort',
+  'DramaRush',
+  'Shortswave',
+  'Relala',
+  'SixthShort',
+  'SnackShort',
+  'Soreel',
+  'StarReel',
+  'StoryGo',
+  'MiniShort',
+  'Shorten',
+  'Velolo',
+  'ReelPine',
+  'DramaShorts',
+  'TallFlix',
+  'Qlax',
+  'ZebraShort',
+  'ReelLife',
+  'WinkNovel',
+];
+
+export const SHORT_FILM_PROVIDERS: ProviderName[] = [
+  'iQIYI',
+  'JoyReels',
+  'LupaCine',
+  'LuziCine',
+  'Ansflix',
+  'Shortical',
+  'MicroDrama',
+  'MiniShort',
+  'DramaShorts',
+  'TallFlix',
+  'Playlet',
+  'DramaBite',
+  'ReelLife',
+  'DramaBoxV2',
+  'NetShort',
+  'FreeShort',
+];
+
+export type LandingSpecialFeedKind =
+  | 'korean'
+  | 'chinese'
+  | 'film'
+  | 'synopsis'
+  | 'drama';
+
 export interface ProgrammaticFaqItem {
   q: string;
   a: string;
@@ -20,6 +145,11 @@ export interface ProgrammaticLandingConfig {
     status?: 'all' | 'Ongoing' | 'Completed';
     sort?: 'popular' | 'rating' | 'newest';
     q?: string;
+    providers?: ProviderName[];
+    excludeProviders?: ProviderName[];
+    keywordsAny?: string[];
+    specialFeedKind?: LandingSpecialFeedKind;
+    requireSynopsis?: boolean;
   };
   searchFallbackQuery: string;
   relatedSlugs: Array<{ path: string; label: string }>;
@@ -53,6 +183,11 @@ export interface CuratedLandingPreset {
   status?: 'all' | 'Ongoing' | 'Completed';
   sort?: 'popular' | 'rating' | 'newest';
   q?: string;
+  providers?: ProviderName[];
+  excludeProviders?: ProviderName[];
+  keywordsAny?: string[];
+  specialFeedKind?: LandingSpecialFeedKind;
+  requireSynopsis?: boolean;
   searchFallbackQuery: string;
   keywords: string[];
 }
@@ -337,7 +472,9 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Discover Drama China Terbaru featuring daily Chinese vertical short dramas, contract marriages, and hidden billionaire twists in HD.',
     sort: 'newest',
-    q: 'China',
+    providers: CHINESE_DRAMA_PROVIDERS,
+    excludeProviders: ['DrakorID', 'Vigloo', 'DramaQueen', ...ANIME_ONLY_PROVIDERS],
+    specialFeedKind: 'chinese',
     searchFallbackQuery: 'CEO',
     keywords: [
       'drama china terbaru',
@@ -364,8 +501,11 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Watch Drama Korea Terbaru with crisp vertical framing, fast-paced romance, and emotional K-drama mini-series updated daily.',
     sort: 'newest',
-    q: 'Korea',
-    searchFallbackQuery: 'Romance',
+    providers: KOREAN_DRAMA_PROVIDERS,
+    excludeProviders: ['DramaBoxV2', 'DrachinReborn', ...ANIME_ONLY_PROVIDERS],
+    keywordsAny: KOREAN_KEYWORDS,
+    specialFeedKind: 'korean',
+    searchFallbackQuery: 'Korea',
     keywords: [
       'drama korea terbaru',
       'streaming drama korea terbaru sub indo',
@@ -391,6 +531,10 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Stream Nonton Film Pendek Online instantly in crisp vertical theater or full-screen cinema mode with multi-language subtitles.',
     sort: 'popular',
+    providers: SHORT_FILM_PROVIDERS,
+    excludeProviders: ANIME_ONLY_PROVIDERS,
+    keywordsAny: ['film', 'movie', 'short film', 'film pendek', 'mini-movie', 'cinema'],
+    specialFeedKind: 'film',
     searchFallbackQuery: 'Love',
     keywords: [
       'nonton film pendek online',
@@ -417,6 +561,9 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Explore Sinopsis Drama Pendek with concise story overviews, verified episode counts, and direct links to every episode.',
     sort: 'popular',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
+    requireSynopsis: true,
+    specialFeedKind: 'synopsis',
     searchFallbackQuery: 'Romance',
     keywords: [
       'sinopsis drama pendek',
@@ -443,6 +590,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Browse Drama Romantis Pendek packed with heartfelt reunions, contract marriages, and sweet romance mini-series in HD.',
     genre: 'Romance',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
+    keywordsAny: ['romance', 'romantis', 'love', 'cinta', 'marriage', 'nikah', 'bride', 'husband', 'wife', 'sweet', 'kiss', 'crush'],
     sort: 'popular',
     searchFallbackQuery: 'Romance',
     keywords: [
@@ -470,6 +619,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Experience Drama Balas Dendam Pendek filled with rebirth second chances, poetic justice, and high-stakes family rivalries.',
     genre: 'Revenge',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
+    keywordsAny: ['revenge', 'dendam', 'rebirth', 'reborn', 'betrayal', 'pengkhianatan', 'karma', 'payback', 'heiress', 'divorce', 'secret', 'tycoon'],
     sort: 'popular',
     searchFallbackQuery: 'Revenge',
     keywords: [
@@ -497,6 +648,7 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Stream Nonton Drama Tanpa Iklan with seamless auto-next episodes, fast CDN playback, and crisp HD picture quality.',
     status: 'Completed',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
     sort: 'popular',
     searchFallbackQuery: 'Complete',
     keywords: [
@@ -524,6 +676,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Stay updated with Daftar Drama Terbaru indexing fresh vertical series arrivals, episode counts, and instant HD playback.',
     sort: 'newest',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
+    specialFeedKind: 'drama',
     searchFallbackQuery: 'Love',
     keywords: [
       'daftar drama terbaru',
@@ -550,6 +704,7 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Welcome to LayarDrama—explore curated vertical short dramas, trending Asian series, and multi-provider HD streaming in one hub.',
     sort: 'popular',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
     searchFallbackQuery: 'CEO',
     keywords: [
       'layardrama',
@@ -576,6 +731,7 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Watch short dramas online with instant 9:16 mobile-first streaming, completed bingeable seasons, and clean multi-language subtitles.',
     sort: 'popular',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
     searchFallbackQuery: 'Love',
     keywords: [
       'watch short dramas online',
@@ -602,6 +758,8 @@ export const KEYWORD_SUBMENU_PAGES: CuratedLandingPreset[] = [
     intro:
       'Explore Asian Short Drama Sub Indo bringing together popular Chinese, Korean, and regional vertical dramas with crisp Indonesian subtitles.',
     sort: 'popular',
+    excludeProviders: ANIME_ONLY_PROVIDERS,
+    specialFeedKind: 'drama',
     searchFallbackQuery: 'Romance',
     keywords: [
       'asian short drama sub indo',
@@ -1000,6 +1158,11 @@ export function resolveProgrammaticLanding(
           status: exactPreset.status || 'all',
           sort: tagSort,
           q: exactPreset.q || exactPreset.searchFallbackQuery,
+          providers: exactPreset.providers,
+          excludeProviders: exactPreset.excludeProviders,
+          keywordsAny: exactPreset.keywordsAny,
+          specialFeedKind: exactPreset.specialFeedKind,
+          requireSynopsis: exactPreset.requireSynopsis,
         },
         searchFallbackQuery: exactPreset.searchFallbackQuery,
         relatedSlugs: related,
@@ -1065,6 +1228,11 @@ export function resolveProgrammaticLanding(
           status: exactPreset.status || 'all',
           sort: exactPreset.sort || 'popular',
           q: exactPreset.q,
+          providers: exactPreset.providers,
+          excludeProviders: exactPreset.excludeProviders,
+          keywordsAny: exactPreset.keywordsAny,
+          specialFeedKind: exactPreset.specialFeedKind,
+          requireSynopsis: exactPreset.requireSynopsis,
         },
         searchFallbackQuery: exactPreset.searchFallbackQuery,
         relatedSlugs: related,
@@ -1120,6 +1288,11 @@ export function resolveProgrammaticLanding(
         status: exactPreset.status || 'all',
         sort: exactPreset.sort || 'popular',
         q: exactPreset.q,
+        providers: exactPreset.providers,
+        excludeProviders: exactPreset.excludeProviders,
+        keywordsAny: exactPreset.keywordsAny,
+        specialFeedKind: exactPreset.specialFeedKind,
+        requireSynopsis: exactPreset.requireSynopsis,
       },
       searchFallbackQuery: exactPreset.searchFallbackQuery,
       relatedSlugs: related,
@@ -1296,3 +1469,321 @@ export function resolveProgrammaticLanding(
     faqs: buildDynamicFaqs(readableLabel, 'genre', lang),
   };
 }
+
+export interface SortableLandingCandidate {
+  bookId?: string;
+  id?: string;
+  title?: string;
+  bookName?: string;
+  description?: string;
+  introduction?: string;
+  provider?: string;
+  tags?: string[];
+  genres?: string[];
+  status?: string;
+  corner?: string;
+  chapterCount?: number;
+  episodes?: number;
+  rating?: number | string;
+  playCount?: string | number;
+  popularityScore?: number;
+  popularity_score?: number;
+  dailyViews?: number;
+  totalViews?: number;
+  rank?: number;
+  isVip?: boolean;
+  updatedAt?: number | string;
+  updateTime?: number | string;
+  publishTime?: number | string;
+  releaseTime?: number | string;
+}
+
+export function deriveLandingDramaStatus(
+  item: SortableLandingCandidate
+): 'Completed' | 'Ongoing' {
+  const rawStatus = String(item.status || '').trim().toLowerCase();
+  if (rawStatus === 'completed') return 'Completed';
+  if (rawStatus === 'ongoing') return 'Ongoing';
+
+  const cornerAndTags = `${item.corner || ''} ${
+    Array.isArray(item.tags) ? item.tags.join(' ') : ''
+  }`.toLowerCase();
+  if (/\b(?:completed|tamat|finished|full\s*episode)\b/i.test(cornerAndTags)) {
+    return 'Completed';
+  }
+  if (/\b(?:ongoing|updating)\b/i.test(cornerAndTags)) {
+    return 'Ongoing';
+  }
+  const eps = Number(item.chapterCount ?? item.episodes) || 0;
+  return eps >= 20 ? 'Completed' : 'Ongoing';
+}
+
+function parsePlayCountScore(raw?: string | number, rank?: number): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw;
+  }
+  const s = String(raw || '').trim().toUpperCase();
+  let score = 0;
+  const match = s.match(/([\d.]+)\s*([KMB])?/);
+  if (match) {
+    const base = parseFloat(match[1]) || 0;
+    const suffix = match[2];
+    if (suffix === 'B') score = Math.round(base * 1_000_000_000);
+    else if (suffix === 'M') score = Math.round(base * 1_000_000);
+    else if (suffix === 'K') score = Math.round(base * 1_000);
+    else score = Math.round(base);
+  }
+  if (score <= 0 && typeof rank === 'number' && rank > 0) {
+    score = Math.max(10_000, 1_500_000 - rank * 25_000);
+  }
+  return score;
+}
+
+function parseTimestampMs(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw < 1e11 ? raw * 1000 : raw;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim();
+    if (/^\d{10,13}$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return n < 1e11 ? n * 1000 : n;
+    }
+    const parsed = Date.parse(trimmed);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return 0;
+}
+
+function isGenericBoilerplateSynopsis(rawDesc: string): boolean {
+  const s = rawDesc.trim();
+  if (s.length < 28) return true;
+  return /^(?:Watch free .+ in vertical HD theater mode|Tonton gratis .+ dalam mode teater HD vertikal|在 LayarDrama 免费观看|Xem miễn phí .+ chất lượng HD)/i.test(
+    s
+  );
+}
+
+export function matchesLandingCategoryItem(
+  item: SortableLandingCandidate,
+  landing: ProgrammaticLandingConfig,
+  strictCategory = false
+): boolean {
+  const provider = String(item.provider || '').trim();
+  const providerLower = provider.toLowerCase();
+
+  const excludeSet = new Set(
+    (landing.filter.excludeProviders || []).map((p) => p.toLowerCase())
+  );
+  if (providerLower && excludeSet.has(providerLower)) {
+    return false;
+  }
+
+  const title = String(item.title ?? item.bookName ?? '').trim();
+  const desc = String(item.description ?? item.introduction ?? '').trim();
+  const tagList = [
+    ...(Array.isArray(item.tags) ? item.tags : []),
+    ...(Array.isArray(item.genres) ? item.genres : []),
+  ];
+  const hay = `${title} ${desc} ${tagList.join(' ')} ${item.corner || ''}`.toLowerCase();
+
+  const includeProviders = new Set(
+    (landing.filter.providers || []).map((p) => p.toLowerCase())
+  );
+  const kwList = (landing.filter.keywordsAny || []).map((k) => k.toLowerCase());
+
+  if (landing.filter.specialFeedKind === 'korean') {
+    const isKoreanProv = includeProviders.has(providerLower);
+    const hasKoreanKw = kwList.some((kw) => hay.includes(kw));
+    if (!isKoreanProv && !hasKoreanKw) return false;
+  } else if (landing.filter.specialFeedKind === 'chinese') {
+    if (includeProviders.size > 0 && providerLower && !includeProviders.has(providerLower)) {
+      if (kwList.length === 0 || !kwList.some((kw) => hay.includes(kw))) {
+        return false;
+      }
+    }
+  } else if (landing.filter.specialFeedKind === 'film') {
+    if (strictCategory) {
+      const isFilmProv = includeProviders.has(providerLower);
+      const hasFilmKw = kwList.some((kw) => hay.includes(kw));
+      if (!isFilmProv && !hasFilmKw) return false;
+    }
+  } else if (landing.filter.requireSynopsis) {
+    if (strictCategory && isGenericBoilerplateSynopsis(desc)) {
+      return false;
+    }
+  } else if (includeProviders.size > 0 && strictCategory) {
+    if (!includeProviders.has(providerLower)) return false;
+  }
+
+  if (landing.filter.genre) {
+    const gLower = landing.filter.genre.toLowerCase();
+    const matchesGenre =
+      hay.includes(gLower) || kwList.some((kw) => hay.includes(kw));
+    if (!matchesGenre) return false;
+  }
+
+  if (landing.filter.q && strictCategory) {
+    const qLower = landing.filter.q.toLowerCase();
+    if (!hay.includes(qLower) && !kwList.some((kw) => hay.includes(kw))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function sortLandingItems<T extends SortableLandingCandidate>(
+  items: T[],
+  sort: 'popular' | 'rating' | 'newest' | string = 'popular',
+  landing?: ProgrammaticLandingConfig
+): T[] {
+  const list = [...items];
+  const isFilmFeed = landing?.filter.specialFeedKind === 'film';
+  const isSynopsisFeed = landing?.filter.specialFeedKind === 'synopsis';
+  const filmKeywords = new Set(['film', 'movie', 'short film', 'film pendek', 'mini-movie']);
+
+  const getPopularity = (d: T): number => {
+    const views = (Number(d.totalViews) || 0) + (Number(d.dailyViews) || 0) * 10;
+    const score =
+      Number(d.popularityScore ?? d.popularity_score) ||
+      parsePlayCountScore(d.playCount, d.rank);
+    const rankBoost =
+      typeof d.rank === 'number' && d.rank > 0 ? Math.max(0, 2000 - d.rank * 20) : 0;
+    return views * 100 + score + rankBoost;
+  };
+
+  const getRatingSortKey = (d: T): number => {
+    const explicitRating = Number(d.rating);
+    const validRating =
+      Number.isFinite(explicitRating) && explicitRating > 0
+        ? Math.min(5, explicitRating)
+        : 0;
+    const isCompleted = deriveLandingDramaStatus(d) === 'Completed';
+    const eps = Math.max(1, Number(d.chapterCount ?? d.episodes) || 1);
+    const desc = String(d.description ?? d.introduction ?? '');
+    const richDesc = !isGenericBoilerplateSynopsis(desc) ? 1 : 0;
+    const popBonus = Math.min(999, Math.floor(getPopularity(d) / 10_000));
+    return (
+      Math.round(validRating * 10_000_000) +
+      (isCompleted ? 1_000_000 : 0) +
+      Math.min(eps, 300) * 2_000 +
+      richDesc * 15_000 +
+      (d.isVip ? 5_000 : 0) +
+      popBonus
+    );
+  };
+
+  const getNewestSortKey = (d: T): number => {
+    const ts =
+      parseTimestampMs(d.updateTime) ||
+      parseTimestampMs(d.publishTime) ||
+      parseTimestampMs(d.releaseTime) ||
+      parseTimestampMs(d.updatedAt);
+    const tagsAndCorner = `${d.corner || ''} ${
+      Array.isArray(d.tags) ? d.tags.join(' ') : ''
+    }`.toLowerCase();
+    const isExplicitNew = /\b(?:new|terbaru|latest|update|baru)\b/i.test(tagsAndCorner)
+      ? 1
+      : 0;
+    const isOngoing = deriveLandingDramaStatus(d) === 'Ongoing' ? 1 : 0;
+    const numericId = Number(String(d.bookId ?? d.id ?? '').replace(/\D+/g, '').slice(-9)) || 0;
+    return (
+      Math.floor(ts / 1000) * 100 +
+      isExplicitNew * 50_000 +
+      isOngoing * 10_000 +
+      Math.min(9_999, numericId % 10_000)
+    );
+  };
+
+  const getCategoryRelevanceBoost = (d: T): number => {
+    if (isFilmFeed) {
+      const hay = `${d.title || ''} ${
+        Array.isArray(d.tags) ? d.tags.join(' ') : ''
+      } ${d.provider || ''}`.toLowerCase();
+      let boost = 0;
+      for (const kw of filmKeywords) {
+        if (hay.includes(kw)) boost += 1;
+      }
+      if (d.provider === 'iQIYI' || d.provider === 'JoyReels') boost += 1;
+      return boost;
+    }
+    if (isSynopsisFeed) {
+      const desc = String(d.description ?? d.introduction ?? '');
+      return isGenericBoilerplateSynopsis(desc) ? 0 : Math.min(400, desc.length);
+    }
+    return 0;
+  };
+
+  list.sort((a, b) => {
+    if (isFilmFeed || isSynopsisFeed) {
+      const relDiff = getCategoryRelevanceBoost(b) - getCategoryRelevanceBoost(a);
+      if (isFilmFeed && relDiff !== 0) return relDiff;
+    }
+
+    if (sort === 'rating') {
+      const diff = getRatingSortKey(b) - getRatingSortKey(a);
+      if (diff !== 0) return diff;
+    } else if (sort === 'newest') {
+      const diff = getNewestSortKey(b) - getNewestSortKey(a);
+      if (diff !== 0) return diff;
+      const epsDiff =
+        (Number(a.chapterCount ?? a.episodes) || 1) -
+        (Number(b.chapterCount ?? b.episodes) || 1);
+      if (epsDiff !== 0) return epsDiff;
+    } else {
+      const diff = getPopularity(b) - getPopularity(a);
+      if (diff !== 0) return diff;
+    }
+
+    return String(a.title ?? a.bookName ?? '').localeCompare(
+      String(b.title ?? b.bookName ?? '')
+    );
+  });
+
+  return list;
+}
+
+export function filterAndSortLandingItems<T extends SortableLandingCandidate>(
+  items: T[],
+  landing: ProgrammaticLandingConfig,
+  options: {
+    status?: string;
+    sort?: string;
+    strictCategory?: boolean;
+  } = {}
+): T[] {
+  const statusTarget = String(options.status || landing.filter.status || 'all').toLowerCase();
+  const sortTarget = options.sort || landing.filter.sort || 'popular';
+  const strictCategory =
+    options.strictCategory ??
+    Boolean(
+      landing.filter.specialFeedKind === 'korean' ||
+        landing.filter.specialFeedKind === 'chinese' ||
+        landing.filter.genre
+    );
+
+  const categoryMatched = items.filter((item) =>
+    matchesLandingCategoryItem(item, landing, strictCategory)
+  );
+  const categoryPool =
+    categoryMatched.length > 0 || strictCategory
+      ? categoryMatched
+      : items.filter((item) => {
+          const prov = String(item.provider || '').toLowerCase();
+          return !(landing.filter.excludeProviders || []).some(
+            (ex) => ex.toLowerCase() === prov
+          );
+        });
+
+  const statusFiltered =
+    statusTarget === 'completed' || statusTarget === 'ongoing'
+      ? categoryPool.filter(
+          (item) => deriveLandingDramaStatus(item).toLowerCase() === statusTarget
+        )
+      : categoryPool;
+
+  return sortLandingItems(statusFiltered, sortTarget, landing);
+}
+

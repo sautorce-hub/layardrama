@@ -17,12 +17,29 @@ import {
   formatCanonicalDate,
   getLocalizedSubMenuLabel,
 } from '../i18n/helpers';
-import { searchAllProviders } from '../services/dramaProviders';
+import {
+  ansflixProvider,
+  drachinRebornProvider,
+  drakorIdProvider,
+  dramaBoxV2Provider,
+  dramaQueenProvider,
+  iqiyiProvider,
+  joyReelsProvider,
+  lupaCineProvider,
+  luziCineProvider,
+  meloLoV2Provider,
+  netShortProvider,
+  searchAllProviders,
+  viglooProvider,
+  weTvProvider,
+} from '../services/dramaProviders';
 import {
   CURATED_PROGRAMMATIC_PAGES,
   PRIMARY_SUBMENU_PAGES,
   PRIMARY_SUBMENU_SLUG_SET,
+  filterAndSortLandingItems,
   resolveProgrammaticLanding,
+  sortLandingItems,
 } from '../utils/programmaticSeo';
 import { getDramaPath, syncProgrammaticLandingSeo } from '../utils/seo';
 import type { DramaItem } from '../types/drama';
@@ -38,6 +55,41 @@ interface SeoLandingPageProps {
   onSelectDrama: (drama: DramaItem) => void;
   onQuickPlay: (drama: DramaItem) => void;
   onToggleMyList: (drama: DramaItem) => void;
+}
+
+function withCategoryTags(items: DramaItem[], extraTags: string[]): DramaItem[] {
+  if (extraTags.length === 0) return items;
+  return items.map((item) => {
+    const existing = Array.isArray(item.tags) ? item.tags : [];
+    const existingLower = new Set(existing.map((tag) => tag.toLowerCase()));
+    const additions = extraTags.filter((tag) => !existingLower.has(tag.toLowerCase()));
+    if (additions.length === 0) return item;
+    return {
+      ...item,
+      tags: [...existing, ...additions],
+    };
+  });
+}
+
+async function settleProviderItems(
+  requests: Promise<{ items: DramaItem[] }>[],
+  extraTags: string[] = []
+): Promise<DramaItem[]> {
+  const settled = await Promise.allSettled(requests);
+  const out: DramaItem[] = [];
+  const seen = new Set<string>();
+  for (const result of settled) {
+    if (result.status !== 'fulfilled') continue;
+    const tagged = withCategoryTags(result.value.items || [], extraTags);
+    for (const item of tagged) {
+      if (!item?.bookId || !item?.title) continue;
+      const key = `${item.provider}:${item.bookId}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
@@ -89,12 +141,106 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         ? Number(new URLSearchParams(window.location.search).get('page'))
         : 1;
     setPage(Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1);
-  }, [landing]);
+    // Reset filters/pagination only when navigating to a different landing route
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, basePath, modifier]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setLiveFallbackItems([]);
+
+    const fetchCatalogFilterFallback = async (): Promise<DramaItem[]> => {
+      try {
+        const filterQs = new URLSearchParams({
+          limit: '36',
+          status: statusFilter,
+          sort: sortBy,
+        });
+        if (landing.filter.genre) {
+          filterQs.set('genre', landing.filter.genre);
+        }
+        const cr = await fetch(`/api/catalog/filter?${filterQs.toString()}`);
+        if (!cr.ok) return [];
+        const cdata = (await cr.json()) as { ok?: boolean; items?: DramaItem[] } | null;
+        return Array.isArray(cdata?.items) ? cdata.items : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const fetchClientCategoryFallback = async (): Promise<DramaItem[]> => {
+      const kind = landing.filter.specialFeedKind;
+
+      if (kind === 'korean') {
+        const koreanItems = await settleProviderItems(
+          [
+            drakorIdProvider.fetchNewReleases(1),
+            drakorIdProvider.fetchRanking(1),
+            drakorIdProvider.fetchForYou(1),
+            viglooProvider.fetchRanking(1),
+            viglooProvider.fetchForYou(1),
+            dramaQueenProvider.fetchNewReleases(1),
+            dramaQueenProvider.fetchRanking(1),
+            iqiyiProvider.fetchKdrama(1),
+          ],
+          ['K-Drama', 'Korea']
+        );
+        if (koreanItems.length > 0) {
+          return koreanItems;
+        }
+        const filteredCatalog = await fetchCatalogFilterFallback();
+        return filterAndSortLandingItems(filteredCatalog, landing, {
+          status: 'all',
+          sort: sortBy,
+          strictCategory: true,
+        });
+      }
+
+      if (kind === 'film') {
+        const filmItems = await settleProviderItems(
+          [
+            iqiyiProvider.fetchFilm(1),
+            joyReelsProvider.fetchFilm(1),
+            lupaCineProvider.fetchForYou(1),
+            luziCineProvider.fetchForYou(1),
+            ansflixProvider.fetchForYou(1),
+          ],
+          ['Short Film', 'Film']
+        );
+        if (filmItems.length > 0) {
+          return filmItems;
+        }
+      }
+
+      if (kind === 'chinese') {
+        const chineseItems = await settleProviderItems(
+          [
+            drachinRebornProvider.fetchNewReleases(1),
+            drachinRebornProvider.fetchRanking(1),
+            dramaBoxV2Provider.fetchNewReleases(1),
+            meloLoV2Provider.fetchNewReleases(1),
+            netShortProvider.fetchNewReleases(1),
+            weTvProvider.fetchNewReleases(1),
+          ],
+          ['C-Drama', 'China']
+        );
+        if (chineseItems.length > 0) {
+          return chineseItems;
+        }
+      }
+
+      try {
+        const res = await searchAllProviders(landing.searchFallbackQuery, 1, 'All');
+        if (res.items.length > 0) {
+          return res.items;
+        }
+      } catch {
+        // fall through to catalog endpoint
+      }
+
+      return fetchCatalogFilterFallback();
+    };
 
     const qs = new URLSearchParams({
       slug,
@@ -103,6 +249,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
       sort: sortBy,
       limit: String(pageSize),
       page: String(page),
+      lang: language,
     });
     if (modifier) qs.set('modifier', modifier);
 
@@ -119,58 +266,20 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         );
 
         if (page === 1 && rows.length < 8) {
-          void searchAllProviders(landing.searchFallbackQuery, 1, 'All')
-            .then((res) => {
-              if (!cancelled && res.items.length > 0) {
-                setLiveFallbackItems(res.items);
-                return;
-              }
-              return fetch(`/api/catalog/filter?limit=24&sort=${encodeURIComponent(sortBy)}`)
-                .then((cr) => (cr.ok ? cr.json() : null))
-                .then((cdata: { ok?: boolean; items?: DramaItem[] } | null) => {
-                  if (!cancelled && Array.isArray(cdata?.items) && cdata.items.length > 0) {
-                    setLiveFallbackItems(cdata.items);
-                  }
-                });
-            })
-            .catch(() => {
-              void fetch(`/api/catalog/filter?limit=24&sort=${encodeURIComponent(sortBy)}`)
-                .then((cr) => (cr.ok ? cr.json() : null))
-                .then((cdata: { ok?: boolean; items?: DramaItem[] } | null) => {
-                  if (!cancelled && Array.isArray(cdata?.items) && cdata.items.length > 0) {
-                    setLiveFallbackItems(cdata.items);
-                  }
-                })
-                .catch(() => {});
-            });
+          void fetchClientCategoryFallback().then((fallback) => {
+            if (!cancelled && fallback.length > 0) {
+              setLiveFallbackItems(fallback);
+            }
+          });
         }
       })
       .catch(() => {
         if (cancelled) return;
-        void searchAllProviders(landing.searchFallbackQuery, 1, 'All')
-          .then((res) => {
-            if (!cancelled && res.items.length > 0) {
-              setLiveFallbackItems(res.items);
-              return;
-            }
-            return fetch(`/api/catalog/filter?limit=24&sort=${encodeURIComponent(sortBy)}`)
-              .then((cr) => (cr.ok ? cr.json() : null))
-              .then((cdata: { ok?: boolean; items?: DramaItem[] } | null) => {
-                if (!cancelled && Array.isArray(cdata?.items) && cdata.items.length > 0) {
-                  setLiveFallbackItems(cdata.items);
-                }
-              });
-          })
-          .catch(() => {
-            void fetch(`/api/catalog/filter?limit=24&sort=${encodeURIComponent(sortBy)}`)
-              .then((cr) => (cr.ok ? cr.json() : null))
-              .then((cdata: { ok?: boolean; items?: DramaItem[] } | null) => {
-                if (!cancelled && Array.isArray(cdata?.items) && cdata.items.length > 0) {
-                  setLiveFallbackItems(cdata.items);
-                }
-              })
-              .catch(() => {});
-          });
+        void fetchClientCategoryFallback().then((fallback) => {
+          if (!cancelled && fallback.length > 0) {
+            setLiveFallbackItems(fallback);
+          }
+        });
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -179,29 +288,12 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [slug, modifier, basePath, statusFilter, sortBy, page, landing.searchFallbackQuery]);
+  }, [slug, modifier, basePath, statusFilter, sortBy, page, language, landing]);
 
   const combinedItems = useMemo(() => {
     if (page > 1) {
       return dbItems;
     }
-    const queryLower = (landing.filter.genre || landing.searchFallbackQuery).toLowerCase();
-    const queryTokens = landing.searchFallbackQuery
-      .toLowerCase()
-      .split(/\s+/)
-      .map((tok) => tok.trim())
-      .filter((tok) => tok.length >= 4);
-    const statusPool = localPool.filter(
-      (d) => statusFilter === 'all' || !d.status || d.status === statusFilter
-    );
-    const localMatches = statusPool.filter((d) => {
-      const tagText = Array.isArray(d.tags) ? d.tags.join(' ') : '';
-      const hay = `${d.title || ''} ${d.description || ''} ${tagText}`.toLowerCase();
-      return (
-        hay.includes(queryLower) ||
-        queryTokens.some((tok) => hay.includes(tok))
-      );
-    });
 
     const merged: DramaItem[] = [];
     const seenIds = new Set<string>();
@@ -223,14 +315,34 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
         }
       }
     };
+
     pushList(dbItems);
     pushList(liveFallbackItems);
-    pushList(localMatches);
-    if (merged.length === 0 && statusFilter === 'all') {
-      pushList(localPool.slice(0, 24));
+    pushList(localPool);
+
+    const filtered = filterAndSortLandingItems(merged, landing, {
+      status: statusFilter,
+      sort: sortBy,
+    });
+
+    if (
+      filtered.length === 0 &&
+      statusFilter === 'all' &&
+      landing.filter.specialFeedKind !== 'korean' &&
+      landing.filter.specialFeedKind !== 'chinese' &&
+      !landing.filter.genre
+    ) {
+      const excludeSet = new Set(
+        (landing.filter.excludeProviders || []).map((p) => p.toLowerCase())
+      );
+      const emergencyPool = localPool
+        .filter((d) => !excludeSet.has(String(d.provider || '').toLowerCase()))
+        .slice(0, 24);
+      return sortLandingItems(emergencyPool, sortBy, landing);
     }
-    return merged;
-  }, [dbItems, liveFallbackItems, localPool, landing, statusFilter, page]);
+
+    return filtered;
+  }, [dbItems, liveFallbackItems, localPool, landing, statusFilter, sortBy, page]);
 
   const totalPages = Math.max(1, Math.ceil(Math.max(totalItems, combinedItems.length) / pageSize));
   const buildPagePath = (targetPage: number) =>
@@ -295,8 +407,9 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 <Tag className="w-3.5 h-3.5" />
                 <span>{landing.routeKindLabel}</span>
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums text-[#A1A1AA]">
+                <span className="inline-flex items-center gap-1.5 tabular-nums text-[#A1A1AA]">
                   {combinedItems.length} {t.subMenu.seriesAvailable}
+                  {loading && <Loader2 className="w-3 h-3 animate-spin text-violet-300" />}
                 </span>
                 <span aria-hidden="true">·</span>
                 <time
@@ -349,6 +462,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 <button
                   key={st.id}
                   type="button"
+                  aria-pressed={statusFilter === st.id}
                   onClick={() => {
                     setStatusFilter(st.id);
                     setPage(1);
@@ -390,6 +504,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                   <button
                     key={s.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       setSortBy(s.id);
                       setPage(1);
@@ -493,6 +608,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                   onClick={() => {
                     setStatusFilter('all');
                     setSortBy('popular');
+                    setPage(1);
                   }}
                   className="px-4 py-2 min-h-[40px] rounded-full cd-accent-bg text-xs font-semibold text-white transition-colors"
                 >
@@ -518,7 +634,11 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="flex flex-nowrap gap-2.5 overflow-x-auto snap-x snap-mandatory scrollbar-none scroll-smooth overscroll-x-contain -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 sm:gap-5 sm:overflow-visible">
+            <div
+              className={`flex flex-nowrap gap-2.5 overflow-x-auto snap-x snap-mandatory scrollbar-none scroll-smooth overscroll-x-contain -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 sm:gap-5 sm:overflow-visible transition-opacity duration-200 ${
+                loading ? 'opacity-70' : 'opacity-100'
+              }`}
+            >
               {combinedItems.map((drama) => (
                 <DramaCard
                   key={`${drama.provider}:${drama.bookId}`}

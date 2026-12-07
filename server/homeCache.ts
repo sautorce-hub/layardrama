@@ -98,6 +98,12 @@ const memoryApiCache = new Map<
   { statusCode: number; payloadJson: string; updatedAt: number; expiresAt: number }
 >();
 
+const specializedCategoryCache = new Map<
+  string,
+  { items: CachedDramaItem[]; expiresAt: number }
+>();
+const SPECIALIZED_CATEGORY_TTL_MS = 10 * 60 * 1000;
+
 const inFlightHomeBuilds = new Map<string, Promise<HomeCatalogPayload>>();
 const inFlightApiRevalidations = new Set<string>();
 const recentIndexedBySlug = new Map<string, CachedDramaItem>();
@@ -651,8 +657,36 @@ function normalizeDrama(
     Boolean(raw.isVip) ||
     cornerText.toLowerCase().includes('vip');
 
+  const rawStatusStr = cleanText(raw.status).toLowerCase();
   const status: 'Ongoing' | 'Completed' =
-    chapterCount >= 20 ? 'Completed' : 'Ongoing';
+    rawStatusStr === 'completed' || /\b(?:completed|tamat|finished)\b/i.test(`${cornerText} ${tags.join(' ')}`)
+      ? 'Completed'
+      : rawStatusStr === 'ongoing' || /\b(?:ongoing|updating)\b/i.test(`${cornerText} ${tags.join(' ')}`)
+      ? 'Ongoing'
+      : chapterCount >= 20
+      ? 'Completed'
+      : 'Ongoing';
+
+  const rawRatingNum = Number(raw.rating ?? raw.score ?? raw.bookScore ?? raw.doubanScore);
+  const rating =
+    Number.isFinite(rawRatingNum) && rawRatingNum > 0
+      ? Number(Math.min(5, rawRatingNum > 5 ? rawRatingNum / 2 : rawRatingNum).toFixed(2))
+      : undefined;
+
+  const rawUpdatedAt =
+    raw.updateTime ??
+    raw.updatedAt ??
+    raw.update_time ??
+    raw.updated_at ??
+    raw.publishTime ??
+    raw.publishedAt ??
+    raw.releaseTime ??
+    raw.createTime ??
+    raw.createdAt;
+  const updatedAt =
+    typeof rawUpdatedAt === 'number' || (typeof rawUpdatedAt === 'string' && rawUpdatedAt.trim())
+      ? rawUpdatedAt
+      : undefined;
 
   return {
     id: bookId,
@@ -677,6 +711,8 @@ function normalizeDrama(
     provider,
     rank: typeof index === 'number' ? index + 1 : undefined,
     status,
+    ...(rating !== undefined ? { rating } : {}),
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
   };
 }
 
@@ -1908,6 +1944,7 @@ export async function clearHomeCatalogCache(options?: {
   if (options?.includeApiFeedCache) {
     memoryApiCache.clear();
     recentIndexedBySlug.clear();
+    specializedCategoryCache.clear();
   }
   try {
     await dbQuery('DELETE FROM home_cache');
@@ -2438,6 +2475,106 @@ export async function seedCatalogFromExistingCacheIfEmpty(): Promise<number> {
     await syncDramasToCatalogDb(collected);
   }
   return collected.length;
+}
+
+export async function fetchSpecializedCategoryFeed(
+  kind: 'korean' | 'chinese' | 'film',
+  token: string,
+  rawLang?: string
+): Promise<CachedDramaItem[]> {
+  const lang = normalizeLang(rawLang);
+  const cacheKey = `${kind}:${lang}`;
+  const existing = specializedCategoryCache.get(cacheKey);
+  if (existing && Date.now() < existing.expiresAt) {
+    return existing.items;
+  }
+
+  const targetsByKind: Record<
+    'korean' | 'chinese' | 'film',
+    Array<{
+      provider: string;
+      apiSegment: string;
+      path: string;
+      role: 'rank' | 'foryou' | 'new';
+      extraQuery?: Record<string, string | number>;
+      extraTags?: string[];
+      strictPath?: boolean;
+    }>
+  > = {
+    korean: [
+      { provider: 'DrakorID', apiSegment: 'drakorid', path: '/terbaru', role: 'new', extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'DrakorID', apiSegment: 'drakorid', path: '/ranking', role: 'rank', extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'DrakorID', apiSegment: 'drakorid', path: '/foryou', role: 'foryou', extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'Vigloo', apiSegment: 'vigloo', path: '/ranking', role: 'rank', extraQuery: { per_page: 20 }, extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'Vigloo', apiSegment: 'vigloo', path: '/foryou', role: 'foryou', extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'DramaQueen', apiSegment: 'dramaqueen', path: '/terbaru', role: 'new', extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'DramaQueen', apiSegment: 'dramaqueen', path: '/ranking', role: 'rank', extraTags: ['K-Drama', 'Korea'] },
+      { provider: 'iQIYI', apiSegment: 'iqiyi', path: '/kdrama', role: 'foryou', extraQuery: { per_page: 20 }, extraTags: ['K-Drama', 'Korea'], strictPath: true },
+    ],
+    chinese: [
+      { provider: 'DrachinReborn', apiSegment: 'drachinreborn', path: '/terbaru', role: 'new', extraTags: ['Drama China', 'C-Drama'] },
+      { provider: 'DrachinReborn', apiSegment: 'drachinreborn', path: '/ranking', role: 'rank', extraTags: ['Drama China', 'C-Drama'] },
+      { provider: 'DramaBoxV2', apiSegment: 'dramaboxv2', path: '/terbaru', role: 'new', extraTags: ['Drama China'] },
+      { provider: 'DramaBoxV2', apiSegment: 'dramaboxv2', path: '/ranking', role: 'rank', extraTags: ['Drama China'] },
+      { provider: 'MeloLoV2', apiSegment: 'melolo', path: '/new_release', role: 'new', extraQuery: { page_size: 12 }, extraTags: ['Drama China'] },
+      { provider: 'NetShort', apiSegment: 'netshort', path: '/trending', role: 'rank', extraTags: ['Drama China'] },
+      { provider: 'WeTV', apiSegment: 'wetv', path: '/foryou', role: 'foryou', extraTags: ['Drama China'] },
+    ],
+    film: [
+      { provider: 'iQIYI', apiSegment: 'iqiyi', path: '/film', role: 'foryou', extraQuery: { per_page: 20 }, extraTags: ['Short Film', 'Film'], strictPath: true },
+      { provider: 'JoyReels', apiSegment: 'joyreels', path: '/film', role: 'foryou', extraTags: ['Short Film', 'Film'], strictPath: true },
+      { provider: 'LupaCine', apiSegment: 'lupacine', path: '/foryou', role: 'foryou', extraTags: ['Short Film', 'Film'] },
+      { provider: 'LuziCine', apiSegment: 'luzicine', path: '/foryou', role: 'foryou', extraTags: ['Short Film', 'Film'] },
+      { provider: 'Ansflix', apiSegment: 'ansflix', path: '/foryou', role: 'foryou', extraQuery: { pagesize: 12 }, extraTags: ['Short Film', 'Film'] },
+      { provider: 'Shortical', apiSegment: 'shortical', path: '/foryou', role: 'foryou', extraTags: ['Short Film', 'Film'] },
+    ],
+  };
+
+  const collectedLists: CachedDramaItem[][] = [];
+  if (token) {
+    const targets = targetsByKind[kind];
+    const settled = await Promise.allSettled(
+      targets.map(async (target) => {
+        const rows = await fetchUpstreamFeed(
+          token,
+          target.provider,
+          target.apiSegment,
+          target.path,
+          lang,
+          target.role === 'rank',
+          target.extraQuery,
+          Boolean(target.strictPath)
+        );
+        return rows.map((item) => {
+          const extra = target.extraTags || [];
+          const mergedTags = Array.from(
+            new Set([...(Array.isArray(item.tags) ? item.tags : []), ...extra])
+          );
+          return {
+            ...item,
+            tags: mergedTags,
+            ...(target.role === 'new' && !item.corner ? { corner: 'New' } : {}),
+          };
+        });
+      })
+    );
+    for (const res of settled) {
+      if (res.status === 'fulfilled' && res.value.length > 0) {
+        collectedLists.push(res.value);
+      }
+    }
+  }
+
+  const deduped = interleaveUnique(...collectedLists);
+  if (deduped.length > 0) {
+    specializedCategoryCache.set(cacheKey, {
+      items: deduped,
+      expiresAt: Date.now() + SPECIALIZED_CATEGORY_TTL_MS,
+    });
+    rememberIndexedDramas(deduped);
+    void syncDramasToCatalogDb(deduped).catch(() => {});
+  }
+  return deduped;
 }
 
 export async function findDramaBySlugInHomeCache(

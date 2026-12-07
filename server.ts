@@ -85,6 +85,7 @@ import {
   attachLiveBadgesToItems,
   type CachedDramaItem,
   clearHomeCatalogCache,
+  fetchSpecializedCategoryFeed,
   findDramaBySlugInHomeCache,
   findDramaBySlugInApiCache,
   getCachedDramasForSitemap,
@@ -135,10 +136,12 @@ import { createLookSeriesRouter } from './server/lookseriesRouter.ts';
 import {
   buildProviderSeoLanding,
   CURATED_PROGRAMMATIC_PAGES,
+  filterAndSortLandingItems,
   KEYWORD_SUBMENU_PAGES,
   KEYWORD_SUBMENU_SLUG_SET,
   type ProgrammaticLandingConfig,
   resolveProgrammaticLanding,
+  type SortableLandingCandidate,
 } from './src/utils/programmaticSeo.ts';
 import {
   MOLA_PLATFORM_ORIGIN,
@@ -4072,13 +4075,28 @@ async function resolveLandingCacheFallbackItems(
   landing: ProgrammaticLandingConfig,
   limit: number,
   offset: number,
-  lang: LanguageCode = 'id'
+  lang: LanguageCode = 'id',
+  options?: {
+    status?: string;
+    sort?: string;
+    specializedItems?: CachedDramaItem[];
+  }
 ): Promise<{ items: Array<Record<string, unknown>>; total: number }> {
+  const status = options?.status || landing.filter.status || 'all';
+  const sort = options?.sort || landing.filter.sort || 'popular';
+  const kind = landing.filter.specialFeedKind;
+  const specialized =
+    options?.specializedItems ??
+    (kind === 'korean' || kind === 'chinese' || kind === 'film'
+      ? await fetchSpecializedCategoryFeed(kind, getMolaToken(), lang).catch(() => [])
+      : []);
+
   const peekHome =
     (await peekCachedHomeDataForSsr(lang, 'All').catch(() => null)) ||
     (await peekCachedHomeDataForSsr(lang === 'id' ? 'en' : 'id', 'All').catch(() => null));
   const sitemapDramas = await getCachedDramasForSitemap(300).catch(() => ({ dramas: [] }));
   const rawPool: Array<Record<string, unknown>> = [
+    ...(specialized as unknown as Array<Record<string, unknown>>),
     ...((peekHome?.catalogGrid ?? []) as unknown as Array<Record<string, unknown>>),
     ...((peekHome?.trendingTop ?? []) as unknown as Array<Record<string, unknown>>),
     ...((peekHome?.hotReleases ?? []) as unknown as Array<Record<string, unknown>>),
@@ -4099,31 +4117,157 @@ async function resolveLandingCacheFallbackItems(
     deduped.push(item);
   }
 
-  const needles = [landing.filter.genre, landing.filter.q, landing.searchFallbackQuery]
-    .filter((v): v is string => Boolean(v && v.trim()))
-    .map((v) => v.trim().toLowerCase());
+  const strictCategory = Boolean(
+    kind === 'korean' ||
+      kind === 'chinese' ||
+      landing.filter.genre ||
+      (landing.filter.providers && landing.filter.providers.length > 0 && kind !== 'film')
+  );
 
-  const matched =
-    needles.length > 0
-      ? deduped.filter((item) => {
-          const hay = [
-            cleanText(item.title ?? item.bookName),
-            cleanText(item.description ?? item.introduction),
-            Array.isArray(item.tags) ? item.tags.join(' ') : '',
-            cleanText(item.provider),
-          ]
-            .join(' ')
-            .toLowerCase();
-          return needles.some((n) => hay.includes(n));
-        })
-      : [];
+  const filteredAndSorted = filterAndSortLandingItems(
+    deduped as unknown as SortableLandingCandidate[],
+    landing,
+    {
+      status,
+      sort,
+      strictCategory,
+    }
+  ) as unknown as Array<Record<string, unknown>>;
 
-  const finalPool = matched.length >= 4 ? matched : deduped;
-  const safeOffset = Math.max(0, Math.min(offset, Math.max(0, finalPool.length - 1)));
+  const safeOffset = Math.max(0, Math.min(offset, Math.max(0, filteredAndSorted.length - 1)));
   return {
-    items: finalPool.slice(safeOffset, safeOffset + limit),
-    total: finalPool.length,
+    items: filteredAndSorted.slice(safeOffset, safeOffset + limit),
+    total: filteredAndSorted.length,
   };
+}
+
+async function resolveLandingCatalogForRequest(
+  landing: ProgrammaticLandingConfig,
+  options: {
+    status: string;
+    sort: string;
+    limit: number;
+    offset: number;
+    page: number;
+    lang: LanguageCode;
+    isDefaultTagOrder?: boolean;
+  }
+): Promise<{ items: Array<Record<string, unknown>>; total: number }> {
+  const { status, sort, limit, offset, page, lang, isDefaultTagOrder } = options;
+  const kind = landing.filter.specialFeedKind;
+  const matchMode = kind === 'korean' ? 'provider_or_keywords' : 'and';
+
+  let result = await filterCatalogFromDb({
+    genre: landing.filter.genre,
+    status,
+    sort,
+    providers: landing.filter.providers,
+    excludeProviders: landing.filter.excludeProviders,
+    keywordsAny: landing.filter.keywordsAny,
+    matchMode,
+    requireSynopsis: landing.filter.requireSynopsis,
+    q: landing.filter.q,
+    limit,
+    offset,
+  });
+
+  let specializedItems: CachedDramaItem[] | undefined;
+  if (
+    page === 1 &&
+    (kind === 'korean' || kind === 'chinese' || kind === 'film') &&
+    result.items.length < 8
+  ) {
+    specializedItems = await fetchSpecializedCategoryFeed(kind, getMolaToken(), lang).catch(
+      () => []
+    );
+    if (specializedItems.length > 0) {
+      result = await filterCatalogFromDb({
+        genre: landing.filter.genre,
+        status,
+        sort,
+        providers: landing.filter.providers,
+        excludeProviders: landing.filter.excludeProviders,
+        keywordsAny: landing.filter.keywordsAny,
+        matchMode,
+        requireSynopsis: landing.filter.requireSynopsis,
+        q: landing.filter.q,
+        limit,
+        offset,
+      });
+    }
+  }
+
+  if (page === 1 && result.items.length === 0 && landing.filter.q) {
+    result = await filterCatalogFromDb({
+      genre: landing.filter.genre,
+      status,
+      sort,
+      providers: landing.filter.providers,
+      excludeProviders: landing.filter.excludeProviders,
+      keywordsAny: landing.filter.keywordsAny,
+      matchMode,
+      requireSynopsis: landing.filter.requireSynopsis,
+      limit,
+      offset: 0,
+    });
+  }
+
+  if (page === 1 && result.items.length === 0 && kind !== 'korean' && kind !== 'chinese') {
+    const keywordTokens = landing.searchFallbackQuery
+      .split(/\s+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 4);
+    for (const tok of keywordTokens) {
+      const tokRes = await filterCatalogFromDb({
+        status,
+        sort,
+        excludeProviders: landing.filter.excludeProviders,
+        q: tok,
+        limit,
+        offset: 0,
+      });
+      if (tokRes.items.length > 0) {
+        result = tokRes;
+        break;
+      }
+    }
+  }
+
+  if (
+    page === 1 &&
+    (result.total === 0 || result.items.length === 0) &&
+    kind !== 'korean' &&
+    kind !== 'chinese' &&
+    !landing.filter.genre
+  ) {
+    await seedCatalogFromExistingCacheIfEmpty();
+    result = await filterCatalogFromDb({
+      status,
+      sort,
+      excludeProviders: landing.filter.excludeProviders,
+      limit,
+      offset: 0,
+    });
+  }
+
+  if (result.items.length === 0) {
+    const cacheFallback = await resolveLandingCacheFallbackItems(
+      landing,
+      limit,
+      offset,
+      lang,
+      { status, sort, specializedItems }
+    );
+    if (cacheFallback.items.length > 0) {
+      result = cacheFallback;
+    }
+  }
+
+  if (page === 1 && isDefaultTagOrder && result.items.length > 1) {
+    result = { ...result, items: [...result.items].reverse() };
+  }
+
+  return result;
 }
 
 function injectProgrammaticSeoIntoHtml(
@@ -9470,73 +9614,15 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             ? 4
             : 0;
 
-      let result = await filterCatalogFromDb({
-        genre: landing.filter.genre,
+      let result = await resolveLandingCatalogForRequest(landing, {
         status: overrideStatus,
         sort: overrideSort,
-        q: landing.filter.q,
         limit,
         offset,
+        page,
+        lang: reqLang,
+        isDefaultTagOrder: basePath === 'tag' && !req.query.sort,
       });
-
-      if (page === 1 && result.items.length === 0 && (landing.filter.genre || landing.filter.q)) {
-        result = await filterCatalogFromDb({
-          genre: landing.filter.genre,
-          status: overrideStatus,
-          sort: overrideSort,
-          limit,
-          offset: 0,
-        });
-      }
-
-      if (page === 1 && result.items.length === 0) {
-        const keywordTokens = landing.searchFallbackQuery
-          .split(/\s+/)
-          .map((w) => w.trim())
-          .filter((w) => w.length >= 4);
-        for (const tok of keywordTokens) {
-          const tokRes = await filterCatalogFromDb({
-            status: overrideStatus,
-            sort: overrideSort,
-            q: tok,
-            limit,
-            offset: 0,
-          });
-          if (tokRes.items.length > 0) {
-            result = tokRes;
-            break;
-          }
-        }
-      }
-
-      if (page === 1 && (result.total === 0 || result.items.length === 0)) {
-        await seedCatalogFromExistingCacheIfEmpty();
-        result = await filterCatalogFromDb({
-          status: 'all',
-          sort: overrideSort,
-          limit,
-          offset: 0,
-        });
-      }
-
-      if (result.items.length === 0) {
-        const cacheFallback = await resolveLandingCacheFallbackItems(
-          landing,
-          limit,
-          offset,
-          reqLang
-        );
-        if (cacheFallback.items.length > 0) {
-          result = {
-            items: cacheFallback.items as unknown as typeof result.items,
-            total: cacheFallback.total,
-          };
-        }
-      }
-
-      if (page === 1 && basePath === 'tag' && !req.query.sort && result.items.length > 1) {
-        result = { ...result, items: [...result.items].reverse() };
-      }
 
       const statsMap = await getTrendingStatsMapFromDb(250);
       const itemsWithBadges = attachLiveBadgesToItems(
@@ -11685,67 +11771,15 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           const landing = resolveProgrammaticLanding(slugSeg, baseKind, modSeg, ssrLang);
           const pageParam = parseSsrPageParam(req.query.page);
           const offset = (pageParam - 1) * SSR_CATALOG_PAGE_SIZE;
-          let filtered = await filterCatalogFromDb({
-            genre: landing.filter.genre,
-            status: landing.filter.status,
-            sort: landing.filter.sort,
-            q: landing.filter.q,
+          const filtered = await resolveLandingCatalogForRequest(landing, {
+            status: landing.filter.status || 'all',
+            sort: landing.filter.sort || 'popular',
             limit: SSR_CATALOG_PAGE_SIZE,
             offset,
+            page: pageParam,
+            lang: ssrLang,
+            isDefaultTagOrder: baseKind === 'tag',
           });
-          if (pageParam === 1 && filtered.items.length === 0 && (landing.filter.genre || landing.filter.q)) {
-            filtered = await filterCatalogFromDb({
-              genre: landing.filter.genre,
-              status: landing.filter.status,
-              sort: landing.filter.sort,
-              limit: SSR_CATALOG_PAGE_SIZE,
-              offset: 0,
-            });
-          }
-          if (pageParam === 1 && filtered.items.length === 0) {
-            const tokens = landing.searchFallbackQuery
-              .split(/\s+/)
-              .map((w) => w.trim())
-              .filter((w) => w.length >= 4);
-            for (const tok of tokens) {
-              const tokRes = await filterCatalogFromDb({
-                status: landing.filter.status,
-                sort: landing.filter.sort,
-                q: tok,
-                limit: SSR_CATALOG_PAGE_SIZE,
-                offset: 0,
-              });
-              if (tokRes.items.length > 0) {
-                filtered = tokRes;
-                break;
-              }
-            }
-          }
-          if (pageParam === 1 && filtered.items.length === 0) {
-            filtered = await filterCatalogFromDb({
-              status: 'all',
-              sort: landing.filter.sort || 'popular',
-              limit: SSR_CATALOG_PAGE_SIZE,
-              offset: 0,
-            });
-          }
-          if (filtered.items.length === 0) {
-            const cacheFallback = await resolveLandingCacheFallbackItems(
-              landing,
-              SSR_CATALOG_PAGE_SIZE,
-              offset,
-              ssrLang
-            );
-            if (cacheFallback.items.length > 0) {
-              filtered = {
-                items: cacheFallback.items as unknown as typeof filtered.items,
-                total: cacheFallback.total,
-              };
-            }
-          }
-          if (baseKind === 'tag' && pageParam === 1 && filtered.items.length > 1) {
-            filtered = { ...filtered, items: [...filtered.items].reverse() };
-          }
           html = injectProgrammaticSeoIntoHtml(
             html,
             origin,
