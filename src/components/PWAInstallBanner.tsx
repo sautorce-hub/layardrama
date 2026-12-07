@@ -82,7 +82,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
         className="pointer-events-auto w-full max-w-md rounded-2xl bg-[#120B24] border border-violet-500/30 shadow-2xl shadow-black/80 px-3 py-2.5 flex items-center gap-2.5"
       >
         <img
-          src="/pwa-ld-192.png"
+          src="/pwa-ld-192.png?v=5"
           alt="LayarDrama"
           width={36}
           height={36}

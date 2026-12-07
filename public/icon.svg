@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="ld-red-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF2A32" />
-      <stop offset="55%" stop-color="#D90B1C" />
-      <stop offset="100%" stop-color="#A80410" />
+    <linearGradient id="ld-purple-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D946EF" />
+      <stop offset="52%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#5B21B6" />
     </linearGradient>
     <linearGradient id="ld-wave" x1="8" y1="46" x2="60" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF3D47" stop-opacity="0.35" />
-      <stop offset="100%" stop-color="#FF5A63" stop-opacity="0.7" />
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#E879F9" stop-opacity="0.7" />
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#ld-red-bg)" />
+  <rect width="64" height="64" rx="16" fill="url(#ld-purple-bg)" />
   <path d="M2 53C18 59 38 43 62 43V64H2V53Z" fill="url(#ld-wave)" />
   <!-- L stem + D arc -->
   <path
@@ -24,7 +24,7 @@
   <!-- Play triangle -->
   <path
     d="M31.5 26.2C31.5 25.2 32.6 24.6 33.4 25.1L40.8 29.8C41.6 30.3 41.6 31.5 40.8 32L33.4 36.7C32.6 37.2 31.5 36.6 31.5 35.6V26.2Z"
-    fill="#FFF5F5"
+    fill="#F5F3FF"
   />
   <!-- Filmstrip ribbon -->
   <path

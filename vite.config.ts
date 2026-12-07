@@ -31,32 +31,32 @@ export default defineConfig(() => {
           short_name: 'LayarDrama',
           description:
             'Multi-provider Chinese & Vertical Short Drama streaming platform across DramaBox V2, MeloLo V2, NetShort & 82+ providers on LayarDrama.',
-          theme_color: '#090706',
-          background_color: '#090706',
+          theme_color: '#8B5CF6',
+          background_color: '#080412',
           display: 'standalone',
           start_url: '/',
           scope: '/',
           icons: [
             {
-              src: '/pwa-ld-192.png',
+              src: '/pwa-ld-192.png?v=5',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-ld-512.png',
+              src: '/pwa-ld-512.png?v=5',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-ld-maskable-512.png',
+              src: '/pwa-ld-maskable-512.png?v=5',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
             },
             {
-              src: '/layardrama-icon.png?v=4',
+              src: '/layardrama-icon.png?v=5',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
@@ -64,7 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'layar-drama-pwa-v4',
+          cacheId: 'layar-drama-pwa-v5',
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
@@ -128,7 +128,7 @@ export default defineConfig(() => {
               urlPattern: /\/(?:pwa-|layardrama-icon|apple-touch-icon|icon(?:-maskable)?\.svg|og-image\.jpg)/i,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'brand-icons-cache-v4',
+                cacheName: 'brand-icons-cache-v5',
                 networkTimeoutSeconds: 3,
                 expiration: {
                   maxEntries: 24,

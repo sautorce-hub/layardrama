@@ -61,19 +61,25 @@ try {
 
     // Clear stale icon caches from earlier brand versions once
     try {
-      if ('caches' in window && window.localStorage.getItem('ld_icon_cache_v4') !== '1') {
+      if ('caches' in window && window.localStorage.getItem('ld_icon_cache_v5') !== '1') {
         void caches
           .keys()
           .then((keys) =>
             Promise.all(
               keys
-                .filter((k) => k === 'poster-images-cache' || k.includes('layar-drama-pwa-v1'))
+                .filter(
+                  (k) =>
+                    k === 'poster-images-cache' ||
+                    k === 'brand-icons-cache-v4' ||
+                    k.includes('layar-drama-pwa-v1') ||
+                    k.includes('layar-drama-pwa-v4')
+                )
                 .map((k) => caches.delete(k))
             )
           )
           .then(() => {
             try {
-              window.localStorage.setItem('ld_icon_cache_v4', '1');
+              window.localStorage.setItem('ld_icon_cache_v5', '1');
             } catch {
               // ignore storage errors
             }

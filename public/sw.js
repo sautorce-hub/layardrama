@@ -1,4 +1,4 @@
-const SW_VERSION = 'v4-layardrama-pwa';
+const SW_VERSION = 'v5-layardrama-pwa';
 const CACHE_NAME = `layar-drama-shell-${SW_VERSION}`;
 const APP_SHELL_ASSETS = [
   '/',
