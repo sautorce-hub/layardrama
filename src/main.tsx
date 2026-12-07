@@ -60,13 +60,22 @@ class RootErrorBoundary extends React.Component<
         const cookieLang = readLanguageFromClientCookies().lang;
         const htmlLang =
           typeof document !== 'undefined' ? document.documentElement.lang : '';
-        const lang = normalizeLanguageCode(htmlLang || cookieLang) ?? 'en';
+        const storedLang =
+          typeof window !== 'undefined'
+            ? window.localStorage.getItem('layar_drama_lang_v3')
+            : null;
+        const urlLang =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('lang')
+            : null;
+        const lang =
+          normalizeLanguageCode(urlLang || htmlLang || storedLang || cookieLang) ?? 'id';
         const dict = getDictionary(lang);
         componentError = dict.ui.componentLoadError;
         retryLabel = dict.ui.retry;
-        reloadLabel = lang === 'id' ? 'Muat Ulang' : 'Reload';
+        reloadLabel = dict.ui.reloadPage || (lang === 'id' ? 'Muat Ulang' : 'Reload');
       } catch {
-        // Ignore DOM/cookie read errors
+        // Ignore DOM/cookie/storage read errors
       }
       return (
         <div className="min-h-screen bg-[#080412] text-[#FAFAFA] flex items-center justify-center p-6 text-center">

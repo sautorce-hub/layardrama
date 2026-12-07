@@ -154,7 +154,9 @@ import {
   formatCanonicalDate,
   formatProviderDisplayName,
   generateMetadata,
+  getDictionary,
   getHtmlLangTag,
+  getLocalizedSubMenuLabel,
   getOgLocaleTag,
   normalizeLanguageCode,
   parseCookieHeaderLanguage,
@@ -1364,19 +1366,31 @@ function toAbsoluteImageUrl(rawUrl: string, origin: string): string {
 
 function isSafePublicHttpUrl(parsed: URL): boolean {
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
     !host ||
     host === 'localhost' ||
     host === '127.0.0.1' ||
     host === '0.0.0.0' ||
     host === '::1' ||
+    host === '::' ||
+    host.startsWith('::ffff:') ||
     host.endsWith('.local') ||
     host.endsWith('.internal')
   ) {
     return false;
   }
-  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) {
+  if (/^(?:\d+|0x[0-9a-f]+)$/i.test(host)) {
+    return false;
+  }
+  if (
+    /^10\./.test(host) ||
+    /^127\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+    /^(fc|fd|fe80)/i.test(host)
+  ) {
     return false;
   }
   const match172 = host.match(/^172\.(\d+)\./);
@@ -1385,6 +1399,58 @@ function isSafePublicHttpUrl(parsed: URL): boolean {
     if (secondOctet >= 16 && secondOctet <= 31) return false;
   }
   return true;
+}
+
+async function fetchWithValidatedRedirects(
+  initialUrl: URL,
+  buildInit: (targetUrl: URL) => RequestInit,
+  validateInitialUrl: (candidateUrl: URL) => boolean,
+  validateRedirectUrl: (candidateUrl: URL) => boolean = isSafePublicHttpUrl,
+  maxRedirects = 5
+): Promise<{ response: globalThis.Response; finalUrl: URL }> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const ok = hop === 0 ? validateInitialUrl(currentUrl) : validateRedirectUrl(currentUrl);
+    if (!ok) {
+      throw new Error('Target URL is not permitted');
+    }
+    const init = buildInit(currentUrl);
+    if (hop > 0 && currentUrl.hostname.toLowerCase() !== initialUrl.hostname.toLowerCase() && init.headers) {
+      const sanitizedHeaders: Record<string, string> = {};
+      for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+        if (k.toLowerCase() === 'authorization' && !currentUrl.hostname.toLowerCase().endsWith('molatv.id')) {
+          continue;
+        }
+        sanitizedHeaders[k] = v;
+      }
+      init.headers = sanitizedHeaders;
+    }
+    const response = await fetch(currentUrl.toString(), {
+      ...init,
+      redirect: 'manual',
+    });
+    if (
+      response.status >= 300 &&
+      response.status < 400 &&
+      response.headers.get('location')
+    ) {
+      const locationRaw = response.headers.get('location')!;
+      await response.body?.cancel().catch(() => {});
+      let nextUrl: URL;
+      try {
+        nextUrl = new URL(locationRaw, currentUrl);
+      } catch {
+        throw new Error('Invalid redirect location');
+      }
+      if (!validateRedirectUrl(nextUrl)) {
+        throw new Error('Redirect target host is not permitted');
+      }
+      currentUrl = nextUrl;
+      continue;
+    }
+    return { response, finalUrl: currentUrl };
+  }
+  throw new Error('Too many redirects');
 }
 
 const heicCache = new Map<
@@ -4005,9 +4071,12 @@ function injectMovieSeoIntoHtml(
 async function resolveLandingCacheFallbackItems(
   landing: ProgrammaticLandingConfig,
   limit: number,
-  offset: number
+  offset: number,
+  lang: LanguageCode = 'id'
 ): Promise<{ items: Array<Record<string, unknown>>; total: number }> {
-  const peekHome = await peekCachedHomeDataForSsr('All').catch(() => null);
+  const peekHome =
+    (await peekCachedHomeDataForSsr(lang, 'All').catch(() => null)) ||
+    (await peekCachedHomeDataForSsr(lang === 'id' ? 'en' : 'id', 'All').catch(() => null));
   const sitemapDramas = await getCachedDramasForSitemap(300).catch(() => ({ dramas: [] }));
   const rawPool: Array<Record<string, unknown>> = [
     ...((peekHome?.catalogGrid ?? []) as unknown as Array<Record<string, unknown>>),
@@ -4296,34 +4365,43 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(canonicalUrl)
       `<a href="${brandOrigin}${escapeHtmlAttr(normalized)}">${escapeHtmlAttr(labelText)}</a>`
     );
   };
+  const ssrDict = getDictionary(ssrLang);
   for (const r of landing.relatedSlugs) {
-    pushRelatedLink(r.path, r.label);
+    const rSlug = r.path.split('/').filter(Boolean).pop() || '';
+    pushRelatedLink(r.path, getLocalizedSubMenuLabel(rSlug, ssrDict, r.label));
   }
   for (const kwPreset of KEYWORD_SUBMENU_PAGES) {
-    pushRelatedLink(`/sub-menu/${kwPreset.slug}`, kwPreset.label);
+    pushRelatedLink(
+      `/sub-menu/${kwPreset.slug}`,
+      getLocalizedSubMenuLabel(kwPreset.slug, ssrDict, kwPreset.label)
+    );
   }
-  pushRelatedLink('/latest', ssrLang === 'id' ? 'Rilis Terbaru' : 'Latest Releases');
-  pushRelatedLink('/trending', 'Trending');
-  pushRelatedLink('/providers', ssrLang === 'id' ? 'Semua Provider' : 'Providers');
+  pushRelatedLink('/latest', ssrDict.sections.newReleases);
+  pushRelatedLink('/trending', ssrDict.nav.trending);
+  pushRelatedLink('/providers', ssrDict.nav.providers);
   pushRelatedLink('/provider/dramaboxv2', 'DramaBox V2');
   pushRelatedLink('/provider/melolov2', 'Melolo V2');
   pushRelatedLink('/provider/netshort', 'NetShort');
   const relatedStripHtml = relatedLinksArr.join(' · ');
   const ssrUpdatedStamp = formatCanonicalDate(Date.now(), ssrLang);
-  const ssrUpdatedLabel = ssrLang === 'id' ? 'Diperbarui' : 'Updated';
+  const ssrUpdatedLabel = ssrDict.subMenu.updatedLabel;
   const ssrFaqHtml =
     landing.faqs.length > 0
-      ? `<section aria-label="Frequently Asked Questions"><h2>Frequently Asked Questions</h2><dl>${landing.faqs
+      ? `<section aria-label="Frequently Asked Questions"><h2>${escapeHtmlAttr(ssrDict.subMenu.faqTitle)}</h2><dl>${landing.faqs
           .map(
             (faq) =>
               `<div><dt>${escapeHtmlAttr(faq.q)}</dt><dd>${escapeHtmlAttr(faq.a)}</dd></div>`
           )
           .join('')}</dl></section>`
       : '';
+  const localizedHeadingLabel =
+    ssrLang === 'id' && landing.basePath === 'sub-menu'
+      ? landing.label
+      : getLocalizedSubMenuLabel(landing.slug, ssrDict, landing.label);
   const ssrLandingHtml = `<main class="max-w-5xl mx-auto px-4 py-8 text-[#FAFAFA]">
     <nav aria-label="Breadcrumb"><a href="${brandOrigin}/">${escapeHtmlAttr(progLabels.home)}</a> / <a href="${brandOrigin}/explore">${escapeHtmlAttr(landing.basePath === 'tag' ? progLabels.tags : progLabels.genres)}</a> / <span>${escapeHtmlAttr(pageH1Text)}</span></nav>
     <h1>${escapeHtmlAttr(pageH1Text)}</h1>
-    <h2>${escapeHtmlAttr(landing.label)} — ${escapeHtmlAttr(landing.routeKindLabel)}</h2>
+    <h2>${escapeHtmlAttr(localizedHeadingLabel)} — ${escapeHtmlAttr(landing.routeKindLabel)}</h2>
     <p><time datetime="${new Date().toISOString()}">${escapeHtmlAttr(ssrUpdatedLabel)}: ${escapeHtmlAttr(ssrUpdatedStamp)}</time></p>
     <p><strong>${escapeHtmlAttr(landing.routeKindLabel)}</strong> — ${escapeHtmlAttr(landing.intro)}</p>
     ${landing.longDescription ? `<p>${escapeHtmlAttr(landing.longDescription)}</p>` : ''}
@@ -4596,18 +4674,18 @@ function buildSsrHomeRootHtml(
     <nav aria-label="Genres">
       <h2>${hCopy.curatedGenres}</h2>
       <ul>${CURATED_PROGRAMMATIC_PAGES.slice(0, 8)
-        .map(
-          (g) =>
-            `<li><a href="${brandOrigin}/genre/${encodeURIComponent(g.slug)}">${escapeHtmlAttr(g.label)}</a></li>`
-        )
+        .map((g) => {
+          const ssrDict = getDictionary(ssrLang);
+          return `<li><a href="${brandOrigin}/genre/${encodeURIComponent(g.slug)}">${escapeHtmlAttr(getLocalizedSubMenuLabel(g.slug, ssrDict, g.label))}</a></li>`;
+        })
         .join('')}</ul>
     </nav>
-    <nav aria-label="${ssrLang === 'id' ? 'Sub-Menu Kategori &amp; Kata Kunci' : 'Curated Short Drama Sub-Menu'}">
-      <h3>${ssrLang === 'id' ? 'Sub-Menu Kategori Nonton Drama Pendek &amp; Drama Pendek Sub Indo' : 'Curated Short Drama Sub-Menu'}</h3>
-      <ul>${KEYWORD_SUBMENU_PAGES.map(
-        (k) =>
-          `<li><a href="${brandOrigin}/sub-menu/${encodeURIComponent(k.slug)}">${escapeHtmlAttr(k.label)}</a></li>`
-      ).join('')}</ul>
+    <nav aria-label="${ssrLang === 'id' ? 'Sub-Menu Kategori &amp; Kata Kunci' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}">
+      <h3>${ssrLang === 'id' ? 'Sub-Menu Kategori Nonton Drama Pendek &amp; Drama Pendek Sub Indo' : escapeHtmlAttr(getDictionary(ssrLang).subMenu.popularTitle)}</h3>
+      <ul>${KEYWORD_SUBMENU_PAGES.map((k) => {
+        const ssrDict = getDictionary(ssrLang);
+        return `<li><a href="${brandOrigin}/sub-menu/${encodeURIComponent(k.slug)}">${escapeHtmlAttr(getLocalizedSubMenuLabel(k.slug, ssrDict, k.label))}</a></li>`;
+      }).join('')}</ul>
     </nav>
     ${featuredItemsHtml}
     ${homeEditorialHtml}
@@ -5894,6 +5972,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   // Manual async revalidation trigger for Home cache
   app.post('/api/home/revalidate', async (req: Request, res: Response) => {
     try {
+      const { ipHash } = extractClientSecurityHashes(req);
+      if (!isNodeTestRunner && getAdminPayoutSecret()) {
+        if (!verifyAdminPayoutAuth(req, res)) return;
+      } else if (isEndpointRateLimited(`home_reval:${ipHash || 'anon'}`, 12, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many revalidation requests' });
+        return;
+      }
       const lang =
         typeof req.query.lang === 'string'
           ? req.query.lang
@@ -5932,6 +6017,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
   app.post('/api/home/cache-clear', async (req: Request, res: Response) => {
     try {
+      const { ipHash } = extractClientSecurityHashes(req);
+      if (!isNodeTestRunner && getAdminPayoutSecret()) {
+        if (!verifyAdminPayoutAuth(req, res)) return;
+      } else if (isEndpointRateLimited(`home_clear:${ipHash || 'anon'}`, 12, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many cache clear requests' });
+        return;
+      }
       const lang =
         typeof req.query.lang === 'string'
           ? req.query.lang
@@ -6300,11 +6392,16 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               if (rangeHeader) {
                 targetHeaders.Range = rangeHeader;
               }
-              const mediaRes = await fetch(resolvedMediaUrl, {
-                method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-                headers: targetHeaders,
-                signal: upstreamAbort.signal,
-              });
+              const { response: mediaRes } = await fetchWithValidatedRedirects(
+                new URL(resolvedMediaUrl),
+                () => ({
+                  method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+                  headers: targetHeaders,
+                  signal: upstreamAbort.signal,
+                }),
+                isSafePublicHttpUrl,
+                isSafePublicHttpUrl
+              );
               if (clientClosed || res.destroyed || res.writableEnded) {
                 return;
               }
@@ -6520,18 +6617,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   const MAX_PROXY_IMAGE_BYTES = 15 * 1024 * 1024;
 
   const isPrivateOrBlockedProxyHost = (hostname: string): boolean => {
-    const h = hostname.trim().toLowerCase();
+    const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
     if (!h) return true;
     if (
       h === 'localhost' ||
       h === '::1' ||
-      h === '[::1]' ||
+      h === '::' ||
+      h.startsWith('::ffff:') ||
       h.endsWith('.local') ||
       h.endsWith('.internal') ||
+      /^(?:\d+|0x[0-9a-f]+)$/i.test(h) ||
       h.startsWith('127.') ||
       h.startsWith('10.') ||
       h.startsWith('192.168.') ||
       h.startsWith('169.254.') ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) ||
+      /^(fc|fd|fe80)/i.test(h) ||
       h === '0.0.0.0'
     ) {
       return true;
@@ -6653,20 +6754,26 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       targetUrl: URL
     ): Promise<{
       upstream: globalThis.Response;
+      finalUrl: URL;
       contentType: string;
       isM3u8: boolean;
     }> => {
-      const upstream = await fetch(targetUrl.toString(), {
-        method: 'GET',
-        headers: buildProxyUpstreamHeaders(targetUrl, req),
-        signal: AbortSignal.timeout(15000),
-      });
+      const { response: upstream, finalUrl } = await fetchWithValidatedRedirects(
+        targetUrl,
+        (hopUrl) => ({
+          method: 'GET',
+          headers: buildProxyUpstreamHeaders(hopUrl, req),
+          signal: AbortSignal.timeout(15000),
+        }),
+        isPermittedProxyUrl,
+        isSafePublicHttpUrl
+      );
       const contentType =
         upstream.headers.get('content-type') || 'application/octet-stream';
       const isM3u8 =
-        targetUrl.pathname.toLowerCase().endsWith('.m3u8') ||
+        finalUrl.pathname.toLowerCase().endsWith('.m3u8') ||
         contentType.toLowerCase().includes('mpegurl');
-      return { upstream, contentType, isM3u8 };
+      return { upstream, finalUrl, contentType, isM3u8 };
     };
 
     const resolveRecoveredCoverUrl = async (): Promise<URL | null> => {
@@ -6694,6 +6801,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
       let fetched: {
         upstream: globalThis.Response;
+        finalUrl: URL;
         contentType: string;
         isM3u8: boolean;
       };
@@ -6729,7 +6837,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         }
       }
 
-      const { upstream, contentType, isM3u8 } = fetched;
+      const { upstream, finalUrl, contentType, isM3u8 } = fetched;
+      activeUrl = finalUrl;
 
       if (upstream.ok && isM3u8) {
         const rawPlaylist = await upstream.text();
@@ -7038,12 +7147,16 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         : undefined;
 
       const attemptFetch = async (referer?: string): Promise<Buffer | null> => {
-        const upstream = await fetch(parsed.toString(), {
-          method: 'GET',
-          headers: buildHeaders(referer),
-          redirect: 'follow',
-          signal: AbortSignal.timeout(4500),
-        });
+        const { response: upstream } = await fetchWithValidatedRedirects(
+          parsed,
+          () => ({
+            method: 'GET',
+            headers: buildHeaders(referer),
+            signal: AbortSignal.timeout(4500),
+          }),
+          isSafePublicHttpUrl,
+          isSafePublicHttpUrl
+        );
         if (!upstream.ok) return null;
         const ct = (upstream.headers.get('content-type') || '').toLowerCase();
         if (
@@ -7249,23 +7362,30 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
 
     try {
-      const upstreamHeaders: Record<string, string> = {
-        Accept: req.get('accept') || '*/*',
-      };
       const rangeHeader = req.get('range');
-      if (rangeHeader) {
-        upstreamHeaders.Range = rangeHeader;
-      }
-      if (parsed.hostname.endsWith('cdreader.com')) {
-        upstreamHeaders.Referer = 'https://www.moboreels.com/';
-        upstreamHeaders.Origin = 'https://www.moboreels.com';
-      }
-
-      const upstream = await fetch(parsed.toString(), {
-        method: 'GET',
-        headers: upstreamHeaders,
-        signal: AbortSignal.timeout(15000),
-      });
+      const { response: upstream, finalUrl: streamFinalUrl } =
+        await fetchWithValidatedRedirects(
+          parsed,
+          (hopUrl) => {
+            const hopHeaders: Record<string, string> = {
+              Accept: req.get('accept') || '*/*',
+            };
+            if (rangeHeader) {
+              hopHeaders.Range = rangeHeader;
+            }
+            if (hopUrl.hostname.endsWith('cdreader.com')) {
+              hopHeaders.Referer = 'https://www.moboreels.com/';
+              hopHeaders.Origin = 'https://www.moboreels.com';
+            }
+            return {
+              method: 'GET',
+              headers: hopHeaders,
+              signal: AbortSignal.timeout(15000),
+            };
+          },
+          isPermittedProxyUrl,
+          isSafePublicHttpUrl
+        );
 
       const contentType =
         upstream.headers.get('content-type') || 'application/octet-stream';
@@ -7280,7 +7400,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
 
       const isM3u8 =
-        parsed.pathname.toLowerCase().endsWith('.m3u8') ||
+        streamFinalUrl.pathname.toLowerCase().endsWith('.m3u8') ||
         contentType.toLowerCase().includes('mpegurl');
 
       if (upstream.ok && isM3u8) {
@@ -7288,7 +7408,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         if (rawPlaylist.length > 0) {
           const wrapSigned = (target: string) => {
             try {
-              const abs = new URL(target, parsed.toString()).toString();
+              const abs = new URL(target, streamFinalUrl.toString()).toString();
               const { token } = signStreamToken(abs, verified.actor);
               return `/api/stream?st=${encodeURIComponent(token)}`;
             } catch {
@@ -9403,7 +9523,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         const cacheFallback = await resolveLandingCacheFallbackItems(
           landing,
           limit,
-          offset
+          offset,
+          reqLang
         );
         if (cacheFallback.items.length > 0) {
           result = {
@@ -9496,7 +9617,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   });
 
   app.post('/api/seo/indexing/ping', async (req: Request, res: Response) => {
+    if (!verifyAdminPayoutAuth(req, res)) return;
     try {
+      const { ipHash } = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`seo_index_ping:${ipHash || 'admin'}`, 15, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many Google Indexing ping requests' });
+        return;
+      }
       const origin = resolveOrigin(req);
       const force = Boolean(req.body?.force);
       const singleUrl = cleanText(req.body?.url);
@@ -11606,7 +11733,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             const cacheFallback = await resolveLandingCacheFallbackItems(
               landing,
               SSR_CATALOG_PAGE_SIZE,
-              offset
+              offset,
+              ssrLang
             );
             if (cacheFallback.items.length > 0) {
               filtered = {

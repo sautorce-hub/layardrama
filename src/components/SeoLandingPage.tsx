@@ -206,7 +206,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
     const seenPaths = new Set<string>();
     const pushList = (list: DramaItem[]) => {
       for (const item of list) {
-        if (!item?.bookId) continue;
+        if (!item?.bookId || !item?.title) continue;
         const idKey = `${item.provider}:${item.bookId}`.toLowerCase();
         const canonicalPath = getDramaPath(
           item.bookId,
@@ -242,6 +242,7 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
   };
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
     syncProgrammaticLandingSeo(landing, combinedItems, language);
   }, [landing, combinedItems, language]);
 
@@ -346,7 +347,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                 <button
                   key={st.id}
                   type="button"
-                  onClick={() => setStatusFilter(st.id)}
+                  onClick={() => {
+                    setStatusFilter(st.id);
+                    setPage(1);
+                  }}
                   className={`px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                     statusFilter === st.id
                       ? 'cd-accent-bg border-[var(--cd-accent)] text-white'
@@ -384,7 +388,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => setSortBy(s.id)}
+                    onClick={() => {
+                      setSortBy(s.id);
+                      setPage(1);
+                    }}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                       active
                         ? 'bg-violet-500/20 border-violet-400 text-violet-100'

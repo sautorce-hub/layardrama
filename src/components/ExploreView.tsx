@@ -455,7 +455,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             >
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A1A1AA] pr-1.5 whitespace-nowrap shrink-0">
                 <Tag className="w-3.5 h-3.5 cd-accent-text" />
-                <span>Genre:</span>
+                <span>{t.moviesPage.genreFilter}:</span>
               </span>
               {FILTER_GENRES.map((g) => {
                 const active = filterGenre === g;
@@ -551,7 +551,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           >
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#71717A] whitespace-nowrap shrink-0">
               <Filter className="w-3 h-3" />
-              <span>SEO Tag Pages:</span>
+              <span>{t.seoTags.popularTagsTitle}:</span>
             </span>
             {t.seoTags.genres.map((genre) => {
               const tagSlug = slugifyDramaTitle(genre);

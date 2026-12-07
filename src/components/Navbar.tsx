@@ -492,7 +492,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
         </nav>
 
-        {/* Right Zone: Sub-Menu, Theme, Language, Search, Points, and Mobile Menu */}
+        {/* Right Zone: Sub-Menu, Theme, Language, Search, Account, and Mobile Menu */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
           {/* Desktop Sub-Menu Dropdown */}
           <div ref={subMenuRef} className="relative hidden md:block">

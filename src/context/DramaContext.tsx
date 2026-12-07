@@ -320,7 +320,7 @@ interface DramaContextValue {
   } | null;
 }
 
-const DramaContext = createContext<DramaContextValue | null>(null);
+export const DramaContext = createContext<DramaContextValue | null>(null);
 
 function makeItemKey(bookId: string, provider: MediaProviderName = 'DramaBoxV2') {
   return `${normalizeMediaProviderName(provider, 'DramaBoxV2')}:${bookId}`;
@@ -1696,6 +1696,17 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     if (typeof document !== 'undefined') {
       document.documentElement.lang = getHtmlLangTag(lang);
     }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('lang')) {
+          url.searchParams.set('lang', lang);
+          window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // Ignore history errors
+      }
+    }
     try {
       localStorage.setItem(LANG_STORAGE_KEY, lang);
       localStorage.setItem(LANG_PREF_STORAGE_KEY, lang);
@@ -1715,6 +1726,17 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         writeLanguageCookies(pref, pref);
         if (typeof document !== 'undefined') {
           document.documentElement.lang = getHtmlLangTag(pref);
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('lang')) {
+              url.searchParams.set('lang', pref);
+              window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+            }
+          } catch {
+            // Ignore history errors
+          }
         }
         try {
           localStorage.setItem(LANG_STORAGE_KEY, pref);
@@ -1736,6 +1758,17 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       writeLanguageCookies(ipLang, 'auto');
       if (typeof document !== 'undefined') {
         document.documentElement.lang = getHtmlLangTag(ipLang);
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('lang')) {
+            url.searchParams.delete('lang');
+            window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+          }
+        } catch {
+          // Ignore history errors
+        }
       }
       try {
         localStorage.setItem(LANG_STORAGE_KEY, ipLang);

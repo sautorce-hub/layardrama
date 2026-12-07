@@ -4,6 +4,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useContext,
   useMemo,
   useRef,
 } from 'react';
@@ -79,13 +80,15 @@ import {
   mapLk21EpisodesToEpisodeItems,
   movieToDramaItem,
 } from './services/movieService';
-import { useDramaContext } from './context/DramaContext';
+import { DramaContext, useDramaContext } from './context/DramaContext';
 import { isTelegramMiniAppContext } from './config/auth';
 import {
   DEFAULT_SITE_ORIGIN,
   getDictionary,
   getLanguageMeta,
   getLocalizedSubMenuLabel,
+  normalizeLanguageCode,
+  readLanguageFromClientCookies,
 } from './i18n/helpers';
 import {
   getProviderRouteSlug,
@@ -137,31 +140,111 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ToastContainer } from './components/ToastContainer';
 import { Footer } from './components/Footer';
+import { SeoLandingPage } from './components/SeoLandingPage';
+
+function isDynamicImportLoadError(error: unknown): boolean {
+  const msg =
+    error instanceof Error
+      ? `${error.name} ${error.message}`
+      : String(error || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('ChunkLoadError') ||
+    msg.includes('Loading chunk')
+  );
+}
+
+function resolveFallbackUiStrings(): {
+  componentLoadError: string;
+  retry: string;
+} {
+  try {
+    const storedLang =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem('layar_drama_lang_v3')
+        : null;
+    const htmlLang =
+      typeof document !== 'undefined' ? document.documentElement.lang : '';
+    const cookieLang = readLanguageFromClientCookies().lang;
+    const lang = normalizeLanguageCode(storedLang || htmlLang || cookieLang) ?? 'id';
+    const dict = getDictionary(lang);
+    return {
+      componentLoadError: dict.ui.componentLoadError,
+      retry: dict.ui.retry,
+    };
+  } catch {
+    return {
+      componentLoadError: 'Gagal memuat komponen. Silakan coba lagi.',
+      retry: 'Coba Lagi',
+    };
+  }
+}
+
+const LazyErrorFallback: React.FC<{
+  errorMessage?: string;
+  retryLabel?: string;
+  onRetry: () => void;
+}> = ({ errorMessage, retryLabel, onRetry }) => {
+  const ctx = useContext(DramaContext);
+  const fallback = resolveFallbackUiStrings();
+  const message = ctx?.t.ui.componentLoadError || errorMessage || fallback.componentLoadError;
+  const buttonText = ctx?.t.ui.retry || retryLabel || fallback.retry;
+
+  return (
+    <div className="max-w-md mx-auto my-12 p-6 rounded-2xl bg-[var(--cd-surface)] border border-white/10 text-center space-y-3">
+      <p className="text-sm font-semibold text-white">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="px-4 py-2 rounded-full cd-accent-bg text-xs font-bold text-white"
+      >
+        {buttonText}
+      </button>
+    </div>
+  );
+};
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
   retries = 2,
   delayMs = 350
-): React.LazyExoticComponent<T> {
-  return lazy(async () => {
+): React.FC<React.ComponentProps<T>> {
+  let needsReset = false;
+  const load = async () => {
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        return await factory();
+        const mod = await factory();
+        needsReset = false;
+        return mod;
       } catch (err) {
         lastError = err;
-        if (attempt < retries) {
+        if (attempt < retries && typeof window !== 'undefined') {
           await new Promise((resolve) =>
             window.setTimeout(resolve, delayMs * (attempt + 1))
           );
         }
       }
     }
+    needsReset = true;
     throw lastError;
-  });
+  };
+
+  let LazyComp = lazy(load);
+
+  const ResettableLazyComponent: React.FC<React.ComponentProps<T>> = (props) => {
+    if (needsReset) {
+      LazyComp = lazy(load);
+      needsReset = false;
+    }
+    return <LazyComp {...props} />;
+  };
+
+  return ResettableLazyComponent;
 }
 
-class LazyErrorBoundary extends React.Component<
+export class LazyErrorBoundary extends React.Component<
   {
     children: React.ReactNode;
     onReset?: () => void;
@@ -198,6 +281,18 @@ class LazyErrorBoundary extends React.Component<
     console.warn('[LayarDrama] Lazy component load error:', error);
     if (this.props.silentOnError) {
       this.props.onReset?.();
+      return;
+    }
+    if (isDynamicImportLoadError(error) && typeof window !== 'undefined') {
+      try {
+        const key = 'ld_chunk_reload_once';
+        if (window.sessionStorage.getItem(key) !== '1') {
+          window.sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+      } catch {
+        // Ignore sessionStorage errors
+      }
     }
   }
 
@@ -207,24 +302,17 @@ class LazyErrorBoundary extends React.Component<
         return null;
       }
       return (
-        <div className="max-w-md mx-auto my-12 p-6 rounded-2xl bg-[var(--cd-surface)] border border-white/10 text-center space-y-3">
-          <p className="text-sm font-semibold text-white">
-            {this.props.errorMessage || 'Failed to load component. Please try again.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              this.props.onReset?.();
-              this.setState((prev) => ({
-                hasError: false,
-                retryKey: prev.retryKey + 1,
-              }));
-            }}
-            className="px-4 py-2 rounded-full cd-accent-bg text-xs font-bold text-white"
-          >
-            {this.props.retryLabel || 'Try Again'}
-          </button>
-        </div>
+        <LazyErrorFallback
+          errorMessage={this.props.errorMessage}
+          retryLabel={this.props.retryLabel}
+          onRetry={() => {
+            this.props.onReset?.();
+            this.setState((prev) => ({
+              hasError: false,
+              retryKey: prev.retryKey + 1,
+            }));
+          }}
+        />
       );
     }
     return (
@@ -247,11 +335,6 @@ const ProviderEndpointSection = lazyWithRetry(
 const ProviderDirectoryView = lazyWithRetry(() =>
   import('./components/ProviderDirectoryView').then((m) => ({
     default: m.ProviderDirectoryView,
-  }))
-);
-const SeoLandingPage = lazyWithRetry(() =>
-  import('./components/SeoLandingPage').then((m) => ({
-    default: m.SeoLandingPage,
   }))
 );
 const DramaDetailPage = lazyWithRetry(() =>
@@ -4954,9 +5037,9 @@ export default function App() {
                           ? [{ path: '/tg', label: t.nav.tgMiniApp }]
                           : []),
                         { path: '/providers', label: t.nav.providers },
-                        { path: '/genre/ceo-romance', label: 'CEO Romance' },
-                        { path: '/genre/billionaire-revenge', label: 'Billionaire Revenge' },
-                        { path: '/genre/flash-marriage-romance', label: 'Flash Marriage' },
+                        { path: '/genre/ceo-romance', label: t.footerCollections.ceoRomance },
+                        { path: '/genre/billionaire-revenge', label: t.footerCollections.billionaireRevenge },
+                        { path: '/genre/flash-marriage-romance', label: t.footerCollections.flashMarriage },
                         { path: '/provider/dramaboxv2', label: 'DramaBox V2' },
                         { path: '/provider/melolov2', label: 'Melolo V2' },
                         { path: '/provider/netshort', label: 'NetShort' },
@@ -5115,7 +5198,7 @@ export default function App() {
                       {[
                         { path: activeTab === 'terbaru' ? '/trending' : '/latest', label: activeTab === 'terbaru' ? t.nav.trending : t.sections.newReleases },
                         { path: '/explore', label: t.nav.explore },
-                        { path: '/genre/ceo-romance', label: 'CEO Romance' },
+                        { path: '/genre/ceo-romance', label: t.footerCollections.ceoRomance },
                       ].map((qLink) => (
                         <a
                           key={qLink.path}

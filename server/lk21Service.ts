@@ -1861,6 +1861,8 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     h === '0.0.0.0' ||
     h === '::1' ||
     h === '::' ||
+    h.startsWith('::ffff:') ||
+    /^(?:\d+|0x[0-9a-f]+)$/i.test(h) ||
     h.startsWith('10.') ||
     h.startsWith('127.') ||
     h.startsWith('169.254.') ||
@@ -1871,6 +1873,49 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     h.endsWith('.local') ||
     h.endsWith('.internal')
   );
+}
+
+async function fetchWithSafeRedirects(
+  initialUrl: string,
+  init: RequestInit,
+  maxRedirects = 5
+): Promise<globalThis.Response> {
+  let current = new URL(initialUrl);
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    if (
+      (current.protocol !== 'https:' && current.protocol !== 'http:') ||
+      isPrivateOrLocalHostname(current.hostname)
+    ) {
+      throw new Error('Disallowed redirect origin');
+    }
+    const headersObj: Record<string, string> = {
+      ...((init.headers as Record<string, string> | undefined) || {}),
+    };
+    if (hop > 0 && !current.hostname.toLowerCase().endsWith('molatv.id')) {
+      delete headersObj.Authorization;
+      delete headersObj.authorization;
+    }
+    const res = await fetch(current.toString(), {
+      ...init,
+      headers: headersObj,
+      redirect: 'manual',
+    });
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      const loc = res.headers.get('location')!;
+      await res.body?.cancel().catch(() => {});
+      const nextUrl = new URL(loc, current);
+      if (
+        (nextUrl.protocol !== 'https:' && nextUrl.protocol !== 'http:') ||
+        isPrivateOrLocalHostname(nextUrl.hostname)
+      ) {
+        throw new Error('Disallowed redirect origin');
+      }
+      current = nextUrl;
+      continue;
+    }
+    return res;
+  }
+  throw new Error('Too many redirects');
 }
 
 function isValidM3u8Manifest(body: string): boolean {
@@ -1904,14 +1949,13 @@ export async function fetchAndRewriteLk21M3u8(
   let upstream: globalThis.Response | null = null;
   let upstreamBody = '';
   try {
-    upstream = await fetch(fetchUrl, {
+    upstream = await fetchWithSafeRedirects(fetchUrl, {
       method: 'GET',
       headers: {
         Accept: 'application/vnd.apple.mpegurl, text/plain, */*',
         'User-Agent': DEFAULT_BROWSER_UA,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      redirect: 'follow',
       signal: AbortSignal.timeout(15000),
     });
     if (upstream.ok) {
@@ -1932,7 +1976,7 @@ export async function fetchAndRewriteLk21M3u8(
   // Fallback direct fetch if upstream proxy returned non-OK, HTML challenge, or non-M3U8 JSON
   if (cleanParsed.hostname.toLowerCase() !== 'api.molatv.id') {
     try {
-      const direct = await fetch(cleanParsed.toString(), {
+      const direct = await fetchWithSafeRedirects(cleanParsed.toString(), {
         method: 'GET',
         headers: {
           Accept: 'application/vnd.apple.mpegurl, text/plain, */*',
@@ -1940,7 +1984,6 @@ export async function fetchAndRewriteLk21M3u8(
           Referer: `${cleanParsed.origin}/`,
           Origin: cleanParsed.origin,
         },
-        redirect: 'follow',
         signal: AbortSignal.timeout(15000),
       });
       if (direct.ok) {
@@ -2076,10 +2119,9 @@ export async function fetchLk21Segment(
     headers.Range = rangeHeader;
   }
 
-  let upstream = await fetch(parsed.toString(), {
+  let upstream = await fetchWithSafeRedirects(parsed.toString(), {
     method: 'GET',
     headers,
-    redirect: 'follow',
     signal: AbortSignal.timeout(20000),
   });
 
@@ -2094,7 +2136,7 @@ export async function fetchLk21Segment(
       const proxyUrl = `${LK21_UPSTREAM_BASE}/proxy/segment?url=${encodeURIComponent(
         parsed.toString()
       )}`;
-      const fallbackRes = await fetch(proxyUrl, {
+      const fallbackRes = await fetchWithSafeRedirects(proxyUrl, {
         method: 'GET',
         headers: {
           Accept: '*/*',
@@ -2102,7 +2144,6 @@ export async function fetchLk21Segment(
           Authorization: `Bearer ${token}`,
           ...(rangeHeader ? { Range: rangeHeader } : {}),
         },
-        redirect: 'follow',
         signal: AbortSignal.timeout(20000),
       });
       if (fallbackRes.ok || fallbackRes.status === 206) {
@@ -2139,14 +2180,13 @@ export async function fetchLk21Subtitle(
     throw new Error('Disallowed subtitle origin');
   }
 
-  const upstream = await fetch(parsed.toString(), {
+  const upstream = await fetchWithSafeRedirects(parsed.toString(), {
     method: 'GET',
     headers: {
       Accept: 'text/vtt, text/plain, */*',
       'User-Agent': DEFAULT_BROWSER_UA,
       Referer: `${parsed.origin}/`,
     },
-    redirect: 'follow',
     signal: AbortSignal.timeout(12000),
   });
 

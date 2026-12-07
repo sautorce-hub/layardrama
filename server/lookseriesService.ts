@@ -225,6 +225,8 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     h === '0.0.0.0' ||
     h === '::1' ||
     h === '::' ||
+    h.startsWith('::ffff:') ||
+    /^(?:\d+|0x[0-9a-f]+)$/i.test(h) ||
     h.startsWith('10.') ||
     h.startsWith('127.') ||
     h.startsWith('169.254.') ||
@@ -1457,10 +1459,43 @@ async function fetchWithHeaderTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), connectTimeoutMs);
   try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
+    let current = new URL(url);
+    for (let hop = 0; hop <= 5; hop++) {
+      if (
+        (current.protocol !== 'https:' && current.protocol !== 'http:') ||
+        isPrivateOrLocalHostname(current.hostname)
+      ) {
+        throw new Error('Disallowed LookSeries origin');
+      }
+      const headersObj: Record<string, string> = {
+        ...((init.headers as Record<string, string> | undefined) || {}),
+      };
+      if (hop > 0 && !current.hostname.toLowerCase().endsWith('molatv.id')) {
+        delete headersObj.Authorization;
+        delete headersObj.authorization;
+      }
+      const res = await fetch(current.toString(), {
+        ...init,
+        headers: headersObj,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        const loc = res.headers.get('location')!;
+        await res.body?.cancel().catch(() => {});
+        const nextUrl = new URL(loc, current);
+        if (
+          (nextUrl.protocol !== 'https:' && nextUrl.protocol !== 'http:') ||
+          isPrivateOrLocalHostname(nextUrl.hostname)
+        ) {
+          throw new Error('Disallowed LookSeries redirect origin');
+        }
+        current = nextUrl;
+        continue;
+      }
+      return res;
+    }
+    throw new Error('Too many LookSeries redirects');
   } finally {
     clearTimeout(timer);
   }

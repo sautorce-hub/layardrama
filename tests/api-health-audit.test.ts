@@ -131,7 +131,7 @@ test('2. Core health, home, platforms, config, auth session, and visitor routes 
       '/api/platforms',
       '/api/auth/config',
       '/api/auth/session',
-      '/api/points/config',
+      '/api/tg/config',
       '/api/visitors/stats',
     ];
 
@@ -386,7 +386,7 @@ test('7. Dead/unreachable DB pool still serves 200 JSON on core public routes an
       '/api/platforms',
       '/api/auth/config',
       '/api/auth/session',
-      '/api/points/config',
+      '/api/tg/config',
       '/api/visitors/stats',
       '/api/seo/indexing/status',
     ];
