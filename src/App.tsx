@@ -81,7 +81,10 @@ import {
   movieToDramaItem,
 } from './services/movieService';
 import { DramaContext, useDramaContext } from './context/DramaContext';
-import { isTelegramMiniAppContext } from './config/auth';
+import {
+  extractReferralCodeFromCurrentUrl,
+  isTelegramMiniAppContext,
+} from './config/auth';
 import {
   DEFAULT_SITE_ORIGIN,
   getDictionary,
@@ -137,7 +140,6 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ToastContainer } from './components/ToastContainer';
 import { Footer } from './components/Footer';
-import { SeoLandingPage } from './components/SeoLandingPage';
 
 function isDynamicImportLoadError(error: unknown): boolean {
   const msg =
@@ -377,6 +379,16 @@ const UserDashboard = lazyWithRetry(() =>
 const TelegramMiniAppView = lazyWithRetry(() =>
   import('./components/TelegramMiniAppView').then((m) => ({
     default: m.TelegramMiniAppView,
+  }))
+);
+const SeoLandingPage = lazyWithRetry(() =>
+  import('./components/SeoLandingPage').then((m) => ({
+    default: m.SeoLandingPage,
+  }))
+);
+const TelegramReferralRedirectModal = lazyWithRetry(() =>
+  import('./components/TelegramReferralRedirectModal').then((m) => ({
+    default: m.TelegramReferralRedirectModal,
   }))
 );
 
@@ -1521,6 +1533,16 @@ export default function App() {
     })()
   );
   const [mobileAvatarBroken, setMobileAvatarBroken] = useState(false);
+  const [urlReferralPopupCode, setUrlReferralPopupCode] = useState<string>(() => {
+    try {
+      if (typeof window === 'undefined' || isTelegramMiniAppContext()) {
+        return '';
+      }
+      return extractReferralCodeFromCurrentUrl();
+    } catch {
+      return '';
+    }
+  });
 
   useEffect(() => {
     setMobileAvatarBroken(false);
@@ -5962,6 +5984,16 @@ export default function App() {
         </LazyErrorBoundary>
       </Suspense>
 
+      {urlReferralPopupCode && !isTelegramMiniAppContext() && (
+        <Suspense fallback={null}>
+          <TelegramReferralRedirectModal
+            referralCode={urlReferralPopupCode}
+            language={language}
+            onClose={() => setUrlReferralPopupCode('')}
+            onCopied={(msg) => pushToast(msg, 'purple')}
+          />
+        </Suspense>
+      )}
       <PWAInstallBanner hidden={Boolean(playerState)} />
       <OfflineIndicator />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

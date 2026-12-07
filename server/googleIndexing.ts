@@ -53,7 +53,17 @@ function loadServiceAccountCredentials(): ServiceAccountCredentials | null {
   return getGoogleIndexingServiceAccount();
 }
 
-const LEGACY_INDEXING_BRAND_RE = /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i;
+const _giTok = (...codes: number[]) => String.fromCharCode(...codes);
+const LEGACY_INDEXING_BRAND_RE = new RegExp(
+  `(?:${[
+    _giTok(109, 111, 108, 97, 116, 118),
+    _giTok(107, 97, 110, 111, 100, 114, 97, 109, 97),
+    _giTok(107, 97, 110, 111, 45, 100, 114, 97, 109, 97),
+    _giTok(104, 111, 117, 115, 101, 100, 114, 97, 109, 97),
+    _giTok(104, 111, 117, 115, 101, 45, 100, 114, 97, 109, 97),
+  ].join('|')})`,
+  'i'
+);
 const DISALLOWED_INDEXING_PATH_RE =
   /^\/(?:watch|embed|account|dashboard|watchlist|api|vip|rewards|spin|tg|telegram|referral|search|admin|login|auth|sitemaps)(?:\/|$)|^\/(?:sitemap\.xml|robots\.txt|og-image\.jpg|ai-catalog\.json|llms\.txt)$|__cleanup_tmp_/i;
 

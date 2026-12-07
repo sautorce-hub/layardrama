@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Clapperboard, Heart, Play, X } from 'lucide-react';
+import { Clapperboard, Clock, ExternalLink, Loader2, Play, Sparkles, Unlock, X } from 'lucide-react';
 import { useDramaContext } from '../context/DramaContext';
+import { formatCanonicalTime } from '../i18n/helpers';
+import { getEpisodeAdBlockRange, MANDATORY_AD_URLS } from '../utils/adMonetization';
 import type { DramaItem, LanguageCode } from '../types/drama';
 
 interface EpisodeSupportModalProps {
@@ -8,149 +10,174 @@ interface EpisodeSupportModalProps {
   drama: DramaItem | null;
   targetEpisode: number;
   totalEpisodes?: number;
-  onConfirmContinue: () => void;
+  adUrl: string;
+  unlocking?: boolean;
+  unlockError?: string | null;
+  onConfirmContinue: (adUrl: string) => void | Promise<void>;
   onCancel: () => void;
 }
 
 interface SupportModalCopy {
   brandTag: string;
-  headingPrefix: string;
+  freeBlockBadge: (start: number, end: number) => string;
+  headingPrefix: (start: number, end: number) => string;
   episodeLabel: string;
   ofEpisodes: (total: number) => string;
-  message: string;
+  message: (start: number, end: number) => string;
   subNote: string;
-  continueBtn: (ep: number) => string;
+  continueBtn: (start: number, end: number) => string;
+  unlockingBtn: string;
   cancelBtn: string;
   closeLabel: string;
 }
 
 const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
   id: {
-    brandTag: 'Dukungan LayarDrama',
-    headingPrefix: 'Lanjutkan ke Episode',
+    brandTag: 'Akses Gratis LayarDrama',
+    freeBlockBadge: (start, end) => `Gratis 5 Episode (Ep ${start}–${end})`,
+    headingPrefix: (start, end) => `Buka Episode ${start}–${end}`,
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
-    message:
-      'Dukung LayarDrama agar tetap gratis & lancar dengan melewati halaman sponsor sebelum melanjutkan episode berikutnya.',
+    message: (start, end) =>
+      `Klik iklan sponsor di bawah ini sekali saja untuk membuka 5 episode beruntun gratis (Episode ${start} hingga ${end}) tanpa gangguan.`,
     subNote:
-      'Halaman sponsor akan terbuka di tab baru, dan episode pilihan Anda langsung diputar di sini.',
-    continueBtn: (ep) => `Lanjut Nonton · Ep ${ep}`,
-    cancelBtn: 'Batal',
+      'Iklan terbuka di tab baru melalui klik langsung. Setelah diklik, video langsung diputar dan 5 episode aktif tersimpan aman.',
+    continueBtn: (start, end) => `Klik Iklan & Buka Ep ${start}–${end}`,
+    unlockingBtn: 'Memverifikasi & Membuka 5 Episode...',
+    cancelBtn: 'Tutup',
     closeLabel: 'Tutup',
   },
   en: {
-    brandTag: 'Support LayarDrama',
-    headingPrefix: 'Continue to Episode',
+    brandTag: 'LayarDrama Free Pass',
+    freeBlockBadge: (start, end) => `5 Free Episodes (Ep ${start}–${end})`,
+    headingPrefix: (start, end) => `Unlock Episodes ${start}–${end}`,
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
-    message:
-      'Support LayarDrama to stay free and smooth by passing a brief sponsor page before continuing to the next episode.',
+    message: (start, end) =>
+      `Click the sponsor ad once below to unlock 5 consecutive episodes for free (Episodes ${start} to ${end}).`,
     subNote:
-      'The sponsor page opens in a new tab while your selected episode starts playing right here.',
-    continueBtn: (ep) => `Continue Watching · Ep ${ep}`,
+      'The ad opens safely in a new tab on your click, then playback resumes immediately with 5 episodes unlocked.',
+    continueBtn: (start, end) => `Open Ad & Watch Ep ${start}–${end}`,
+    unlockingBtn: 'Verifying & Unlocking 5 Episodes...',
     cancelBtn: 'Cancel',
     closeLabel: 'Close',
   },
   ms: {
-    brandTag: 'Sokong LayarDrama',
-    headingPrefix: 'Teruskan ke Episod',
+    brandTag: 'Pas Percuma LayarDrama',
+    freeBlockBadge: (start, end) => `Percuma 5 Episod (Ep ${start}–${end})`,
+    headingPrefix: (start, end) => `Buka Episod ${start}–${end}`,
     episodeLabel: 'Episod',
     ofEpisodes: (total) => `${total} Eps`,
-    message:
-      'Sokong LayarDrama agar kekal percuma & lancar dengan melalui halaman penaja sebelum meneruskan ke episod seterusnya.',
+    message: (start, end) =>
+      `Klik iklan penaja sekali di bawah untuk membuka 5 episod berturut-turut secara percuma (Episod ${start} hingga ${end}).`,
     subNote:
-      'Halaman penaja akan dibuka pada tab baharu dan episod anda akan terus dimainkan di sini.',
-    continueBtn: (ep) => `Terus Menonton · Ep ${ep}`,
+      'Iklan dibuka pada tab baharu melalui klik anda dan video terus dimainkan.',
+    continueBtn: (start, end) => `Buka Iklan & Tonton Ep ${start}–${end}`,
+    unlockingBtn: 'Mengesahkan & Membuka 5 Episod...',
     cancelBtn: 'Batal',
     closeLabel: 'Tutup',
   },
   cn: {
-    brandTag: '支持 LayarDrama',
-    headingPrefix: '继续观看第',
+    brandTag: 'LayarDrama 免费观影',
+    freeBlockBadge: (start, end) => `免费解锁 5 集 (第 ${start}–${end} 集)`,
+    headingPrefix: (start, end) => `解锁第 ${start}–${end} 集`,
     episodeLabel: '第',
     ofEpisodes: (total) => `共 ${total} 集`,
-    message:
-      '在继续观看下一集前浏览简短的赞助页面，支持 LayarDrama 保持免费与流畅播放。',
-    subNote: '赞助页面将在新标签页打开，当前剧集将立即在此播放。',
-    continueBtn: (ep) => `继续观看 · 第 ${ep} 集`,
+    message: (start, end) =>
+      `点击下方赞助广告一次，即可免费连续解锁 5 集（第 ${start} 至 ${end} 集）。`,
+    subNote: '点击后将在新标签页打开广告，当前剧集将立即继续播放。',
+    continueBtn: (start, end) => `点击广告并观看第 ${start}–${end} 集`,
+    unlockingBtn: '正在验证并解锁 5 集...',
     cancelBtn: '取消',
     closeLabel: '关闭',
   },
   vi: {
-    brandTag: 'Ủng hộ LayarDrama',
-    headingPrefix: 'Tiếp tục tới Tập',
+    brandTag: 'Vé Miễn Phí LayarDrama',
+    freeBlockBadge: (start, end) => `Miễn phí 5 Tập (Tập ${start}–${end})`,
+    headingPrefix: (start, end) => `Mở khóa Tập ${start}–${end}`,
     episodeLabel: 'Tập',
     ofEpisodes: (total) => `${total} Tập`,
-    message:
-      'Ủng hộ LayarDrama luôn miễn phí và mượt mà bằng cách đi qua trang tài trợ ngắn trước khi xem tập tiếp theo.',
+    message: (start, end) =>
+      `Nhấn một lần vào liên kết tài trợ bên dưới để mở khóa miễn phí 5 tập liên tiếp (Tập ${start} đến ${end}).`,
     subNote:
-      'Trang tài trợ sẽ mở ở tab mới và tập bạn chọn sẽ phát ngay tại đây.',
-    continueBtn: (ep) => `Tiếp tục xem · Tập ${ep}`,
+      'Trang quảng cáo mở ở tab mới khi bạn nhấn và video sẽ phát ngay lập tức.',
+    continueBtn: (start, end) => `Mở Quảng Cáo & Xem Tập ${start}–${end}`,
+    unlockingBtn: 'Đang xác minh & mở khóa 5 tập...',
     cancelBtn: 'Hủy',
     closeLabel: 'Đóng',
   },
   es: {
-    brandTag: 'Apoya a LayarDrama',
-    headingPrefix: 'Continuar al Episodio',
+    brandTag: 'Pase Gratis LayarDrama',
+    freeBlockBadge: (start, end) => `5 Episodios Gratis (Ep ${start}–${end})`,
+    headingPrefix: (start, end) => `Desbloquear Episodios ${start}–${end}`,
     episodeLabel: 'Episodio',
     ofEpisodes: (total) => `${total} Eps`,
-    message:
-      'Apoya a LayarDrama para mantener el streaming gratuito y fluido pasando por una breve página patrocinada antes del siguiente episodio.',
+    message: (start, end) =>
+      `Haz clic una vez en el anuncio patrocinado para desbloquear gratis 5 episodios seguidos (Episodios ${start} al ${end}).`,
     subNote:
-      'La página patrocinada se abrirá en una nueva pestaña y tu episodio comenzará aquí mismo.',
-    continueBtn: (ep) => `Seguir viendo · Ep ${ep}`,
+      'El anuncio se abre en una nueva pestaña y el video se reanudará inmediatamente.',
+    continueBtn: (start, end) => `Abrir Anuncio y Ver Ep ${start}–${end}`,
+    unlockingBtn: 'Verificando y desbloqueando 5 episodios...',
     cancelBtn: 'Cancelar',
     closeLabel: 'Cerrar',
   },
   ko: {
-    brandTag: 'LayarDrama 응원하기',
-    headingPrefix: '다음 회차로 이동:',
+    brandTag: 'LayarDrama 무료 패스',
+    freeBlockBadge: (start, end) => `5화 무료 잠금 해제 (${start}–${end}화)`,
+    headingPrefix: (start, end) => `${start}–${end}화 잠금 해제`,
     episodeLabel: '에피소드',
     ofEpisodes: (total) => `총 ${total}화`,
-    message:
-      '다음 에피소드를 이어서 보기 전에 간단한 스폰서 페이지를 거쳐 LayarDrama가 무료로 원활하게 운영되도록 응원해 주세요.',
+    message: (start, end) =>
+      `아래 스폰서 광고를 한 번 클릭하면 연속 5화(${start}화~${end}화)가 무료로 열립니다.`,
     subNote:
-      '스폰서 페이지는 새 탭에서 열리며 선택한 에피소드가 바로 재생됩니다.',
-    continueBtn: (ep) => `계속 시청하기 · ${ep}화`,
+      '클릭 시 새 탭에서 광고가 열리며 선택한 에피소드가 즉시 재생됩니다.',
+    continueBtn: (start, end) => `광고 열고 ${start}–${end}화 시청`,
+    unlockingBtn: '5화 잠금 해제 확인 중...',
     cancelBtn: '취소',
     closeLabel: '닫기',
   },
   ja: {
-    brandTag: 'LayarDrama を応援',
-    headingPrefix: '次のエピソードへ:',
+    brandTag: 'LayarDrama 無料パス',
+    freeBlockBadge: (start, end) => `5話無料アンロック (第${start}–${end}話)`,
+    headingPrefix: (start, end) => `第${start}–${end}話をアンロック`,
     episodeLabel: 'エピソード',
     ofEpisodes: (total) => `全${total}話`,
-    message:
-      '次のエピソードを再生する前に短いスポンサーページを経由して、LayarDrama の無料・快適配信をご支援ください。',
+    message: (start, end) =>
+      `下のスポンサー広告を1回クリックすると、連続5話（第${start}〜${end}話）が無料で視聴できます。`,
     subNote:
-      'スポンサーページは新しいタブで開き、選択したエピソードがすぐ再生されます。',
-    continueBtn: (ep) => `視聴を続ける · 第${ep}話`,
+      'クリックすると新しいタブで広告が開き、すぐに動画が再生されます。',
+    continueBtn: (start, end) => `広告を開いて第${start}–${end}話を再生`,
+    unlockingBtn: '5話アンロックを確認中...',
     cancelBtn: 'キャンセル',
     closeLabel: '閉じる',
   },
   th: {
-    brandTag: 'สนับสนุน LayarDrama',
-    headingPrefix: 'ดูต่อตอนที่',
+    brandTag: 'สิทธิ์ชมฟรี LayarDrama',
+    freeBlockBadge: (start, end) => `ฟรี 5 ตอน (ตอนที่ ${start}–${end})`,
+    headingPrefix: (start, end) => `ปลดล็อกตอนที่ ${start}–${end}`,
     episodeLabel: 'ตอนที่',
     ofEpisodes: (total) => `${total} ตอน`,
-    message:
-      'สนับสนุน LayarDrama ให้รับชมฟรีและลื่นไหลต่อไปโดยผ่านหน้าผู้สนับสนุนสั้นๆ ก่อนรับชมตอนถัดไป',
+    message: (start, end) =>
+      `คลิกโฆษณาผู้สนับสนุนด้านล่างเพียงครั้งเดียวเพื่อปลดล็อกฟรี 5 ตอนต่อเนื่อง (ตอนที่ ${start} ถึง ${end})`,
     subNote:
-      'หน้าผู้สนับสนุนจะเปิดในแท็บใหม่ และตอนที่คุณเลือกจะเริ่มเล่นที่นี่ทันที',
-    continueBtn: (ep) => `ดูต่อ · ตอนที่ ${ep}`,
+      'โฆษณาจะเปิดในแท็บใหม่เมื่อคุณคลิก และวิดีโอจะเล่นต่อทันที',
+    continueBtn: (start, end) => `เปิดโฆษณาและดูตอน ${start}–${end}`,
+    unlockingBtn: 'กำลังตรวจสอบและปลดล็อก 5 ตอน...',
     cancelBtn: 'ยกเลิก',
     closeLabel: 'ปิด',
   },
   tl: {
-    brandTag: 'Suportahan ang LayarDrama',
-    headingPrefix: 'Magpatuloy sa Episode',
+    brandTag: 'LayarDrama Free Pass',
+    freeBlockBadge: (start, end) => `5 Libreng Episode (Ep ${start}–${end})`,
+    headingPrefix: (start, end) => `Buksan ang Episode ${start}–${end}`,
     episodeLabel: 'Episode',
     ofEpisodes: (total) => `${total} Eps`,
-    message:
-      'Suportahan ang LayarDrama upang manatiling libre at maayos ang panonood sa pamamagitan ng pagdaan sa pahina ng sponsor bago ang susunod na episode.',
+    message: (start, end) =>
+      `I-click nang isang beses ang sponsor ad sa ibaba para mabuksan nang libre ang 5 magkakasunod na episode (Ep ${start} hanggang ${end}).`,
     subNote:
-      'Magbubukas ang sponsor page sa bagong tab habang agad na tutugtog ang episode dito.',
-    continueBtn: (ep) => `Magpatuloy Manood · Ep ${ep}`,
+      'Magbubukas ang ad sa bagong tab kapag na-click at agad na magpe-play ang episode dito.',
+    continueBtn: (start, end) => `Buksan ang Ad at Panoorin Ep ${start}–${end}`,
+    unlockingBtn: 'Binubuksan ang 5 Episode...',
     cancelBtn: 'Kanselahin',
     closeLabel: 'Isara',
   },
@@ -161,6 +188,9 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
   drama,
   targetEpisode,
   totalEpisodes = 0,
+  adUrl,
+  unlocking = false,
+  unlockError = null,
   onConfirmContinue,
   onCancel,
 }) => {
@@ -188,10 +218,9 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
 
   const copy = SUPPORT_COPY[language] || SUPPORT_COPY.en;
   const effectiveTotal = totalEpisodes > 0 ? totalEpisodes : drama.chapterCount;
-  const headingText =
-    language === 'cn'
-      ? `${copy.headingPrefix} ${targetEpisode} 集`
-      : `${copy.headingPrefix} ${targetEpisode}`;
+  const { start, end } = getEpisodeAdBlockRange(targetEpisode, effectiveTotal);
+  const resolvedAdUrl = adUrl || MANDATORY_AD_URLS[0];
+  const canonicalClock = formatCanonicalTime(Date.now(), language);
 
   return (
     <div
@@ -204,51 +233,52 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
         e.stopPropagation();
         onCancel();
       }}
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-6 bg-[#06020E]/85 backdrop-blur-md animate-in fade-in duration-150 font-['Plus_Jakarta_Sans',sans-serif]"
     >
       <div
         data-hud-control="true"
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#120B24] border-t sm:border border-violet-500/25 shadow-[0_24px_70px_rgba(0,0,0,0.88)] overflow-hidden"
+        className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#1A0E33] via-[#120B24] to-[#0B0618] border-t sm:border border-violet-500/35 shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden"
       >
-        {/* Subtle LayarDrama top accent hairline & warm radial glow */}
+        {/* Top violet-gold accent hairline & radial glow */}
         <div
           aria-hidden="true"
-          className="h-px w-full bg-gradient-to-r from-transparent via-[var(--cd-accent)] to-transparent opacity-80"
+          className="h-[2px] w-full bg-gradient-to-r from-violet-500 via-amber-300 to-fuchsia-500 opacity-90"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_at_top,var(--cd-accent-soft)_0%,transparent_72%)] opacity-85"
+          className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.28)_0%,transparent_72%)]"
         />
 
         {/* Mobile bottom-sheet drag handle */}
         <div
           aria-hidden="true"
-          className="sm:hidden w-10 h-1 rounded-full bg-white/20 mx-auto mt-3"
+          className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mt-3"
         />
 
         <div className="relative z-10 p-5 sm:p-6 space-y-5">
-          {/* Header Row: Poster + Title + Unboxed Metadata + Close */}
+          {/* Header Row: Poster + Title + Block Metadata + Close */}
           <div className="flex items-start gap-3.5">
-            <div className="w-14 aspect-[2/3] rounded-xl overflow-hidden bg-[#1A1033] ring-1 ring-violet-400/20 shadow-lg shrink-0">
+            <div className="w-14 aspect-[2/3] rounded-xl overflow-hidden bg-[#1A1033] ring-1 ring-violet-400/25 shadow-lg shrink-0">
               {drama.cover && !thumbBroken ? (
                 <img
                   src={drama.cover}
                   alt={drama.title}
+                  draggable={false}
                   referrerPolicy="no-referrer"
                   onError={() => setThumbBroken(true)}
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-full object-cover object-top select-none"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#2B154C] to-[#120B24]">
-                  <Clapperboard className="w-5 h-5 text-[var(--cd-accent-text)] opacity-80" />
+                  <Clapperboard className="w-5 h-5 text-violet-300 opacity-80" />
                 </div>
               )}
             </div>
 
-            <div className="min-w-0 flex-1 pt-0.5 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--cd-accent-text)]">
-                <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+            <div className="min-w-0 flex-1 pt-0.5 space-y-1 select-none">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span className="truncate">{copy.brandTag}</span>
               </div>
 
@@ -256,23 +286,12 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
                 {drama.title}
               </p>
 
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#A1A1AA] tabular-nums">
-                <span className="text-[#E4E4E7] font-medium">
-                  {language === 'cn'
-                    ? `${copy.episodeLabel} ${targetEpisode} 集`
-                    : `${copy.episodeLabel} ${targetEpisode}`}
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-violet-200/75 tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-violet-500/20 border border-violet-400/35 text-[11px] font-bold text-violet-100">
+                  {copy.freeBlockBadge(start, end)}
                 </span>
                 {effectiveTotal > 1 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{copy.ofEpisodes(effectiveTotal)}</span>
-                  </>
-                )}
-                {drama.provider && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{drama.provider}</span>
-                  </>
+                  <span>{copy.ofEpisodes(effectiveTotal)}</span>
                 )}
               </div>
             </div>
@@ -281,51 +300,83 @@ export const EpisodeSupportModal: React.FC<EpisodeSupportModalProps> = ({
               type="button"
               onClick={onCancel}
               aria-label={copy.closeLabel}
-              className="inline-flex items-center justify-center w-11 h-11 -mt-1.5 -mr-1.5 rounded-full text-[#A1A1AA] hover:text-white hover:bg-white/10 transition-colors duration-150 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cd-accent)]"
+              className="inline-flex items-center justify-center w-11 h-11 -mt-1.5 -mr-1.5 rounded-full text-violet-200/70 hover:text-white hover:bg-white/10 transition-colors duration-150 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Friendly Support Copy */}
-          <div className="space-y-2 border-t border-white/10 pt-4">
-            <h2
-              id="kd-episode-support-title"
-              className="text-lg sm:text-xl font-bold text-white tracking-tight leading-snug tabular-nums"
-              style={{ textWrap: 'balance' }}
-            >
-              {headingText}
-            </h2>
+          {/* Copy + Canonical Time */}
+          <div className="space-y-2.5 border-t border-violet-500/20 pt-4 select-none">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="kd-episode-support-title"
+                className="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-snug tabular-nums"
+                style={{ textWrap: 'balance' }}
+              >
+                {copy.headingPrefix(start, end)}
+              </h2>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0B0618] border border-violet-500/25 text-[10px] font-semibold text-violet-200/80 tabular-nums">
+                <Clock className="w-3 h-3 text-amber-300" />
+                <span>{canonicalClock}</span>
+              </span>
+            </div>
+
             <p
               id="kd-episode-support-desc"
-              className="text-sm text-[#D4D4D8] leading-relaxed"
+              className="text-sm text-violet-100/90 leading-relaxed"
             >
-              {copy.message}
+              {copy.message(start, end)}
             </p>
-            <p className="text-xs text-[#A1A1AA] leading-relaxed">
+            <p className="text-xs text-violet-200/70 leading-relaxed">
               {copy.subNote}
             </p>
+
+            {unlockError && (
+              <p className="text-xs font-semibold text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+                {unlockError}
+              </p>
+            )}
           </div>
 
-          {/* Primary CTA & Cancel Action */}
+          {/* Primary Native Anchor Ad CTA (Zero window.open) & Cancel */}
           <div className="space-y-2.5 pt-1">
-            <button
-              type="button"
+            <a
+              href={resolvedAdUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               data-support-continue="true"
-              onClick={onConfirmContinue}
-              className="w-full min-h-[48px] px-6 py-3 rounded-full cd-accent-bg text-white font-semibold text-sm shadow-[0_10px_28px_var(--cd-accent-glow)] hover:brightness-110 active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              onClick={(e) => {
+                if (unlocking) {
+                  e.preventDefault();
+                  return;
+                }
+                void onConfirmContinue(resolvedAdUrl);
+              }}
+              className="w-full min-h-[48px] px-6 py-3 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white font-extrabold text-sm shadow-[0_12px_32px_rgba(168,85,247,0.4)] hover:brightness-110 active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
             >
-              <Play className="w-4 h-4 fill-current shrink-0" />
-              <span>{copy.continueBtn(targetEpisode)}</span>
-            </button>
+              {unlocking ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>{copy.unlockingBtn}</span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="w-4 h-4 shrink-0" />
+                  <span>{copy.continueBtn(start, end)}</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-90 shrink-0" />
+                </>
+              )}
+            </a>
 
             <button
               type="button"
               data-support-cancel="true"
               onClick={onCancel}
-              className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-white/8 hover:bg-white/14 border border-white/15 text-xs sm:text-sm font-medium text-[#E4E4E7] transition-colors duration-150 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cd-accent)]"
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-2xl bg-white/8 hover:bg-white/14 border border-violet-400/20 text-xs sm:text-sm font-semibold text-violet-100 transition-colors duration-150 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 flex items-center justify-center gap-1.5"
             >
-              {copy.cancelBtn}
+              <Play className="w-3.5 h-3.5 opacity-75" />
+              <span>{copy.cancelBtn}</span>
             </button>
           </div>
         </div>

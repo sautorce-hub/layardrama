@@ -934,6 +934,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                             })}
                             loading="lazy"
                             decoding="async"
+                            draggable={false}
                             referrerPolicy="no-referrer"
                             onError={() => {
                               const retryUrl = buildPosterRecoveryUrl(

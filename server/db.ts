@@ -998,6 +998,37 @@ const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_daily_share_spins_user_date ON daily_share_spins (user_id, share_date DESC)`,
 
+  `CREATE TABLE IF NOT EXISTS daily_watch_spin_claims (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    claim_date TEXT NOT NULL,
+    watch_seconds_at_claim INTEGER NOT NULL DEFAULT 900,
+    spins_granted INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, claim_date)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_daily_watch_spin_claims_user_date ON daily_watch_spin_claims (user_id, claim_date DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS daily_checkin_spins (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    checkin_date TEXT NOT NULL,
+    spins_granted INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, checkin_date)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_daily_checkin_spins_user_date ON daily_checkin_spins (user_id, checkin_date DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS referral_milestone_spin_logs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    milestone_count INTEGER NOT NULL,
+    spins_granted INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, milestone_count)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_referral_milestone_spin_logs_user ON referral_milestone_spin_logs (user_id, milestone_count DESC)`,
+
   `CREATE TABLE IF NOT EXISTS watch_telemetry (
     user_id TEXT PRIMARY KEY,
     verified_watch_seconds INTEGER NOT NULL DEFAULT 0,
@@ -1196,6 +1227,20 @@ const SCHEMA_STATEMENTS: string[] = [
 
   `CREATE INDEX IF NOT EXISTS idx_video_stats_items_updated
    ON video_stats_items (updated_at DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS episode_ad_unlocks (
+    actor_key TEXT NOT NULL,
+    media_key TEXT NOT NULL,
+    block_start INT NOT NULL,
+    ad_url TEXT NOT NULL DEFAULT '',
+    ip_hash TEXT NOT NULL DEFAULT '',
+    unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours'),
+    PRIMARY KEY (actor_key, media_key, block_start)
+  )`,
+
+  `CREATE INDEX IF NOT EXISTS idx_episode_ad_unlocks_expires
+   ON episode_ad_unlocks (expires_at)`,
 ];
 
 export async function ensureDatabaseReady(): Promise<boolean> {
@@ -7456,6 +7501,226 @@ export async function getUserReferralSummaryFromDb(
       sanitizeDbErrorMessage(err)
     );
     throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
+  } finally {
+    client?.release();
+  }
+}
+
+// --- Server-Verified 5-Episode Ad Block Unlocks ---
+
+export const MANDATORY_AD_URLS = [
+  'https://uplcm.com/4/12056282',
+  'https://uplcm.com/4/12095271',
+  'https://uplcm.com/4/12095259',
+  'https://affectionatestorage.com/wkWy65',
+  'https://affectionatestorage.com/wqsfSj',
+  'https://affectionatestorage.com/Lg2lSV',
+] as const;
+
+const MANDATORY_AD_URL_SET = new Set<string>(MANDATORY_AD_URLS);
+const AD_UNLOCK_TTL_MS = 24 * 60 * 60 * 1000;
+
+interface AdUnlockFallbackEntry {
+  blockStart: number;
+  adUrl: string;
+  expiresAt: number;
+}
+
+const adUnlockMemoryFallback = new Map<string, AdUnlockFallbackEntry[]>();
+
+export function _resetAdUnlockFallbackForTest(): void {
+  adUnlockMemoryFallback.clear();
+}
+
+export function getEpisodeAdBlockStartServer(ep: number): number {
+  if (!Number.isFinite(ep)) return 0;
+  const n = Math.floor(ep);
+  if (n < 2) return 0;
+  return Math.floor((n - 2) / 5) * 5 + 2;
+}
+
+function getFallbackAdUnlockList(actorKey: string, mediaKey: string): number[] {
+  const mapKey = `${actorKey}::${mediaKey}`;
+  const now = Date.now();
+  const list = adUnlockMemoryFallback.get(mapKey) || [];
+  const valid = list.filter((item) => item.expiresAt > now);
+  if (valid.length !== list.length) {
+    if (valid.length > 0) adUnlockMemoryFallback.set(mapKey, valid);
+    else adUnlockMemoryFallback.delete(mapKey);
+  }
+  return Array.from(new Set(valid.map((item) => item.blockStart))).sort((a, b) => a - b);
+}
+
+export async function getUnlockedAdBlocksForActor(
+  actorKey: string,
+  mediaKey: string
+): Promise<number[]> {
+  const cleanActor = (actorKey || '').trim().slice(0, 140);
+  const cleanMedia = (mediaKey || '').trim().slice(0, 160);
+  if (!cleanActor || !cleanMedia) return [];
+
+  const activePool = getPool();
+  if (!activePool || !(await ensureDatabaseReady()) || !dbAvailable) {
+    return getFallbackAdUnlockList(cleanActor, cleanMedia);
+  }
+
+  try {
+    const res = await dbQuery<{ block_start: number }>(
+      `SELECT block_start
+       FROM episode_ad_unlocks
+       WHERE actor_key = $1
+         AND media_key = $2
+         AND expires_at > NOW()
+       ORDER BY block_start ASC`,
+      [cleanActor, cleanMedia]
+    );
+    if (!res) {
+      return getFallbackAdUnlockList(cleanActor, cleanMedia);
+    }
+    return res.rows
+      .map((r) => Number(r.block_start))
+      .filter((n) => Number.isInteger(n) && n >= 2);
+  } catch {
+    return getFallbackAdUnlockList(cleanActor, cleanMedia);
+  }
+}
+
+export async function recordAdBlockUnlock(input: {
+  actorKey: string;
+  mediaKey: string;
+  episodeNumber: number;
+  adUrl: string;
+  ipHash?: string;
+}): Promise<{
+  ok: boolean;
+  reason?: 'invalid_ad_url' | 'invalid_input';
+  blockStart: number;
+  blockEnd: number;
+  unlockedBlocks: number[];
+  source: 'database' | 'memory';
+}> {
+  const cleanActor = (input.actorKey || '').trim().slice(0, 140);
+  const cleanMedia = (input.mediaKey || '').trim().slice(0, 160);
+  const cleanUrl = (input.adUrl || '').trim();
+  const blockStart = getEpisodeAdBlockStartServer(input.episodeNumber);
+  if (!cleanActor || !cleanMedia) {
+    return {
+      ok: false,
+      reason: 'invalid_input',
+      blockStart: 0,
+      blockEnd: 1,
+      unlockedBlocks: [],
+      source: 'memory',
+    };
+  }
+  if (blockStart === 0) {
+    return {
+      ok: true,
+      blockStart: 0,
+      blockEnd: 1,
+      unlockedBlocks: await getUnlockedAdBlocksForActor(cleanActor, cleanMedia),
+      source: 'memory',
+    };
+  }
+  if (!MANDATORY_AD_URL_SET.has(cleanUrl)) {
+    return {
+      ok: false,
+      reason: 'invalid_ad_url',
+      blockStart,
+      blockEnd: blockStart + 4,
+      unlockedBlocks: await getUnlockedAdBlocksForActor(cleanActor, cleanMedia),
+      source: 'memory',
+    };
+  }
+
+  const blockEnd = blockStart + 4;
+  const activePool = getPool();
+  if (!activePool || !(await ensureDatabaseReady()) || !dbAvailable) {
+    const mapKey = `${cleanActor}::${cleanMedia}`;
+    const now = Date.now();
+    const existing = (adUnlockMemoryFallback.get(mapKey) || []).filter(
+      (item) => item.expiresAt > now && item.blockStart !== blockStart
+    );
+    existing.push({
+      blockStart,
+      adUrl: cleanUrl,
+      expiresAt: now + AD_UNLOCK_TTL_MS,
+    });
+    if (adUnlockMemoryFallback.size > 10_000) {
+      const oldestKey = adUnlockMemoryFallback.keys().next().value;
+      if (oldestKey) adUnlockMemoryFallback.delete(oldestKey);
+    }
+    adUnlockMemoryFallback.set(mapKey, existing);
+    return {
+      ok: true,
+      blockStart,
+      blockEnd,
+      unlockedBlocks: getFallbackAdUnlockList(cleanActor, cleanMedia),
+      source: 'memory',
+    };
+  }
+
+  let client: PoolClient | null = null;
+  try {
+    client = await activePool.connect();
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO episode_ad_unlocks (
+         actor_key, media_key, block_start, ad_url, ip_hash, unlocked_at, expires_at
+       )
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW() + INTERVAL '24 hours')
+       ON CONFLICT (actor_key, media_key, block_start) DO UPDATE SET
+         ad_url = EXCLUDED.ad_url,
+         ip_hash = EXCLUDED.ip_hash,
+         unlocked_at = NOW(),
+         expires_at = NOW() + INTERVAL '24 hours'`,
+      [cleanActor, cleanMedia, blockStart, cleanUrl, (input.ipHash || '').slice(0, 128)]
+    );
+    const listRes = await client.query<{ block_start: number }>(
+      `SELECT block_start
+       FROM episode_ad_unlocks
+       WHERE actor_key = $1
+         AND media_key = $2
+         AND expires_at > NOW()
+       ORDER BY block_start ASC`,
+      [cleanActor, cleanMedia]
+    );
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      blockStart,
+      blockEnd,
+      unlockedBlocks: listRes.rows
+        .map((r) => Number(r.block_start))
+        .filter((n) => Number.isInteger(n) && n >= 2),
+      source: 'database',
+    };
+  } catch (err) {
+    if (client) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
+    console.warn(
+      '[PostgreSQL] recordAdBlockUnlock failed, falling back to signed memory store:',
+      sanitizeDbErrorMessage(err)
+    );
+    const mapKey = `${cleanActor}::${cleanMedia}`;
+    const now = Date.now();
+    const existing = (adUnlockMemoryFallback.get(mapKey) || []).filter(
+      (item) => item.expiresAt > now && item.blockStart !== blockStart
+    );
+    existing.push({
+      blockStart,
+      adUrl: cleanUrl,
+      expiresAt: now + AD_UNLOCK_TTL_MS,
+    });
+    adUnlockMemoryFallback.set(mapKey, existing);
+    return {
+      ok: true,
+      blockStart,
+      blockEnd,
+      unlockedBlocks: getFallbackAdUnlockList(cleanActor, cleanMedia),
+      source: 'memory',
+    };
   } finally {
     client?.release();
   }

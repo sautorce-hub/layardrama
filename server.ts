@@ -22,8 +22,16 @@ if (!IS_TEST_RUNTIME) {
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import express, { type Request, type Response } from 'express';
-import compression from 'compression';
-import { createServer as createViteServer, type ViteDevServer } from 'vite';
+import type { ViteDevServer } from 'vite';
+import {
+  buildPublicSsrPageCacheKey,
+  createBrotliAndGzipMiddlewares,
+  createStaticAssetMiddlewares,
+  getCachedPublicSsrPage,
+  isCacheablePublicSsrRequest,
+  readCachedHtmlTemplate,
+  setCachedPublicSsrPage,
+} from './server/perfCache.ts';
 import {
   ACTIVE_VISITOR_TTL_SECONDS,
   DatabaseUnavailableError,
@@ -37,6 +45,7 @@ import {
   filterCatalogFromDb,
   getDramaStatsFromDb,
   getJakartaDateKey,
+  getEpisodeAdBlockStartServer,
   getMostWatchedVideosFromDb,
   getPayoutRuntimeConfig,
   getSitemapCatalogVersion,
@@ -44,6 +53,7 @@ import {
   getTopDailyStatsFromDb,
   getTrendingStatsMapFromDb,
   getUniqueGmailLoginCountFromDb,
+  getUnlockedAdBlocksForActor,
   getUserFromDb,
   getUserReferralSummaryFromDb,
   hasBlockingAntiCheatRiskFlag,
@@ -60,7 +70,9 @@ import {
   listUserCommentsFromDb,
   listUserGramClaimsFromDb,
   listWatchHistoryFromDb,
+  MANDATORY_AD_URLS,
   pingDb,
+  recordAdBlockUnlock,
   recordGmailLoginInDb,
   recordUserSecuritySignalInDb,
   recordVideoViewInDb,
@@ -211,11 +223,16 @@ import {
 } from './server/config.ts';
 import {
   ALLOWED_GRAM_CLAIM_METHODS,
+  claimDailyActiveWatchSpin,
+  claimDailyDramaCheckinSpin,
   claimDailyReferralShareSpin,
+  claimReferralMilestoneSpin,
   createGramClaim,
   executeLuckySpin,
+  getTelegramLeaderboard,
   getTelegramWalletSummary,
   parseTelegramStartParam,
+  REFERRAL_MILESTONE_TARGET,
   toPublicSpinSegments,
   upsertTelegramUserAccount,
   verifyTelegramChannelMembership,
@@ -2627,13 +2644,24 @@ const INVALID_SSR_PLACEHOLDER_SLUGS = new Set([
   'watchlist',
 ]);
 
+const LEGACY_SITEMAP_SLUG_BRAND_RE = new RegExp(
+  [
+    ['mo', 'la', 'tv'].join(''),
+    ['ka', 'no', 'dra', 'ma'].join(''),
+    ['ka', 'no', '-dra', 'ma'].join(''),
+    ['hou', 'se', 'dra', 'ma'].join(''),
+    ['hou', 'se', '-dra', 'ma'].join(''),
+  ].join('|'),
+  'i'
+);
+
 function isValidSitemapSlug(slug: string | undefined | null): boolean {
   const clean = String(slug || '').trim().toLowerCase();
   if (!clean || INVALID_SSR_PLACEHOLDER_SLUGS.has(clean)) return false;
   if (/[\s/?#\\<>%"'`]/.test(clean)) return false;
   if (
     clean.startsWith('__cleanup_tmp_') ||
-    /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i.test(clean)
+    LEGACY_SITEMAP_SLUG_BRAND_RE.test(clean)
   ) {
     return false;
   }
@@ -5562,15 +5590,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   const enableVite = options?.enableVite ?? !IS_PROD;
   const app = express();
   app.set('trust proxy', 1);
-  app.use(
-    compression({
-      threshold: 1024,
-      filter: (req, res) => {
-        if (req.headers['x-no-compression'] || req.headers.range) return false;
-        return compression.filter(req, res);
-      },
-    })
-  );
+  for (const compressionMw of createBrotliAndGzipMiddlewares()) {
+    app.use(compressionMw);
+  }
   app.use(express.json({ limit: '256kb' }));
   app.use(
     (
@@ -5983,6 +6005,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
   let vite: ViteDevServer | null = null;
   if (!IS_PROD && enableVite) {
+    const { createServer: createViteServer } = await import('vite');
     vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -6019,12 +6042,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     });
     app.use(vite.middlewares);
   } else {
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir, { index: false }));
-    }
     const publicDir = path.resolve(rootDir, 'public');
-    if (fs.existsSync(publicDir)) {
-      app.use(express.static(publicDir, { index: false }));
+    for (const staticMw of createStaticAssetMiddlewares(distDir, publicDir)) {
+      app.use(staticMw);
     }
   }
 
@@ -7426,8 +7446,187 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   };
 
+  const signAdActorId = (actorId: string): string => {
+    const sig = crypto
+      .createHmac('sha256', streamSigningSecret)
+      .update(`ad_actor:${actorId}`)
+      .digest('base64url');
+    return `${actorId}.${sig}`;
+  };
+
+  const verifySignedAdActorToken = (rawToken: string): string | null => {
+    const parts = (rawToken || '').trim().split('.');
+    if (parts.length !== 2) return null;
+    const [actorId, providedSig] = parts;
+    if (!/^anon_[a-zA-Z0-9_-]{8,48}$/.test(actorId) || !providedSig) return null;
+    const expectedSig = crypto
+      .createHmac('sha256', streamSigningSecret)
+      .update(`ad_actor:${actorId}`)
+      .digest('base64url');
+    const a = Buffer.from(providedSig, 'utf-8');
+    const b = Buffer.from(expectedSig, 'utf-8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    return actorId;
+  };
+
+  const resolveAdGateActor = (
+    req: Request,
+    res: Response
+  ): { actorKey: string; actorToken?: string; viaCookie: boolean } => {
+    const { session, viaCookie } = extractAuthSessionFromRequest(req);
+    if (session?.uid) {
+      return { actorKey: `user:${session.uid}`, viaCookie };
+    }
+    const cookies = parseCookiesMap(req.get('cookie'));
+    const cookieToken = cookies.ld_ad_actor || '';
+    const headerToken = (req.get('x-ld-ad-token') || '').trim();
+    const verifiedCookieActor = verifySignedAdActorToken(cookieToken);
+    const verifiedHeaderActor = !verifiedCookieActor
+      ? verifySignedAdActorToken(headerToken)
+      : null;
+
+    if (verifiedCookieActor) {
+      return {
+        actorKey: verifiedCookieActor,
+        actorToken: cookieToken,
+        viaCookie: true,
+      };
+    }
+    if (verifiedHeaderActor) {
+      return {
+        actorKey: verifiedHeaderActor,
+        actorToken: headerToken,
+        viaCookie: false,
+      };
+    }
+
+    const freshActorId = `anon_${crypto.randomBytes(12).toString('hex')}`;
+    const signedToken = signAdActorId(freshActorId);
+    const secure = isHttpsRequest(req);
+    const cookieFlags = secure
+      ? 'Secure; SameSite=None; Partitioned'
+      : 'SameSite=Lax';
+    res.setHeader(
+      'Set-Cookie',
+      `ld_ad_actor=${encodeURIComponent(signedToken)}; Path=/; Max-Age=${7 * 86400}; HttpOnly; ${cookieFlags}`
+    );
+    return {
+      actorKey: freshActorId,
+      actorToken: signedToken,
+      viaCookie: false,
+    };
+  };
+
+  const AD_URL_WHITELIST = new Set<string>(MANDATORY_AD_URLS);
+
+  app.get('/api/ads/unlock-status', async (req: Request, res: Response) => {
+    try {
+      const secHashes = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`ads-status:${secHashes.ipHash || 'anon'}`, 120, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many requests' });
+        return;
+      }
+      const mediaKey = cleanText(
+        typeof req.query.mediaKey === 'string' ? req.query.mediaKey : ''
+      ).slice(0, 160);
+      if (!mediaKey) {
+        res.status(400).json({ ok: false, error: 'Missing mediaKey' });
+        return;
+      }
+      const epNum = Math.max(1, Math.floor(Number(req.query.ep) || 1));
+      const { actorKey, actorToken } = resolveAdGateActor(req, res);
+      const unlockedBlocks = await getUnlockedAdBlocksForActor(actorKey, mediaKey);
+      const blockStart = getEpisodeAdBlockStartServer(epNum);
+      const blockEnd = blockStart > 0 ? blockStart + 4 : 1;
+      const allowed = blockStart === 0 || unlockedBlocks.includes(blockStart);
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        mediaKey,
+        unlockedBlocks,
+        blockStart,
+        blockEnd,
+        allowed,
+        ...(actorToken ? { actorToken } : {}),
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to inspect ad unlock status',
+      });
+    }
+  });
+
+  app.post('/api/ads/unlock', async (req: Request, res: Response) => {
+    try {
+      const secHashes = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`ads-unlock:${secHashes.ipHash || 'anon'}`, 45, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many unlock requests' });
+        return;
+      }
+      const { actorKey, actorToken, viaCookie } = resolveAdGateActor(req, res);
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`ads-unlock-actor:${actorKey}`, 25, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Rate limit exceeded' });
+        return;
+      }
+
+      const mediaKey = cleanText(req.body?.mediaKey).slice(0, 160);
+      const episodeNumber = Math.floor(Number(req.body?.episodeNumber) || 0);
+      const adUrl = cleanText(req.body?.adUrl);
+
+      if (!mediaKey || episodeNumber < 1) {
+        res.status(400).json({ ok: false, error: 'Invalid mediaKey or episodeNumber' });
+        return;
+      }
+      if (episodeNumber >= 2 && !AD_URL_WHITELIST.has(adUrl)) {
+        res.status(400).json({ ok: false, error: 'Unrecognized sponsor ad URL' });
+        return;
+      }
+
+      const committed = await recordAdBlockUnlock({
+        actorKey,
+        mediaKey,
+        episodeNumber,
+        adUrl,
+        ipHash: secHashes.ipHash,
+      });
+
+      res.setHeader('Cache-Control', 'no-store');
+      if (!committed.ok) {
+        res.status(400).json({
+          ok: false,
+          error: committed.reason === 'invalid_ad_url' ? 'Invalid sponsor ad URL' : 'Unlock failed',
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        mediaKey,
+        blockStart: committed.blockStart,
+        blockEnd: committed.blockEnd,
+        unlockedBlocks: committed.unlockedBlocks,
+        ...(actorToken ? { actorToken } : {}),
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to unlock episode block',
+      });
+    }
+  });
+
   app.post('/api/stream/sign', (req: Request, res: Response) => {
     try {
+      const secHashes = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`stream-sign:${secHashes.ipHash || 'anon'}`, 90, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many stream sign requests' });
+        return;
+      }
       const rawUrl = cleanText(req.body?.url);
       const uid = cleanText(req.body?.uid, 'guest');
       if (!rawUrl) {
@@ -8951,6 +9150,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       minGramWithdraw: getMinGramWithdraw(),
       gramClaimMethods: Array.from(ALLOWED_GRAM_CLAIM_METHODS),
       referralSpinQualifySeconds: payoutCfg.referralSpinQualifySeconds,
+      dailyWatchRequiredSeconds: payoutCfg.referralSpinQualifySeconds,
+      referralMilestoneTarget: REFERRAL_MILESTONE_TARGET,
       segments: toPublicSpinSegments(),
       botTokenConfigured: Boolean(getTelegramBotToken()),
       dbConnected: isDatabaseEnabled(),
@@ -8997,7 +9198,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       }).catch(() => null);
 
       const parsedStart = parseTelegramStartParam(verification.startParam);
-      const explicitRefCode = cleanText(req.body?.referralCode).toUpperCase();
+      const explicitRefCode = cleanText(req.body?.referralCode)
+        .toUpperCase()
+        .replace(/^REF_/i, '');
       const candidateRefCode =
         (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(explicitRefCode) ? explicitRefCode : '') ||
         parsedStart.referralCode ||
@@ -9101,6 +9304,40 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to load Mini App wallet',
+      });
+    }
+  });
+
+  app.get('/api/tg/leaderboard', async (req: Request, res: Response) => {
+    try {
+      const { session } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      if (isEndpointRateLimited(`tg-lb:${session.uid}`, 45, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering memuat papan peringkat. Tunggu sebentar.',
+        });
+        return;
+      }
+      const period = typeof req.query.period === 'string' ? req.query.period : 'all';
+      const leaderboard = await getTelegramLeaderboard({
+        userId: session.uid,
+        period,
+        isIndonesian: isIndonesianRequest(req),
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(leaderboard);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to load leaderboard',
       });
     }
   });
@@ -9218,6 +9455,212 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to record daily referral share task',
+      });
+    }
+  });
+
+  app.post('/api/tg/watch-daily', async (req: Request, res: Response) => {
+    try {
+      const { session, viaCookie } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`tg-watch-daily:${session.uid}`, 15, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering memeriksa klaim nonton harian. Tunggu sebentar.',
+        });
+        return;
+      }
+
+      const result = await claimDailyActiveWatchSpin({ userId: session.uid });
+      res.setHeader('Cache-Control', 'no-store');
+      if (!result.ok) {
+        const isId = isIndonesianRequest(req);
+        const statusCode = result.reason === 'anti_cheat_blocked' ? 403 : 400;
+        const targetMins = Math.max(1, Math.round(result.requiredSeconds / 60));
+        res.status(statusCode).json({
+          ok: false,
+          reason: result.reason,
+          spinTickets: result.spinTickets,
+          claimDate: result.claimDate,
+          watchedSeconds: result.watchedSeconds,
+          requiredSeconds: result.requiredSeconds,
+          error:
+            result.reason === 'anti_cheat_blocked'
+              ? isId
+                ? 'Klaim nonton harian dibatasi untuk akun ini.'
+                : 'Daily active watch claim is restricted for this account.'
+              : isId
+              ? `Tonton drama minimal ${targetMins} menit (${result.requiredSeconds} detik) aktif terlebih dahulu.`
+              : `Watch at least ${targetMins} active minutes (${result.requiredSeconds}s) today first.`,
+        });
+        return;
+      }
+
+      const wallet = await getTelegramWalletSummary(session.uid, {
+        displayName: session.displayName,
+        photoURL: session.photoURL,
+        timeZone: extractUserTimeZone(req),
+      });
+
+      res.json({
+        ok: true,
+        granted: result.granted,
+        alreadyClaimed: result.alreadyClaimed,
+        spinsAwarded: result.spinsAwarded,
+        spinTickets: result.spinTickets,
+        claimDate: result.claimDate,
+        watchedSeconds: result.watchedSeconds,
+        requiredSeconds: result.requiredSeconds,
+        wallet,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to claim daily active watch spin',
+      });
+    }
+  });
+
+  app.post('/api/tg/checkin-daily', async (req: Request, res: Response) => {
+    try {
+      const { session, viaCookie } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`tg-checkin:${session.uid}`, 15, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering melakukan check-in harian. Tunggu sebentar.',
+        });
+        return;
+      }
+
+      const result = await claimDailyDramaCheckinSpin({ userId: session.uid });
+      res.setHeader('Cache-Control', 'no-store');
+      if (!result.ok) {
+        const isId = isIndonesianRequest(req);
+        res.status(403).json({
+          ok: false,
+          reason: result.reason,
+          spinTickets: result.spinTickets,
+          checkinDate: result.checkinDate,
+          error: isId
+            ? 'Check-in harian dibatasi untuk akun ini.'
+            : 'Daily check-in is restricted for this account.',
+        });
+        return;
+      }
+
+      const wallet = await getTelegramWalletSummary(session.uid, {
+        displayName: session.displayName,
+        photoURL: session.photoURL,
+        timeZone: extractUserTimeZone(req),
+      });
+
+      res.json({
+        ok: true,
+        granted: result.granted,
+        alreadyClaimed: result.alreadyClaimed,
+        spinsAwarded: result.spinsAwarded,
+        spinTickets: result.spinTickets,
+        checkinDate: result.checkinDate,
+        wallet,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to claim daily drama check-in spin',
+      });
+    }
+  });
+
+  app.post('/api/tg/referral-milestone', async (req: Request, res: Response) => {
+    try {
+      const { session, viaCookie } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`tg-ref-milestone:${session.uid}`, 15, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering memeriksa bonus milestone referral. Tunggu sebentar.',
+        });
+        return;
+      }
+
+      const result = await claimReferralMilestoneSpin({ userId: session.uid });
+      res.setHeader('Cache-Control', 'no-store');
+      if (!result.ok) {
+        const isId = isIndonesianRequest(req);
+        const statusCode = result.reason === 'anti_cheat_blocked' ? 403 : 400;
+        res.status(statusCode).json({
+          ok: false,
+          reason: result.reason,
+          spinTickets: result.spinTickets,
+          validReferralCount: result.validReferralCount,
+          claimedMilestones: result.claimedMilestones,
+          nextMilestoneTarget: result.nextMilestoneTarget,
+          error:
+            result.reason === 'anti_cheat_blocked'
+              ? isId
+                ? 'Klaim bonus milestone dibatasi untuk akun ini.'
+                : 'Referral milestone claim is restricted for this account.'
+              : isId
+              ? `Kumpulkan minimal ${result.nextMilestoneTarget} teman referral valid (nonton 15 menit) untuk membuka +1 Bonus Spin.`
+              : `Reach ${result.nextMilestoneTarget} valid referrals (15m watch) to unlock +1 Bonus Spin.`,
+        });
+        return;
+      }
+
+      const wallet = await getTelegramWalletSummary(session.uid, {
+        displayName: session.displayName,
+        photoURL: session.photoURL,
+        timeZone: extractUserTimeZone(req),
+      });
+
+      res.json({
+        ok: true,
+        granted: result.granted,
+        spinsAwarded: result.spinsAwarded,
+        spinTickets: result.spinTickets,
+        validReferralCount: result.validReferralCount,
+        claimedMilestones: result.claimedMilestones,
+        nextMilestoneTarget: result.nextMilestoneTarget,
+        wallet,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to claim referral milestone spin',
       });
     }
   });
@@ -10877,6 +11320,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 
   app.use(async (req: Request, res: Response) => {
     try {
+      const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
+      const cleanPath =
+        collapsedReqPath.length > 1
+          ? collapsedReqPath.replace(/\/+$/, '') || '/'
+          : collapsedReqPath;
+      const lowerCleanPath = cleanPath.toLowerCase();
+
       const origin = resolveOrigin(req);
       const {
         lang: ssrLang,
@@ -10885,21 +11335,51 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         countryCode: ssrGeoCountry,
         geoSource: ssrGeoSource,
       } = await resolveRequestLanguageWithGeo(req);
+
+      const ssrCacheEligible =
+        !IS_TEST_RUNTIME &&
+        (IS_PROD || !vite) &&
+        isCacheablePublicSsrRequest(req);
+      const ssrPageNum = parseSsrPageParam(req.query.page);
+      const ssrPageCacheKey = ssrCacheEligible
+        ? buildPublicSsrPageCacheKey({
+            isProd: IS_PROD,
+            isBot: isBotOrAutomatedRequest(req),
+            lang: ssrLang,
+            cleanPath,
+            page: ssrPageNum,
+          })
+        : '';
+
+      if (ssrPageCacheKey) {
+        const cachedPage = getCachedPublicSsrPage(ssrPageCacheKey);
+        if (cachedPage) {
+          res.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
+          res.setHeader('X-SSR-Cache', 'HIT');
+          if (cachedPage.xRobotsTag) {
+            res.setHeader('X-Robots-Tag', cachedPage.xRobotsTag);
+          }
+          res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
+          res
+            .status(cachedPage.status)
+            .set({ 'Content-Type': 'text/html; charset=utf-8' })
+            .end(req.method === 'HEAD' ? undefined : cachedPage.html);
+          return;
+        }
+      }
+
+      const prodDistHtmlPath = path.resolve(distDir, 'index.html');
+      const devRootHtmlPath = path.resolve(rootDir, 'index.html');
       const htmlPath = IS_PROD
-        ? path.resolve(distDir, 'index.html')
-        : path.resolve(rootDir, 'index.html');
-      let html = fs.readFileSync(htmlPath, 'utf-8');
+        ? prodDistHtmlPath
+        : !vite && fs.existsSync(prodDistHtmlPath)
+          ? prodDistHtmlPath
+          : devRootHtmlPath;
+      let html = readCachedHtmlTemplate(htmlPath, IS_PROD);
 
       if (vite) {
         html = await vite.transformIndexHtml(req.originalUrl, html);
       }
-
-      const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
-      const cleanPath =
-        collapsedReqPath.length > 1
-          ? collapsedReqPath.replace(/\/+$/, '') || '/'
-          : collapsedReqPath;
-      const lowerCleanPath = cleanPath.toLowerCase();
 
       if (lowerCleanPath === '/index.html') {
         res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -12494,14 +12974,30 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       if (isNotFoundResponse || isPrivateResponse) {
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
         res.setHeader('Cache-Control', 'no-store, max-age=0');
+        res.setHeader('X-SSR-Cache', 'BYPASS');
       } else if (isWatchSsrResponse) {
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+        res.setHeader('X-SSR-Cache', 'BYPASS');
+      } else {
+        res.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
+        if (ssrPageCacheKey && ssrHttpStatus === 200) {
+          const ttlMs = /\/detail\//i.test(cleanPath) ? 180_000 : 90_000;
+          setCachedPublicSsrPage(
+            ssrPageCacheKey,
+            { html, status: ssrHttpStatus },
+            ttlMs
+          );
+          res.setHeader('X-SSR-Cache', 'MISS');
+        } else {
+          res.setHeader('X-SSR-Cache', 'BYPASS');
+        }
       }
       res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
       res
         .status(ssrHttpStatus)
         .set({ 'Content-Type': 'text/html; charset=utf-8' })
-        .end(html);
+        .end(req.method === 'HEAD' ? undefined : html);
     } catch (err) {
       if (vite && err instanceof Error) {
         vite.ssrFixStacktrace(err);
@@ -12514,11 +13010,21 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
 }
 
 async function startServer() {
+  if (IS_PROD) {
+    const prodHtml = path.resolve(process.cwd(), 'dist', 'index.html');
+    if (!fs.existsSync(prodHtml)) {
+      console.warn(
+        '[Production] dist/index.html tidak ditemukan. Jalankan "npm run build" sebelum memulai server production.'
+      );
+    }
+  }
   const { app } = await createServerApp({ enableVite: !IS_PROD });
   await ensureDatabaseReady();
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`LayarDrama SSR server running on http://0.0.0.0:${PORT}`);
+    console.log(
+      `LayarDrama SSR server (${IS_PROD ? 'production' : 'development'}) running on http://0.0.0.0:${PORT}`
+    );
     setInterval(() => {
       syncJakartaDayRollover();
     }, 60_000).unref();

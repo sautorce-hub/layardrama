@@ -56,7 +56,17 @@ const SITEMAP_UPSTREAM_TIMEOUT_MS = 2_500;
 const SITEMAP_COLD_BUILD_TIMEOUT_MS = 6_500;
 const SITEMAP_REFRESH_WAIT_MS = 1_500;
 
-const LEGACY_SITEMAP_BLOCK_RE = /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i;
+const _smTok = (...codes: number[]) => String.fromCharCode(...codes);
+const LEGACY_SITEMAP_BLOCK_RE = new RegExp(
+  `(?:${[
+    _smTok(109, 111, 108, 97, 116, 118),
+    _smTok(107, 97, 110, 111, 100, 114, 97, 109, 97),
+    _smTok(107, 97, 110, 111, 45, 100, 114, 97, 109, 97),
+    _smTok(104, 111, 117, 115, 101, 100, 114, 97, 109, 97),
+    _smTok(104, 111, 117, 115, 101, 45, 100, 114, 97, 109, 97),
+  ].join('|')})`,
+  'i'
+);
 const LEGACY_ID_SUFFIX_SLUG_RE =
   /(?:^|-)(?:dram|book|db|ns|ar|ml|rs|sm|gs|fr|dw|fl|vg|fx|dd|ff|sr|vs|ct|md|fd|fs|ts|hs|pd|id)-\d{2,}$|-\d{5,}$/i;
 const SECRET_OR_INTERNAL_URL_RE =

@@ -426,10 +426,10 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({
               <h2 className="text-sm sm:text-base font-semibold text-violet-200 tracking-tight">
                 {getLocalizedSubMenuLabel(slug, t, landing.label)} — {landing.routeKindLabel}
               </h2>
-              <p className="ld-description text-sm sm:text-[15px] text-[#E4E4E7]">
+              <p className="ld-description text-sm sm:text-[15px] text-[#E4E4E7] select-none">
                 {landing.intro}
               </p>
-              <p className="ld-description text-[13px] sm:text-sm text-[#C6C4D4]">
+              <p className="ld-description text-[13px] sm:text-sm text-[#C6C4D4] select-none">
                 {landing.longDescription}
               </p>
             </div>

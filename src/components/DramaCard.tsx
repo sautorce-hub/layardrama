@@ -146,6 +146,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
               height={540}
               loading="lazy"
               decoding="async"
+              draggable={false}
               referrerPolicy="no-referrer"
               onError={() => {
                 const retryUrl = buildPosterRecoveryUrl(
@@ -159,7 +160,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
                 }
                 setImgFailed(true);
               }}
-              className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+              className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105 select-none"
             />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-[#241342] via-[#120B24] to-[#080412] flex flex-col items-center justify-center p-4 text-center">
@@ -338,7 +339,7 @@ export const DramaCard: React.FC<DramaCardProps> = ({
         </div>
 
         {/* Below-Poster Title & Clean Unboxed Metadata */}
-        <div className="mt-2 px-0.5 space-y-1 pointer-events-none">
+        <div className="mt-2 px-0.5 space-y-1 pointer-events-none select-none">
           <h3 className="text-[13px] sm:text-sm font-semibold text-white leading-[1.35] line-clamp-2 min-h-[2.7em] group-hover:text-[var(--cd-accent-text)] transition-colors">
             {drama.title}
           </h3>

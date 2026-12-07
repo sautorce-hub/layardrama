@@ -237,9 +237,10 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                       height={540}
                       loading={idx === 0 ? 'eager' : 'lazy'}
                       decoding="async"
+                      draggable={false}
                       referrerPolicy="no-referrer"
                       onError={() => handleCoverError(coverKey, posterSrc, item)}
-                      className="hidden sm:block absolute inset-0 w-full h-full object-cover object-center scale-110 blur-2xl opacity-30 saturate-125 pointer-events-none"
+                      className="hidden sm:block absolute inset-0 w-full h-full object-cover object-center scale-110 blur-2xl opacity-30 saturate-125 pointer-events-none select-none"
                     />
 
                     {/* Mobile: Full Sharp Portrait Poster */}
@@ -257,10 +258,11 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                       height={540}
                       loading={idx === 0 ? 'eager' : 'lazy'}
                       decoding="async"
+                      draggable={false}
                       fetchPriority={idx === 0 ? 'high' : 'auto'}
                       referrerPolicy="no-referrer"
                       onError={() => handleCoverError(coverKey, posterSrc, item)}
-                      className="sm:hidden absolute inset-0 w-full h-full object-cover object-top"
+                      className="sm:hidden absolute inset-0 w-full h-full object-cover object-top select-none"
                     />
 
                     {/* Desktop: Full-Height Sharp Right-Anchored Artwork Seamlessly Feathered Into Scrim */}
@@ -279,10 +281,11 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                         height={540}
                         loading={idx === 0 ? 'eager' : 'lazy'}
                         decoding="async"
+                        draggable={false}
                         fetchPriority={idx === 0 ? 'high' : 'auto'}
                         referrerPolicy="no-referrer"
                         onError={() => handleCoverError(coverKey, posterSrc, item)}
-                        className="w-full h-full object-cover object-[center_18%]"
+                        className="w-full h-full object-cover object-[center_18%] select-none"
                       />
                       {/* Left-Edge Feather Gradient to Eliminate Any Seam */}
                       <div
@@ -357,14 +360,14 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                   {/* Featured Drama Title (single semantic h1 on first slide) */}
                   {idx === 0 ? (
                     <h1
-                      className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm"
+                      className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm select-none"
                       style={{ textWrap: 'balance' }}
                     >
                       {item.title}
                     </h1>
                   ) : (
                     <h2
-                      className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm"
+                      className="font-bold text-white leading-[1.12] tracking-tight mb-2.5 text-2xl sm:text-4xl lg:text-[44px] line-clamp-2 drop-shadow-sm select-none"
                       style={{ textWrap: 'balance' }}
                     >
                       {item.title}
@@ -372,7 +375,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                   )}
 
                   {/* 2-Line Synopsis with Clean Sanitization */}
-                  <p className="text-xs sm:text-sm lg:text-[15px] text-[#E4E4E7]/90 leading-relaxed line-clamp-2 overflow-hidden text-ellipsis max-w-lg lg:max-w-xl mb-5 sm:mb-6">
+                  <p className="text-xs sm:text-sm lg:text-[15px] text-[#E4E4E7]/90 leading-relaxed line-clamp-2 overflow-hidden text-ellipsis max-w-lg lg:max-w-xl mb-5 sm:mb-6 select-none">
                     {cleanSynopsis(item.description) ||
                       `${formatProviderDisplayName(item.provider)}${episodeCount > 1 ? ` · ${episodeCount} ${t.detail.episodeUnit}` : ''}${displayTags.length > 0 ? ` · ${displayTags.join(', ')}` : ''}`}
                   </p>

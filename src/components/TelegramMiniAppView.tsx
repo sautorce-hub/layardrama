@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Award,
+  CalendarCheck,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
+  Crown,
   ExternalLink,
   Film,
   Gem,
   History,
   Link2,
   Loader2,
+  Medal,
   Play,
   PlayCircle,
   Repeat,
@@ -28,11 +33,14 @@ import {
   authenticateTelegramMiniApp,
   buildTelegramDramaDeepLink,
   captureReferralCodeFromUrl,
+  claimDailyCheckinSpinApi,
   claimDailyReferralShareApi,
+  claimDailyWatchSpinApi,
   claimGramBalanceApi,
+  claimReferralMilestoneSpinApi,
   fetchTelegramConfig,
+  fetchTelegramLeaderboardApi,
   getPendingReferralCode,
-  getProductionReferralUrl,
   getTelegramMiniAppLink,
   PRODUCTION_SITE_ORIGIN,
   readTelegramDramaLaunchTarget,
@@ -46,6 +54,8 @@ import type {
   DramaItem,
   LanguageCode,
   SpinSegmentItem,
+  TgLeaderboardPeriod,
+  TgLeaderboardResponse,
   TgRuntimeConfig,
   TgWalletSummary,
 } from '../types/drama';
@@ -214,6 +224,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   const [verifyingChannel, setVerifyingChannel] = useState(false);
   const [claimingDailyShare, setClaimingDailyShare] = useState(false);
+  const [claimingDailyWatch, setClaimingDailyWatch] = useState(false);
+  const [claimingDailyCheckin, setClaimingDailyCheckin] = useState(false);
+  const [claimingMilestone, setClaimingMilestone] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
   const [copiedFilmId, setCopiedFilmId] = useState<string | null>(null);
 
@@ -227,6 +240,10 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const [submittingClaim, setSubmittingClaim] = useState(false);
 
   const [historyTab, setHistoryTab] = useState<'spins' | 'claims'>('spins');
+  const [leaderboardPeriod, setLeaderboardPeriod] = useState<TgLeaderboardPeriod>('all');
+  const [leaderboard, setLeaderboard] = useState<TgLeaderboardResponse | null>(null);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
 
   const [deepLinkSpotlight, setDeepLinkSpotlight] = useState<{
     drama: DramaItem;
@@ -282,16 +299,35 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const tgInitData = (tgWebApp?.initData || '').trim();
   const inTelegramApp = Boolean(tgInitData);
 
-  // Active watch progress (used toward referral 15m qualification)
+  // Active watch progress (used toward referral 15m qualification & daily 15m watch spin)
   const effectiveTodayWatchSeconds = Math.max(
     todayWatchSeconds,
     wallet?.todayWatchSeconds ?? 0
   );
-  const todayWatchMinutes = Math.floor(effectiveTodayWatchSeconds / 60);
+  const dailyWatchRequiredSeconds = Math.max(
+    60,
+    wallet?.dailyWatchRequiredSeconds || config?.dailyWatchRequiredSeconds || referralSpinQualifySeconds
+  );
+  const dailyWatchMinutes = Math.floor(effectiveTodayWatchSeconds / 60);
+  const dailyWatchRemainderSec = effectiveTodayWatchSeconds % 60;
+  const dailyWatchRequiredMinutes = Math.max(1, Math.round(dailyWatchRequiredSeconds / 60));
+  const dailyWatchPct = Math.min(
+    100,
+    Math.round((effectiveTodayWatchSeconds / dailyWatchRequiredSeconds) * 100)
+  );
   const referralWatchPct = Math.min(
     100,
     Math.round((effectiveTodayWatchSeconds / referralSpinQualifySeconds) * 100)
   );
+  const milestoneTarget = Math.max(
+    1,
+    wallet?.referralMilestoneTarget || config?.referralMilestoneTarget || 3
+  );
+  const milestoneProgress =
+    wallet?.referralMilestoneProgress ??
+    ((wallet?.referralStats?.validSpinCount ?? 0) % milestoneTarget);
+  const milestoneAvailableCount = Math.max(0, wallet?.referralMilestoneAvailableCount ?? 0);
+  const milestoneClaimedCount = Math.max(0, wallet?.referralMilestoneClaimedCount ?? 0);
 
   // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep>_ref_<code>)
   useEffect(() => {
@@ -445,6 +481,35 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     };
   }, [loadRuntimeAndWallet, stopAllSpinTimers]);
 
+  const loadLeaderboard = useCallback(
+    async (periodOverride?: TgLeaderboardPeriod) => {
+      if (!inTelegramApp || !walletRef.current) return;
+      const targetPeriod = periodOverride ?? leaderboardPeriod;
+      setLoadingLeaderboard(true);
+      setLeaderboardError(null);
+      try {
+        const res = await fetchTelegramLeaderboardApi(targetPeriod, authToken, language);
+        setLeaderboard(res);
+      } catch (err) {
+        setLeaderboardError(
+          err instanceof Error
+            ? err.message
+            : isId
+              ? 'Gagal memuat papan peringkat.'
+              : 'Failed to load leaderboard.'
+        );
+      } finally {
+        setLoadingLeaderboard(false);
+      }
+    },
+    [authToken, inTelegramApp, isId, language, leaderboardPeriod]
+  );
+
+  useEffect(() => {
+    if (activeMiniTab !== 'spin' || !wallet?.userId || !inTelegramApp) return;
+    void loadLeaderboard(leaderboardPeriod);
+  }, [activeMiniTab, inTelegramApp, leaderboardPeriod, loadLeaderboard, wallet?.userId]);
+
   useEffect(() => {
     if (wallet?.displayName && !claimHolder) {
       setClaimHolder(wallet.displayName);
@@ -499,7 +564,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     if (!wallet || !inTelegramApp) return;
     setClaimingDailyShare(true);
     try {
-      const referralShareLink = getTelegramMiniAppLink(wallet.referralCode);
+      const referralShareLink = getTelegramMiniAppLink(wallet.referralCode, botUsername);
       const shareText = isId
         ? `Nonton drama pendek sub Indo gratis di LayarDrama Mini App!`
         : `Watch free vertical short dramas on LayarDrama Mini App!`;
@@ -563,6 +628,117 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       );
     } finally {
       setClaimingDailyShare(false);
+    }
+  };
+
+  const handleClaimDailyWatch = async () => {
+    if (!wallet || !inTelegramApp) return;
+    setClaimingDailyWatch(true);
+    try {
+      const res = await claimDailyWatchSpinApi(authToken);
+      if (res.wallet) {
+        setWallet(res.wallet);
+      }
+      if (res.granted) {
+        pushToast(
+          isId
+            ? `Nonton aktif ${dailyWatchRequiredMinutes} menit terverifikasi! +1 Tiket Spin ditambahkan.`
+            : `${dailyWatchRequiredMinutes}-minute active watch verified! +1 Spin Ticket added.`,
+          'purple'
+        );
+      } else {
+        pushToast(
+          isId
+            ? 'Tiket Spin nonton 15 menit sudah diklaim hari ini.'
+            : '15-minute active watch Spin Ticket already claimed today.',
+          'neutral'
+        );
+      }
+    } catch (err) {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : isId
+            ? 'Belum memenuhi target nonton aktif 15 menit hari ini.'
+            : '15-minute active watch target not reached yet.',
+        'error'
+      );
+    } finally {
+      setClaimingDailyWatch(false);
+    }
+  };
+
+  const handleClaimDailyCheckin = async () => {
+    if (!wallet || !inTelegramApp) return;
+    setClaimingDailyCheckin(true);
+    try {
+      const res = await claimDailyCheckinSpinApi(authToken);
+      if (res.wallet) {
+        setWallet(res.wallet);
+      }
+      if (res.granted) {
+        pushToast(
+          isId
+            ? 'Check-in drama harian berhasil! +1 Tiket Spin ditambahkan.'
+            : 'Daily drama check-in complete! +1 Spin Ticket added.',
+          'purple'
+        );
+      } else {
+        pushToast(
+          isId
+            ? 'Check-in drama harian sudah diklaim hari ini.'
+            : 'Daily drama check-in already claimed today.',
+          'neutral'
+        );
+      }
+    } catch (err) {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : isId
+            ? 'Gagal mengklaim check-in drama harian.'
+            : 'Failed to claim daily drama check-in.',
+        'error'
+      );
+    } finally {
+      setClaimingDailyCheckin(false);
+    }
+  };
+
+  const handleClaimReferralMilestone = async () => {
+    if (!wallet || !inTelegramApp) return;
+    setClaimingMilestone(true);
+    try {
+      const res = await claimReferralMilestoneSpinApi(authToken);
+      if (res.wallet) {
+        setWallet(res.wallet);
+      }
+      if (res.granted && (res.spinsAwarded || 0) > 0) {
+        pushToast(
+          isId
+            ? `Bonus Milestone ${milestoneTarget} Referral Valid! +${res.spinsAwarded} Tiket Spin ditambahkan.`
+            : `${milestoneTarget} Valid Referrals Milestone! +${res.spinsAwarded} Spin Ticket(s) added.`,
+          'purple'
+        );
+      } else {
+        pushToast(
+          isId
+            ? `Belum ada bonus milestone baru. Kumpulkan ${milestoneTarget} teman referral valid.`
+            : `No unclaimed milestone bonus yet. Reach ${milestoneTarget} valid referrals.`,
+          'neutral'
+        );
+      }
+    } catch (err) {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : isId
+            ? 'Belum mencapai milestone 3 referral valid.'
+            : '3 valid referrals milestone not reached yet.',
+        'error'
+      );
+    } finally {
+      setClaimingMilestone(false);
     }
   };
 
@@ -639,6 +815,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         spinningRef.current = false;
         setSpinning(false);
         setWallet(updatedWallet);
+        void loadLeaderboard();
         setLastSpinOutcome({
           label: wonSpin.segmentLabel,
           rewardType,
@@ -800,12 +977,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   const handleCopyReferral = async () => {
     if (!wallet) return;
-    const link = getProductionReferralUrl(wallet.referralCode);
+    const link = getTelegramMiniAppLink(wallet.referralCode, botUsername);
     try {
       await navigator.clipboard.writeText(link);
       setCopiedRef(true);
       pushToast(
-        isId ? 'Tautan referral LayarDrama disalin!' : 'LayarDrama referral link copied!',
+        isId ? 'Tautan referral Telegram disalin!' : 'Telegram referral link copied!',
         'purple'
       );
       window.setTimeout(() => setCopiedRef(false), 2000);
@@ -902,7 +1079,14 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     }
   };
 
-  const telegramBotUrl = getTelegramMiniAppLink(wallet?.referralCode);
+  const pendingUrlReferralCode = useMemo(
+    () => captureReferralCodeFromUrl() || getPendingReferralCode(),
+    []
+  );
+  const telegramBotUrl = getTelegramMiniAppLink(
+    wallet?.referralCode || pendingUrlReferralCode,
+    botUsername
+  );
 
   const popularMiniDramas = useMemo(() => {
     const seen = new Set<string>();
@@ -1303,7 +1487,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                         { bookId: deepLinkSpotlight.drama.bookId }
                       )}
                       alt={deepLinkSpotlight.drama.title}
-                      className="w-full h-full object-cover"
+                      draggable={false}
+                      className="w-full h-full object-cover select-none"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
@@ -1311,7 +1496,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     </div>
                   )}
                 </div>
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 space-y-1 select-none">
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-fuchsia-300">
                     <Send className="w-3 h-3" />
                     <span>
@@ -1364,7 +1549,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   </span>
                 </span>
                 <span className="font-bold text-violet-300 tabular-nums">
-                  {todayWatchMinutes} / {referralSpinQualifyMinutes} {isId ? 'mnt' : 'min'}
+                  {dailyWatchMinutes} / {referralSpinQualifyMinutes} {isId ? 'mnt' : 'min'}
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-violet-950/90 overflow-hidden">
@@ -1408,7 +1593,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                             bookId: entry.bookId,
                           })}
                           alt={entry.title}
-                          className="w-full h-full object-cover"
+                          draggable={false}
+                          className="w-full h-full object-cover select-none"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
@@ -1417,10 +1603,10 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                       )}
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <p className="text-xs font-bold text-white truncate">
+                      <p className="text-xs font-bold text-white truncate select-none">
                         {entry.title}
                       </p>
-                      <p className="text-[11px] text-violet-200/70 tabular-nums">
+                      <p className="text-[11px] text-violet-200/70 tabular-nums select-none">
                         Ep {entry.episode} · {Math.round(entry.progress || 0)}%
                       </p>
                       <div className="flex items-center gap-1.5">
@@ -1495,7 +1681,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                           })}
                           alt={item.title}
                           loading="lazy"
-                          className="w-full h-full object-cover"
+                          draggable={false}
+                          className="w-full h-full object-cover select-none"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
@@ -1507,7 +1694,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                       </span>
                     </div>
                     <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
-                      <p className="text-xs font-bold text-white line-clamp-2 leading-snug">
+                      <p className="text-xs font-bold text-white line-clamp-2 leading-snug select-none">
                         {item.title}
                       </p>
                       <div className="flex items-center gap-1.5">
@@ -2033,6 +2220,240 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   </span>
                 </button>
               </section>
+
+              {/* Task 4: 15-Minute Active Watch (+1 Spin / Day) */}
+              <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+                    <span>
+                      {isId
+                        ? `4. Nonton Aktif ${dailyWatchRequiredMinutes} Menit`
+                        : `4. ${dailyWatchRequiredMinutes}-Minute Active Watch`}
+                    </span>
+                  </p>
+                  {wallet?.dailyWatchSpinClaimedToday ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 shrink-0">
+                      {isId ? 'Selesai Hari Ini' : 'Claimed Today'}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/35 text-[10px] font-bold text-fuchsia-300 shrink-0">
+                      +1 Spin / {isId ? 'Hari' : 'Day'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-violet-200/75 leading-relaxed">
+                  {isId
+                    ? `Tonton drama minimal ${dailyWatchRequiredMinutes} menit aktif (${dailyWatchRequiredSeconds} detik terverifikasi server) hari ini untuk klaim +1 Tiket Spin.`
+                    : `Watch dramas for at least ${dailyWatchRequiredMinutes} server-verified active minutes (${dailyWatchRequiredSeconds}s) today to claim +1 Spin Ticket.`}
+                </p>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] tabular-nums">
+                    <span className="text-violet-200/80">
+                      {isId ? 'Progres Nonton Hari Ini' : "Today's Watch Progress"}
+                    </span>
+                    <span className="font-bold text-fuchsia-300">
+                      {dailyWatchMinutes}m {dailyWatchRemainderSec}{isId ? 'd' : 's'} / {dailyWatchRequiredMinutes}m
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-violet-950/90 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        effectiveTodayWatchSeconds >= dailyWatchRequiredSeconds || wallet?.dailyWatchSpinClaimedToday
+                          ? 'bg-emerald-400'
+                          : 'bg-gradient-to-r from-violet-500 to-fuchsia-500'
+                      }`}
+                      style={{ width: `${Math.max(4, dailyWatchPct)}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      claimingDailyWatch ||
+                      !wallet ||
+                      Boolean(wallet?.dailyWatchSpinClaimedToday) ||
+                      (wallet?.todayWatchSeconds ?? effectiveTodayWatchSeconds) < dailyWatchRequiredSeconds
+                    }
+                    onClick={() => void handleClaimDailyWatch()}
+                    className={`flex-1 min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                      wallet?.dailyWatchSpinClaimedToday
+                        ? 'bg-[#1A1033] border border-emerald-500/35 text-emerald-300 opacity-85'
+                        : (wallet?.todayWatchSeconds ?? effectiveTodayWatchSeconds) >= dailyWatchRequiredSeconds
+                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:brightness-110'
+                          : 'bg-[#1A1033] border border-violet-500/25 text-violet-300/70 opacity-70'
+                    }`}
+                  >
+                    {claimingDailyWatch ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : wallet?.dailyWatchSpinClaimedToday ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {wallet?.dailyWatchSpinClaimedToday
+                        ? isId
+                          ? 'Sudah Diklaim Hari Ini'
+                          : 'Claimed Today'
+                        : (wallet?.todayWatchSeconds ?? effectiveTodayWatchSeconds) >= dailyWatchRequiredSeconds
+                          ? isId
+                            ? 'Klaim +1 Spin Nonton 15m'
+                            : 'Claim +1 Watch Spin'
+                          : isId
+                            ? `Terkunci (${dailyWatchPct}%)`
+                            : `Locked (${dailyWatchPct}%)`}
+                    </span>
+                  </button>
+                  {!wallet?.dailyWatchSpinClaimedToday &&
+                    effectiveTodayWatchSeconds < dailyWatchRequiredSeconds && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveMiniTab('drama')}
+                        className="min-h-[40px] px-3 py-2 rounded-xl bg-violet-500/15 border border-violet-400/35 text-xs font-bold text-violet-200 hover:bg-violet-500/25"
+                      >
+                        {isId ? 'Tonton' : 'Watch'}
+                      </button>
+                    )}
+                </div>
+              </section>
+
+              {/* Task 5: Daily Drama Check-in (+1 Spin / Day) */}
+              <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <CalendarCheck className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+                    <span>
+                      {isId ? '5. Check-in Drama Harian' : '5. Daily Drama Check-in'}
+                    </span>
+                  </p>
+                  {wallet?.dailyCheckinClaimedToday ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 shrink-0">
+                      {isId ? 'Selesai Hari Ini' : 'Checked In Today'}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/35 text-[10px] font-bold text-fuchsia-300 shrink-0">
+                      +1 Spin / {isId ? 'Hari' : 'Day'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-violet-200/75 leading-relaxed">
+                  {isId
+                    ? 'Lakukan check-in drama harian 1x per 24 jam (reset 00:00 WIB) untuk langsung mengantongi +1 Tiket Spin.'
+                    : 'Complete your daily drama check-in once every 24h (resets 17:00 UTC) to claim +1 Spin Ticket.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={claimingDailyCheckin || !wallet || Boolean(wallet?.dailyCheckinClaimedToday)}
+                  onClick={() => void handleClaimDailyCheckin()}
+                  className={`w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                    wallet?.dailyCheckinClaimedToday
+                      ? 'bg-[#1A1033] border border-emerald-500/35 text-emerald-300 opacity-85'
+                      : 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:brightness-110'
+                  }`}
+                >
+                  {claimingDailyCheckin ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : wallet?.dailyCheckinClaimedToday ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <CalendarCheck className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {wallet?.dailyCheckinClaimedToday
+                      ? isId
+                        ? 'Check-in Selesai Hari Ini'
+                        : 'Checked In Today'
+                      : isId
+                        ? 'Check-in Harian & Klaim +1 Spin'
+                        : 'Daily Check-in & Claim +1 Spin'}
+                  </span>
+                </button>
+              </section>
+
+              {/* Task 6: 3 Valid Referrals Milestone (+1 Bonus Spin) */}
+              <section className="rounded-2xl border border-violet-500/30 bg-[#120B24] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>
+                      {isId
+                        ? `6. Milestone ${milestoneTarget} Referral Valid`
+                        : `6. ${milestoneTarget} Valid Referrals Milestone`}
+                    </span>
+                  </p>
+                  {milestoneAvailableCount > 0 ? (
+                    <span className="px-2 py-0.5 rounded bg-amber-400/15 border border-amber-300/40 text-[10px] font-bold text-amber-200 shrink-0">
+                      {isId ? `Siap +${milestoneAvailableCount} Bonus` : `Ready +${milestoneAvailableCount}`}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/35 text-[10px] font-bold text-fuchsia-300 shrink-0">
+                      +1 Bonus / {milestoneTarget} Ref
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-violet-200/75 leading-relaxed">
+                  {isId
+                    ? `Setiap kelipatan ${milestoneTarget} teman referral yang mencapai 900 detik nonton aktif memberimu +1 Bonus Tiket Spin ekstra.`
+                    : `Every ${milestoneTarget} valid referrals reaching 900s verified active watch unlocks +1 extra Bonus Spin Ticket.`}
+                </p>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] tabular-nums">
+                    <span className="text-violet-200/80">
+                      {isId
+                        ? `Terklaim: ${milestoneClaimedCount}x Bonus`
+                        : `Claimed: ${milestoneClaimedCount}x Bonus`}
+                    </span>
+                    <span className="font-bold text-amber-200">
+                      {milestoneAvailableCount > 0
+                        ? `${milestoneTarget} / ${milestoneTarget}`
+                        : `${milestoneProgress} / ${milestoneTarget}`}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-violet-950/90 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        milestoneAvailableCount > 0
+                          ? 'bg-gradient-to-r from-amber-400 to-fuchsia-400'
+                          : 'bg-gradient-to-r from-violet-500 to-amber-400'
+                      }`}
+                      style={{
+                        width: `${
+                          milestoneAvailableCount > 0
+                            ? 100
+                            : Math.max(6, Math.round((milestoneProgress / milestoneTarget) * 100))
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={claimingMilestone || !wallet || milestoneAvailableCount <= 0}
+                  onClick={() => void handleClaimReferralMilestone()}
+                  className={`w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                    milestoneAvailableCount > 0
+                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white hover:brightness-110'
+                      : 'bg-[#1A1033] border border-violet-500/25 text-violet-300/75 opacity-75'
+                  }`}
+                >
+                  {claimingMilestone ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trophy className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {milestoneAvailableCount > 0
+                      ? isId
+                        ? `Klaim +${milestoneAvailableCount} Bonus Spin`
+                        : `Claim +${milestoneAvailableCount} Bonus Spin`
+                      : isId
+                        ? `Butuh ${milestoneTarget - milestoneProgress} Referral Valid Lagi`
+                        : `Need ${milestoneTarget - milestoneProgress} More Valid Ref`}
+                  </span>
+                </button>
+              </section>
             </div>
           </div>
 
@@ -2235,6 +2656,182 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               </div>
             </section>
           </div>
+
+          {/* Top Leaderboard (All-Time / Weekly / Daily, WIB / UTC) */}
+          <section className="rounded-2xl border border-violet-500/30 bg-gradient-to-br from-[#160D2B] via-[#120B24] to-[#0D071B] p-5 space-y-4 font-sans select-none">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Crown className="w-4 h-4 text-amber-300" />
+                  <span>{isId ? 'Top Leaderboard GRAM' : 'Top GRAM Leaderboard'}</span>
+                </h2>
+                <p className="text-[11px] text-violet-200/75 mt-0.5 tabular-nums">
+                  {isId
+                    ? `Peringkat perolehan Token GRAM & referral valid · Zona waktu ${leaderboard?.timeZoneLabel || 'WIB'}`
+                    : `Top GRAM earnings & valid referrals · Timezone ${leaderboard?.timeZoneLabel || 'UTC'}`}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: isId ? 'Semua Waktu' : 'All-Time' },
+                    { id: 'weekly', label: isId ? 'Mingguan' : 'Weekly' },
+                    { id: 'daily', label: isId ? 'Harian' : 'Daily' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLeaderboardPeriod(tab.id)}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      leaderboardPeriod === tab.id
+                        ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white border-amber-300/60 shadow-sm'
+                        : 'bg-[#1A1033] text-violet-200/80 border-violet-500/25 hover:border-violet-400/50'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {leaderboard?.currentUser && (
+              <div className="rounded-xl border border-amber-300/30 bg-gradient-to-r from-violet-950/80 via-[#1C1036] to-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="inline-flex items-center justify-center min-w-[34px] h-8 px-2 rounded-lg bg-amber-400/15 border border-amber-300/40 text-xs font-extrabold text-amber-200 tabular-nums">
+                    {leaderboard.currentUser.rank ? `#${leaderboard.currentUser.rank}` : '#—'}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">
+                      {isId ? 'Posisi Kamu Saat Ini' : 'Your Current Rank'} · {leaderboard.currentUser.maskedName}
+                    </p>
+                    <p className="text-[11px] text-violet-200/75 tabular-nums">
+                      {leaderboard.currentUser.rank
+                        ? leaderboard.currentUser.inTopTen
+                          ? isId
+                            ? `Masuk Top 10 dari ${leaderboard.totalRankedUsers} peserta`
+                            : `Inside Top 10 of ${leaderboard.totalRankedUsers} players`
+                          : isId
+                            ? `Peringkat #${leaderboard.currentUser.rank} dari ${leaderboard.totalRankedUsers} peserta`
+                            : `Ranked #${leaderboard.currentUser.rank} of ${leaderboard.totalRankedUsers} players`
+                        : isId
+                          ? 'Belum masuk peringkat — putar Spin atau undang teman!'
+                          : 'Not ranked yet — spin the wheel or invite friends!'}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-xs font-extrabold text-amber-200">
+                    {formatGramDisplay(leaderboard.currentUser.gramEarned)} GRAM
+                  </p>
+                  <p className="text-[11px] text-violet-200/75">
+                    {leaderboard.currentUser.validReferrals} {isId ? 'Ref Valid' : 'Valid Refs'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {loadingLeaderboard && !leaderboard ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-violet-200/75">
+                <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                <span>{isId ? 'Memuat papan peringkat...' : 'Loading leaderboard...'}</span>
+              </div>
+            ) : leaderboardError ? (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-4 text-center space-y-2">
+                <p className="text-xs text-rose-200">{leaderboardError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadLeaderboard(leaderboardPeriod)}
+                  className="px-3 py-1.5 rounded-lg bg-violet-600/80 text-white text-[11px] font-bold hover:bg-violet-500"
+                >
+                  {isId ? 'Coba Muat Ulang' : 'Retry'}
+                </button>
+              </div>
+            ) : !leaderboard || leaderboard.entries.length === 0 ? (
+              <div className="rounded-xl border border-violet-500/20 bg-[#1A1033]/70 px-4 py-8 text-center space-y-2">
+                <Trophy className="w-7 h-7 text-amber-300/60 mx-auto" />
+                <p className="text-xs font-bold text-white">
+                  {isId ? 'Belum Ada Peringkat Pada Periode Ini' : 'No Rankings Yet for This Period'}
+                </p>
+                <p className="text-[11px] text-violet-200/70 max-w-sm mx-auto">
+                  {isId
+                    ? 'Putar Roda Spin atau selesaikan referral 15 menit untuk menjadi juara #1 di LayarDrama.'
+                    : 'Spin the wheel or complete 15-minute valid referrals to claim the #1 spot on LayarDrama.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {leaderboard.entries.map((entry) => {
+                  const isTop1 = entry.rank === 1;
+                  const isTop2 = entry.rank === 2;
+                  const isTop3 = entry.rank === 3;
+                  return (
+                    <div
+                      key={`${entry.rank}:${entry.maskedName}`}
+                      className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3 transition-colors ${
+                        entry.isCurrentUser
+                          ? 'bg-gradient-to-r from-violet-900/60 to-amber-900/25 border-amber-300/50'
+                          : isTop1
+                            ? 'bg-gradient-to-r from-[#261447] to-[#2B1B12]/60 border-amber-400/40'
+                            : isTop2
+                              ? 'bg-[#1D1238] border-slate-300/30'
+                              : isTop3
+                                ? 'bg-[#1C1134] border-amber-600/35'
+                                : 'bg-[#1A1033]/85 border-violet-500/20'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-extrabold tabular-nums shrink-0 ${
+                            isTop1
+                              ? 'bg-amber-400/20 border border-amber-300/60 text-amber-200'
+                              : isTop2
+                                ? 'bg-slate-300/15 border border-slate-300/45 text-slate-200'
+                                : isTop3
+                                  ? 'bg-amber-700/25 border border-amber-500/45 text-amber-300'
+                                  : 'bg-[#120B24] border border-violet-500/25 text-violet-200'
+                          }`}
+                        >
+                          {isTop1 ? (
+                            <Crown className="w-4 h-4 text-amber-300" />
+                          ) : isTop2 || isTop3 ? (
+                            <Medal className="w-4 h-4" />
+                          ) : (
+                            `#${entry.rank}`
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-bold text-white truncate">
+                              {entry.maskedName}
+                            </p>
+                            {entry.isCurrentUser && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 text-[9px] font-extrabold text-amber-200">
+                                {isId ? 'KAMU' : 'YOU'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-violet-200/70 tabular-nums">
+                            {isTop1 || isTop2 || isTop3
+                              ? `#${entry.rank} · ${entry.validReferrals} ${isId ? 'Ref Valid' : 'Valid Refs'}`
+                              : `${entry.validReferrals} ${isId ? 'Ref Valid' : 'Valid Refs'}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right tabular-nums shrink-0">
+                        <p className="text-xs sm:text-sm font-extrabold text-emerald-300 flex items-center justify-end gap-1">
+                          <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                          <span>{formatGramDisplay(entry.gramEarned)} GRAM</span>
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
       )}
 

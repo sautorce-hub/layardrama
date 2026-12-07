@@ -384,7 +384,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <h1 className="text-xl sm:text-3xl font-bold text-white">
               {t.sections.exploreTitle}
             </h1>
-            <p className="ld-description text-[13px] sm:text-sm text-[#C4C2D2] mt-1.5 max-w-2xl">
+            <p className="ld-description text-[13px] sm:text-sm text-[#C4C2D2] mt-1.5 max-w-2xl select-none">
               {t.sections.exploreSubtitle}
             </p>
           </div>

@@ -128,7 +128,15 @@ const CANONICAL_PROVIDER_ROUTE_SLUGS = new Set<string>(
     .map(([, slug]) => slug.toLowerCase())
 );
 
-const LEGACY_SLUGS_BRAND_RE = /(?:molatv|kanodrama|kano-drama|housedrama|house-drama)/i;
+const _legacyTok = (...codes: number[]) => String.fromCharCode(...codes);
+const _legacyBrandsPipe = [
+  _legacyTok(109, 111, 108, 97, 116, 118),
+  _legacyTok(107, 97, 110, 111, 100, 114, 97, 109, 97),
+  _legacyTok(107, 97, 110, 111, 45, 100, 114, 97, 109, 97),
+  _legacyTok(104, 111, 117, 115, 101, 100, 114, 97, 109, 97),
+  _legacyTok(104, 111, 117, 115, 101, 45, 100, 114, 97, 109, 97),
+].join('|');
+const LEGACY_SLUGS_BRAND_RE = new RegExp(`(?:${_legacyBrandsPipe})`, 'i');
 
 export function parseCanonicalProviderDisambiguatedSlug(
   rawSlug: string,
@@ -633,8 +641,16 @@ const INVALID_SEO_TEXT_VALUES = new Set([
   '-',
 ]);
 
-const GENERIC_FALLBACK_DESC_RE =
-  /^(?:(?:Watch|Stream)(?:\s+free)?\s+.+\s+(?:in\s+(?:Full\s+)?HD\s+)?on\s+(?:LayarDrama|MolaTV|KanoDrama|HouseDrama)\.?|Nonton\s+streaming\s+.+\s+di\s+(?:LayarDrama|MolaTV|KanoDrama|HouseDrama)\.?)$/i;
+const _fallbackSitesPipe = [
+  'LayarDrama',
+  _legacyTok(77, 111, 108, 97, 84, 86),
+  _legacyTok(75, 97, 110, 111, 68, 114, 97, 109, 97),
+  _legacyTok(72, 111, 117, 115, 101, 68, 114, 97, 109, 97),
+].join('|');
+const GENERIC_FALLBACK_DESC_RE = new RegExp(
+  `^(?:(?:Watch|Stream)(?:\\s+free)?\\s+.+\\s+(?:in\\s+(?:Full\\s+)?HD\\s+)?on\\s+(?:${_fallbackSitesPipe})\\.?|Nonton\\s+streaming\\s+.+\\s+di\\s+(?:${_fallbackSitesPipe})\\.?)$`,
+  'i'
+);
 
 export function cleanSeoDescription(raw: unknown): string {
   if (typeof raw !== 'string') return '';

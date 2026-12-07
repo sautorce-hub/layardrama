@@ -713,6 +713,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <img
                       src={user.photoURL}
                       alt={user.displayName}
+                      width={20}
+                      height={20}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarBroken(true)}
                       className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/25"

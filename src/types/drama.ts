@@ -521,6 +521,13 @@ export interface TgWalletSummary {
   telegramChannelSpinGranted?: boolean;
   dailyShareClaimedToday?: boolean;
   dailyShareDate?: string;
+  dailyWatchSpinClaimedToday?: boolean;
+  dailyWatchRequiredSeconds?: number;
+  dailyCheckinClaimedToday?: boolean;
+  referralMilestoneTarget?: number;
+  referralMilestoneClaimedCount?: number;
+  referralMilestoneAvailableCount?: number;
+  referralMilestoneProgress?: number;
   referralCode: string;
   hasReferrer?: boolean;
   referredByCode?: string | null;
@@ -557,7 +564,41 @@ export interface TgRuntimeConfig {
   minGramWithdraw?: number;
   gramClaimMethods?: string[];
   referralSpinQualifySeconds?: number;
+  dailyWatchRequiredSeconds?: number;
+  referralMilestoneTarget?: number;
   segments: SpinSegmentItem[];
   botTokenConfigured: boolean;
   dbConnected: boolean;
+}
+
+export type TgLeaderboardPeriod = 'all' | 'weekly' | 'daily';
+
+export interface TgLeaderboardEntry {
+  rank: number;
+  maskedName: string;
+  gramEarned: number;
+  gramEarnedMicros: number;
+  validReferrals: number;
+  isCurrentUser: boolean;
+}
+
+export interface TgLeaderboardCurrentUser {
+  rank: number | null;
+  maskedName: string;
+  gramEarned: number;
+  gramEarnedMicros: number;
+  validReferrals: number;
+  inTopTen: boolean;
+}
+
+export interface TgLeaderboardResponse {
+  ok: true;
+  period: TgLeaderboardPeriod;
+  periodKey: string;
+  timeZoneLabel: 'WIB' | 'UTC';
+  resetAt: string;
+  totalRankedUsers: number;
+  entries: TgLeaderboardEntry[];
+  currentUser: TgLeaderboardCurrentUser | null;
+  source: 'database' | 'preview_fallback';
 }

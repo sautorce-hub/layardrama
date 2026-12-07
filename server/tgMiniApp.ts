@@ -18,7 +18,6 @@ import {
   buildReferralCodeForUser,
   ensureDatabaseReady,
   getCanonicalResetPeriod,
-  getDateKeyInTimeZone,
   getPayoutRuntimeConfig,
   getPool,
   hasBlockingAntiCheatRiskFlag,
@@ -131,6 +130,8 @@ export function toPublicSpinSegments(
   return segments.map(({ weight: _omitWeight, ...rest }) => rest);
 }
 
+export const REFERRAL_MILESTONE_TARGET = 3;
+
 export interface TelegramWalletSummary {
   userId: string;
   displayName: string;
@@ -145,6 +146,13 @@ export interface TelegramWalletSummary {
   telegramChannelSpinGranted: boolean;
   dailyShareClaimedToday: boolean;
   dailyShareDate: string;
+  dailyWatchSpinClaimedToday: boolean;
+  dailyWatchRequiredSeconds: number;
+  dailyCheckinClaimedToday: boolean;
+  referralMilestoneTarget: number;
+  referralMilestoneClaimedCount: number;
+  referralMilestoneAvailableCount: number;
+  referralMilestoneProgress: number;
   referralCode: string;
   hasReferrer: boolean;
   referredByCode: string | null;
@@ -292,6 +300,12 @@ interface PreviewWalletUser {
   telegramChannelSpinGranted?: boolean;
   telegramChannelSpinGrantedAt?: string | null;
   lastShareSpinDate?: string | null;
+  lastWatchSpinDate?: string | null;
+  lastCheckinSpinDate?: string | null;
+  claimedReferralMilestones?: number[];
+  todayWatchSeconds?: number;
+  todayWatchDateKey?: string | null;
+  validReferralCount?: number;
   spinTickets: number;
   gramBalanceMicros: number;
   spinHistory: SpinHistoryRecord[];
@@ -374,6 +388,12 @@ function getOrCreatePreviewUser(
       telegramChannelSpinGranted: false,
       telegramChannelSpinGrantedAt: null,
       lastShareSpinDate: null,
+      lastWatchSpinDate: null,
+      lastCheckinSpinDate: null,
+      claimedReferralMilestones: [],
+      todayWatchSeconds: 0,
+      todayWatchDateKey: null,
+      validReferralCount: 0,
       spinTickets: 0,
       gramBalanceMicros: 0,
       spinHistory: [],
@@ -570,8 +590,9 @@ export async function getTelegramWalletSummary(
   const telegramChannelUsername = getTelegramChannelUsername();
   const telegramChannelUrl = getTelegramChannelUrl();
   const cfg = getPayoutRuntimeConfig();
-  const todayKey = getDateKeyInTimeZone(new Date(), options?.timeZone || 'Asia/Jakarta');
   const dailyShareDate = getCanonicalResetPeriod().periodKey;
+  const todayKey = dailyShareDate;
+  const dailyWatchRequiredSeconds = cfg.referralSpinQualifySeconds;
   const publicSegments = toPublicSpinSegments();
 
   const activePool = await resolveActiveMiniAppPool();
@@ -583,6 +604,19 @@ export async function getTelegramWalletSummary(
         photoURL: options?.photoURL,
       });
       savePreviewStore(store);
+      const previewValidRefs = Math.max(0, Number(rec.validReferralCount) || 0);
+      const claimedMilestones = Array.isArray(rec.claimedReferralMilestones)
+        ? rec.claimedReferralMilestones.filter((m) => m >= REFERRAL_MILESTONE_TARGET)
+        : [];
+      const eligibleMilestones = Math.floor(previewValidRefs / REFERRAL_MILESTONE_TARGET);
+      let availableMilestones = 0;
+      for (let i = 1; i <= eligibleMilestones; i += 1) {
+        if (!claimedMilestones.includes(i * REFERRAL_MILESTONE_TARGET)) {
+          availableMilestones += 1;
+        }
+      }
+      const previewTodayWatch =
+        rec.todayWatchDateKey === todayKey ? Math.max(0, Number(rec.todayWatchSeconds) || 0) : 0;
       return {
         userId: rec.uid,
         displayName: rec.displayName,
@@ -597,6 +631,13 @@ export async function getTelegramWalletSummary(
         telegramChannelSpinGranted: Boolean(rec.telegramChannelSpinGranted),
         dailyShareClaimedToday: rec.lastShareSpinDate === dailyShareDate,
         dailyShareDate,
+        dailyWatchSpinClaimedToday: rec.lastWatchSpinDate === dailyShareDate,
+        dailyWatchRequiredSeconds,
+        dailyCheckinClaimedToday: rec.lastCheckinSpinDate === dailyShareDate,
+        referralMilestoneTarget: REFERRAL_MILESTONE_TARGET,
+        referralMilestoneClaimedCount: claimedMilestones.length,
+        referralMilestoneAvailableCount: availableMilestones,
+        referralMilestoneProgress: previewValidRefs % REFERRAL_MILESTONE_TARGET,
         referralCode: buildReferralCodeForUser(rec.uid),
         hasReferrer: false,
         referredByCode: null,
@@ -606,15 +647,15 @@ export async function getTelegramWalletSummary(
         minClaimGramMicros,
         minClaimGram: microsToGram(minClaimGramMicros),
         minGramWithdraw,
-        todayWatchSeconds: 0,
+        todayWatchSeconds: previewTodayWatch,
         dbConnected: false,
         storageMode: 'preview_fallback',
         botUsername,
         referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
         referralStats: {
-          totalInvited: 0,
-          validSpinCount: 0,
-          totalSpinsEarned: 0,
+          totalInvited: previewValidRefs,
+          validSpinCount: previewValidRefs,
+          totalSpinsEarned: previewValidRefs,
         },
         referrals: [],
         segments: publicSegments,
@@ -647,6 +688,10 @@ export async function getTelegramWalletSummary(
       referredByRes,
       watchTodayRes,
       dailyShareRes,
+      dailyWatchRes,
+      dailyCheckinRes,
+      milestoneRes,
+      refCountsRes,
     ] = await Promise.all([
       client.query<{
         uid: string;
@@ -738,6 +783,25 @@ export async function getTelegramWalletSummary(
         `SELECT id FROM daily_share_spins WHERE user_id = $1 AND share_date = $2 LIMIT 1`,
         [userId, dailyShareDate]
       ).catch(() => ({ rows: [] })),
+      client.query<{ id: string }>(
+        `SELECT id FROM daily_watch_spin_claims WHERE user_id = $1 AND claim_date = $2 LIMIT 1`,
+        [userId, dailyShareDate]
+      ).catch(() => ({ rows: [] })),
+      client.query<{ id: string }>(
+        `SELECT id FROM daily_checkin_spins WHERE user_id = $1 AND checkin_date = $2 LIMIT 1`,
+        [userId, dailyShareDate]
+      ).catch(() => ({ rows: [] })),
+      client.query<{ milestone_count: number }>(
+        `SELECT milestone_count FROM referral_milestone_spin_logs WHERE user_id = $1 ORDER BY milestone_count ASC`,
+        [userId]
+      ).catch(() => ({ rows: [] })),
+      client.query<{ total_invited: number; valid_spin_count: number }>(
+        `SELECT COUNT(*)::int AS total_invited,
+                COUNT(*) FILTER (WHERE COALESCE(spin_reward_granted, FALSE) = TRUE)::int AS valid_spin_count
+         FROM referrals
+         WHERE referrer_uid = $1`,
+        [userId]
+      ).catch(() => ({ rows: [] })),
     ]);
 
     const u = userRes.rows[0];
@@ -779,6 +843,27 @@ export async function getTelegramWalletSummary(
         ? Math.max(0, Number(watchTodayRow.today_watch_seconds) || 0)
         : 0;
 
+    const totalInvited = Math.max(
+      mappedReferrals.length,
+      Number(refCountsRes.rows[0]?.total_invited) || 0
+    );
+    const validSpinCount = Math.max(
+      mappedReferrals.filter((r) => r.spinRewardGranted).length,
+      Number(refCountsRes.rows[0]?.valid_spin_count) || 0
+    );
+    const claimedMilestoneSet = new Set(
+      (milestoneRes.rows || [])
+        .map((r) => Number(r.milestone_count) || 0)
+        .filter((n) => n >= REFERRAL_MILESTONE_TARGET && n % REFERRAL_MILESTONE_TARGET === 0)
+    );
+    const eligibleMilestoneTotal = Math.floor(validSpinCount / REFERRAL_MILESTONE_TARGET);
+    let referralMilestoneAvailableCount = 0;
+    for (let i = 1; i <= eligibleMilestoneTotal; i += 1) {
+      if (!claimedMilestoneSet.has(i * REFERRAL_MILESTONE_TARGET)) {
+        referralMilestoneAvailableCount += 1;
+      }
+    }
+
     return {
       userId,
       displayName: u?.display_name || options?.displayName || 'Layar Viewer',
@@ -798,6 +883,13 @@ export async function getTelegramWalletSummary(
       telegramChannelSpinGranted: Boolean(u?.telegram_channel_spin_granted),
       dailyShareClaimedToday: (dailyShareRes.rows?.length ?? 0) > 0,
       dailyShareDate,
+      dailyWatchSpinClaimedToday: (dailyWatchRes.rows?.length ?? 0) > 0,
+      dailyWatchRequiredSeconds,
+      dailyCheckinClaimedToday: (dailyCheckinRes.rows?.length ?? 0) > 0,
+      referralMilestoneTarget: REFERRAL_MILESTONE_TARGET,
+      referralMilestoneClaimedCount: claimedMilestoneSet.size,
+      referralMilestoneAvailableCount,
+      referralMilestoneProgress: validSpinCount % REFERRAL_MILESTONE_TARGET,
       referralCode: u?.referral_code || buildReferralCodeForUser(userId),
       hasReferrer: Boolean(referredByCode),
       referredByCode,
@@ -813,9 +905,10 @@ export async function getTelegramWalletSummary(
       botUsername,
       referralSpinQualifySeconds: cfg.referralSpinQualifySeconds,
       referralStats: {
-        totalInvited: mappedReferrals.length,
-        validSpinCount: mappedReferrals.filter((r) => r.spinRewardGranted).length,
-        totalSpinsEarned: mappedReferrals.reduce((acc, r) => acc + r.spinsAwarded, 0),
+        totalInvited,
+        validSpinCount,
+        totalSpinsEarned:
+          validSpinCount * cfg.referralSpinRewardTickets + claimedMilestoneSet.size,
       },
       referrals: mappedReferrals,
       segments: publicSegments,
@@ -1349,6 +1442,568 @@ export async function claimDailyReferralShareSpin(input: {
   }
 }
 
+export async function claimDailyActiveWatchSpin(input: {
+  userId: string;
+}): Promise<
+  | {
+      ok: true;
+      granted: boolean;
+      alreadyClaimed: boolean;
+      spinsAwarded: number;
+      spinTickets: number;
+      claimDate: string;
+      watchedSeconds: number;
+      requiredSeconds: number;
+    }
+  | {
+      ok: false;
+      reason: 'watch_target_not_met' | 'anti_cheat_blocked';
+      spinTickets: number;
+      claimDate: string;
+      watchedSeconds: number;
+      requiredSeconds: number;
+    }
+> {
+  const claimDate = getCanonicalResetPeriod().periodKey;
+  const requiredSeconds = Math.max(60, getPayoutRuntimeConfig().referralSpinQualifySeconds);
+
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const rec = getOrCreatePreviewUser(store, input.userId);
+      const watchedSeconds =
+        rec.todayWatchDateKey === claimDate ? Math.max(0, Number(rec.todayWatchSeconds) || 0) : 0;
+      if (rec.lastWatchSpinDate === claimDate) {
+        return {
+          ok: true as const,
+          granted: false,
+          alreadyClaimed: true,
+          spinsAwarded: 0,
+          spinTickets: Math.max(0, rec.spinTickets || 0),
+          claimDate,
+          watchedSeconds,
+          requiredSeconds,
+        };
+      }
+      if (watchedSeconds < requiredSeconds) {
+        return {
+          ok: false as const,
+          reason: 'watch_target_not_met' as const,
+          spinTickets: Math.max(0, rec.spinTickets || 0),
+          claimDate,
+          watchedSeconds,
+          requiredSeconds,
+        };
+      }
+      rec.lastWatchSpinDate = claimDate;
+      rec.spinTickets = Math.max(0, rec.spinTickets || 0) + 1;
+      savePreviewStore(store);
+      return {
+        ok: true as const,
+        granted: true,
+        alreadyClaimed: false,
+        spinsAwarded: 1,
+        spinTickets: rec.spinTickets,
+        claimDate,
+        watchedSeconds,
+        requiredSeconds,
+      };
+    });
+  }
+
+  let client: PoolClient | null = null;
+  try {
+    client = await activePool.connect();
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `tg_watch_daily:${input.userId}`,
+    ]);
+
+    const secSigRes = await client.query<{ risk_flag: string }>(
+      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1 LIMIT 1`,
+      [input.userId]
+    );
+    if (hasBlockingAntiCheatRiskFlag(secSigRes.rows[0]?.risk_flag)) {
+      const curTicketsRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'anti_cheat_blocked',
+        spinTickets: Math.max(0, Number(curTicketsRes.rows[0]?.spin_tickets) || 0),
+        claimDate,
+        watchedSeconds: 0,
+        requiredSeconds,
+      };
+    }
+
+    await client.query(
+      `INSERT INTO users (uid, email, display_name, referral_code, updated_at)
+       VALUES ($1, '', 'Layar Viewer', $2, NOW())
+       ON CONFLICT (uid) DO NOTHING`,
+      [input.userId, buildReferralCodeForUser(input.userId)]
+    );
+
+    const watchRes = await client.query<{
+      today_watch_seconds: number | null;
+      today_date_key: string | null;
+      risk_flag: string | null;
+    }>(
+      `SELECT today_watch_seconds, today_date_key, risk_flag
+       FROM watch_telemetry
+       WHERE user_id = $1
+       FOR UPDATE`,
+      [input.userId]
+    );
+
+    const telemetryRow = watchRes.rows[0];
+    if (hasBlockingAntiCheatRiskFlag(telemetryRow?.risk_flag)) {
+      const curTicketsRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'anti_cheat_blocked',
+        spinTickets: Math.max(0, Number(curTicketsRes.rows[0]?.spin_tickets) || 0),
+        claimDate,
+        watchedSeconds: 0,
+        requiredSeconds,
+      };
+    }
+
+    const watchedSeconds =
+      telemetryRow && telemetryRow.today_date_key === claimDate
+        ? Math.max(0, Number(telemetryRow.today_watch_seconds) || 0)
+        : 0;
+
+    const existingClaimRes = await client.query<{ id: string }>(
+      `SELECT id FROM daily_watch_spin_claims WHERE user_id = $1 AND claim_date = $2 LIMIT 1`,
+      [input.userId, claimDate]
+    );
+    if (existingClaimRes.rows.length > 0) {
+      const curRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: true,
+        granted: false,
+        alreadyClaimed: true,
+        spinsAwarded: 0,
+        spinTickets: Math.max(0, Number(curRes.rows[0]?.spin_tickets) || 0),
+        claimDate,
+        watchedSeconds,
+        requiredSeconds,
+      };
+    }
+
+    if (watchedSeconds < requiredSeconds) {
+      const curRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'watch_target_not_met',
+        spinTickets: Math.max(0, Number(curRes.rows[0]?.spin_tickets) || 0),
+        claimDate,
+        watchedSeconds,
+        requiredSeconds,
+      };
+    }
+
+    const insertClaim = await client.query<{ id: string }>(
+      `INSERT INTO daily_watch_spin_claims (id, user_id, claim_date, watch_seconds_at_claim, spins_granted, created_at)
+       VALUES ($1, $2, $3, $4, 1, NOW())
+       ON CONFLICT (user_id, claim_date) DO NOTHING
+       RETURNING id`,
+      [crypto.randomUUID(), input.userId, claimDate, watchedSeconds]
+    );
+
+    const granted = insertClaim.rows.length > 0;
+    let spinTickets = 0;
+    if (granted) {
+      const upd = await client.query<{ spin_tickets: number }>(
+        `UPDATE users
+         SET spin_tickets = COALESCE(spin_tickets, 0) + 1,
+             updated_at = NOW()
+         WHERE uid = $1
+         RETURNING spin_tickets`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(upd.rows[0]?.spin_tickets) || 0);
+    } else {
+      const cur = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(cur.rows[0]?.spin_tickets) || 0);
+    }
+
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      granted,
+      alreadyClaimed: !granted,
+      spinsAwarded: granted ? 1 : 0,
+      spinTickets,
+      claimDate,
+      watchedSeconds,
+      requiredSeconds,
+    };
+  } catch (err) {
+    try {
+      await client?.query('ROLLBACK');
+    } catch {
+      // Ignore rollback error
+    }
+    throw new Error(`Daily active watch spin failed: ${sanitizeDbErrorMessage(err)}`);
+  } finally {
+    client?.release();
+  }
+}
+
+export async function claimDailyDramaCheckinSpin(input: {
+  userId: string;
+}): Promise<
+  | {
+      ok: true;
+      granted: boolean;
+      alreadyClaimed: boolean;
+      spinsAwarded: number;
+      spinTickets: number;
+      checkinDate: string;
+    }
+  | {
+      ok: false;
+      reason: 'anti_cheat_blocked';
+      spinTickets: number;
+      checkinDate: string;
+    }
+> {
+  const checkinDate = getCanonicalResetPeriod().periodKey;
+
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const rec = getOrCreatePreviewUser(store, input.userId);
+      if (rec.lastCheckinSpinDate === checkinDate) {
+        return {
+          ok: true as const,
+          granted: false,
+          alreadyClaimed: true,
+          spinsAwarded: 0,
+          spinTickets: Math.max(0, rec.spinTickets || 0),
+          checkinDate,
+        };
+      }
+      rec.lastCheckinSpinDate = checkinDate;
+      rec.spinTickets = Math.max(0, rec.spinTickets || 0) + 1;
+      savePreviewStore(store);
+      return {
+        ok: true as const,
+        granted: true,
+        alreadyClaimed: false,
+        spinsAwarded: 1,
+        spinTickets: rec.spinTickets,
+        checkinDate,
+      };
+    });
+  }
+
+  let client: PoolClient | null = null;
+  try {
+    client = await activePool.connect();
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `tg_checkin:${input.userId}`,
+    ]);
+
+    const secSigRes = await client.query<{ risk_flag: string }>(
+      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1 LIMIT 1`,
+      [input.userId]
+    );
+    if (hasBlockingAntiCheatRiskFlag(secSigRes.rows[0]?.risk_flag)) {
+      const curRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'anti_cheat_blocked',
+        spinTickets: Math.max(0, Number(curRes.rows[0]?.spin_tickets) || 0),
+        checkinDate,
+      };
+    }
+
+    await client.query(
+      `INSERT INTO users (uid, email, display_name, referral_code, updated_at)
+       VALUES ($1, '', 'Layar Viewer', $2, NOW())
+       ON CONFLICT (uid) DO NOTHING`,
+      [input.userId, buildReferralCodeForUser(input.userId)]
+    );
+
+    const checkinInsert = await client.query<{ id: string }>(
+      `INSERT INTO daily_checkin_spins (id, user_id, checkin_date, spins_granted, created_at)
+       VALUES ($1, $2, $3, 1, NOW())
+       ON CONFLICT (user_id, checkin_date) DO NOTHING
+       RETURNING id`,
+      [crypto.randomUUID(), input.userId, checkinDate]
+    );
+
+    const granted = checkinInsert.rows.length > 0;
+    let spinTickets = 0;
+    if (granted) {
+      const upd = await client.query<{ spin_tickets: number }>(
+        `UPDATE users
+         SET spin_tickets = COALESCE(spin_tickets, 0) + 1,
+             updated_at = NOW()
+         WHERE uid = $1
+         RETURNING spin_tickets`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(upd.rows[0]?.spin_tickets) || 0);
+    } else {
+      const cur = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(cur.rows[0]?.spin_tickets) || 0);
+    }
+
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      granted,
+      alreadyClaimed: !granted,
+      spinsAwarded: granted ? 1 : 0,
+      spinTickets,
+      checkinDate,
+    };
+  } catch (err) {
+    try {
+      await client?.query('ROLLBACK');
+    } catch {
+      // Ignore rollback error
+    }
+    throw new Error(`Daily drama check-in spin failed: ${sanitizeDbErrorMessage(err)}`);
+  } finally {
+    client?.release();
+  }
+}
+
+export async function claimReferralMilestoneSpin(input: {
+  userId: string;
+}): Promise<
+  | {
+      ok: true;
+      granted: boolean;
+      spinsAwarded: number;
+      spinTickets: number;
+      validReferralCount: number;
+      claimedMilestones: number[];
+      nextMilestoneTarget: number;
+    }
+  | {
+      ok: false;
+      reason: 'milestone_not_reached' | 'anti_cheat_blocked';
+      spinTickets: number;
+      validReferralCount: number;
+      claimedMilestones: number[];
+      nextMilestoneTarget: number;
+    }
+> {
+  const step = REFERRAL_MILESTONE_TARGET;
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const rec = getOrCreatePreviewUser(store, input.userId);
+      const validReferralCount = Math.max(0, Number(rec.validReferralCount) || 0);
+      const currentClaimed = Array.isArray(rec.claimedReferralMilestones)
+        ? [...rec.claimedReferralMilestones]
+        : [];
+      const eligibleGroups = Math.floor(validReferralCount / step);
+      let spinsAwarded = 0;
+      for (let i = 1; i <= eligibleGroups; i += 1) {
+        const mCount = i * step;
+        if (!currentClaimed.includes(mCount)) {
+          currentClaimed.push(mCount);
+          spinsAwarded += 1;
+        }
+      }
+      currentClaimed.sort((a, b) => a - b);
+      const nextMilestoneTarget = (eligibleGroups + 1) * step;
+      if (validReferralCount < step && spinsAwarded === 0) {
+        return {
+          ok: false as const,
+          reason: 'milestone_not_reached' as const,
+          spinTickets: Math.max(0, rec.spinTickets || 0),
+          validReferralCount,
+          claimedMilestones: currentClaimed,
+          nextMilestoneTarget,
+        };
+      }
+      if (spinsAwarded > 0) {
+        rec.claimedReferralMilestones = currentClaimed;
+        rec.spinTickets = Math.max(0, rec.spinTickets || 0) + spinsAwarded;
+        savePreviewStore(store);
+      }
+      return {
+        ok: true as const,
+        granted: spinsAwarded > 0,
+        spinsAwarded,
+        spinTickets: Math.max(0, rec.spinTickets || 0),
+        validReferralCount,
+        claimedMilestones: currentClaimed,
+        nextMilestoneTarget,
+      };
+    });
+  }
+
+  let client: PoolClient | null = null;
+  try {
+    client = await activePool.connect();
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `tg_ref_milestone:${input.userId}`,
+    ]);
+
+    const secSigRes = await client.query<{ risk_flag: string }>(
+      `SELECT risk_flag FROM user_security_signals WHERE user_id = $1 LIMIT 1`,
+      [input.userId]
+    );
+    if (hasBlockingAntiCheatRiskFlag(secSigRes.rows[0]?.risk_flag)) {
+      const curRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'anti_cheat_blocked',
+        spinTickets: Math.max(0, Number(curRes.rows[0]?.spin_tickets) || 0),
+        validReferralCount: 0,
+        claimedMilestones: [],
+        nextMilestoneTarget: step,
+      };
+    }
+
+    await client.query(
+      `INSERT INTO users (uid, email, display_name, referral_code, updated_at)
+       VALUES ($1, '', 'Layar Viewer', $2, NOW())
+       ON CONFLICT (uid) DO NOTHING`,
+      [input.userId, buildReferralCodeForUser(input.userId)]
+    );
+
+    const validRes = await client.query<{ valid_count: number }>(
+      `SELECT COUNT(*)::int AS valid_count
+       FROM referrals
+       WHERE referrer_uid = $1
+         AND COALESCE(spin_reward_granted, FALSE) = TRUE`,
+      [input.userId]
+    );
+    const validReferralCount = Math.max(0, Number(validRes.rows[0]?.valid_count) || 0);
+
+    const existingLogsRes = await client.query<{ milestone_count: number }>(
+      `SELECT milestone_count
+       FROM referral_milestone_spin_logs
+       WHERE user_id = $1
+       ORDER BY milestone_count ASC`,
+      [input.userId]
+    );
+    const claimedSet = new Set(
+      (existingLogsRes.rows || [])
+        .map((r) => Number(r.milestone_count) || 0)
+        .filter((n) => n >= step && n % step === 0)
+    );
+
+    const eligibleGroups = Math.floor(validReferralCount / step);
+    const nextMilestoneTarget = (eligibleGroups + 1) * step;
+
+    if (validReferralCount < step) {
+      const curRes = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'milestone_not_reached',
+        spinTickets: Math.max(0, Number(curRes.rows[0]?.spin_tickets) || 0),
+        validReferralCount,
+        claimedMilestones: Array.from(claimedSet).sort((a, b) => a - b),
+        nextMilestoneTarget,
+      };
+    }
+
+    let spinsAwarded = 0;
+    for (let i = 1; i <= eligibleGroups; i += 1) {
+      const milestoneCount = i * step;
+      if (claimedSet.has(milestoneCount)) continue;
+      const insRes = await client.query<{ id: string }>(
+        `INSERT INTO referral_milestone_spin_logs (id, user_id, milestone_count, spins_granted, created_at)
+         VALUES ($1, $2, $3, 1, NOW())
+         ON CONFLICT (user_id, milestone_count) DO NOTHING
+         RETURNING id`,
+        [crypto.randomUUID(), input.userId, milestoneCount]
+      );
+      if (insRes.rows.length > 0) {
+        claimedSet.add(milestoneCount);
+        spinsAwarded += 1;
+      }
+    }
+
+    let spinTickets = 0;
+    if (spinsAwarded > 0) {
+      const upd = await client.query<{ spin_tickets: number }>(
+        `UPDATE users
+         SET spin_tickets = COALESCE(spin_tickets, 0) + $2,
+             updated_at = NOW()
+         WHERE uid = $1
+         RETURNING spin_tickets`,
+        [input.userId, spinsAwarded]
+      );
+      spinTickets = Math.max(0, Number(upd.rows[0]?.spin_tickets) || 0);
+    } else {
+      const cur = await client.query<{ spin_tickets: number }>(
+        `SELECT spin_tickets FROM users WHERE uid = $1 LIMIT 1`,
+        [input.userId]
+      );
+      spinTickets = Math.max(0, Number(cur.rows[0]?.spin_tickets) || 0);
+    }
+
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      granted: spinsAwarded > 0,
+      spinsAwarded,
+      spinTickets,
+      validReferralCount,
+      claimedMilestones: Array.from(claimedSet).sort((a, b) => a - b),
+      nextMilestoneTarget,
+    };
+  } catch (err) {
+    try {
+      await client?.query('ROLLBACK');
+    } catch {
+      // Ignore rollback error
+    }
+    throw new Error(`Referral milestone spin failed: ${sanitizeDbErrorMessage(err)}`);
+  } finally {
+    client?.release();
+  }
+}
+
 export async function createGramClaim(input: {
   userId: string;
   gramAmount: number;
@@ -1538,4 +2193,394 @@ export async function createGramClaim(input: {
     client?.release();
   }
 }
+
+export type LeaderboardPeriod = 'all' | 'weekly' | 'daily';
+
+export interface TelegramLeaderboardEntry {
+  rank: number;
+  maskedName: string;
+  gramEarned: number;
+  gramEarnedMicros: number;
+  validReferrals: number;
+  isCurrentUser: boolean;
+}
+
+export interface TelegramLeaderboardCurrentUser {
+  rank: number | null;
+  maskedName: string;
+  gramEarned: number;
+  gramEarnedMicros: number;
+  validReferrals: number;
+  inTopTen: boolean;
+}
+
+export interface TelegramLeaderboardResponse {
+  ok: true;
+  period: LeaderboardPeriod;
+  periodKey: string;
+  timeZoneLabel: 'WIB' | 'UTC';
+  resetAt: string;
+  totalRankedUsers: number;
+  entries: TelegramLeaderboardEntry[];
+  currentUser: TelegramLeaderboardCurrentUser | null;
+  source: 'database' | 'preview_fallback';
+}
+
+export function normalizeLeaderboardPeriod(raw?: string | null): LeaderboardPeriod {
+  const clean = (raw || '').trim().toLowerCase();
+  if (clean === 'daily' || clean === 'day' || clean === 'harian') return 'daily';
+  if (clean === 'weekly' || clean === 'week' || clean === 'mingguan') return 'weekly';
+  return 'all';
+}
+
+export function maskLeaderboardIdentity(
+  displayName?: string | null,
+  telegramUsername?: string | null,
+  uid?: string | null
+): string {
+  const cleanUser = (telegramUsername || '').replace(/^@+/, '').trim();
+  if (cleanUser.length >= 2) {
+    const head = cleanUser.slice(0, 2);
+    const tail = cleanUser.length > 4 ? cleanUser.slice(-1) : '';
+    return `@${head}${'*'.repeat(Math.max(2, Math.min(4, cleanUser.length - head.length - tail.length)))}${tail}`;
+  }
+  const cleanName = (displayName || '').trim();
+  if (cleanName && cleanName !== 'Layar Viewer') {
+    const parts = cleanName.split(/\s+/).filter(Boolean).slice(0, 2);
+    return parts
+      .map((part) => {
+        if (part.length <= 1) return `${part}*`;
+        if (part.length === 2) return `${part[0]}*`;
+        const head = part.slice(0, 2);
+        return `${head}${'*'.repeat(Math.min(4, Math.max(2, part.length - 2)))}`;
+      })
+      .join(' ');
+  }
+  const cleanUid = (uid || '').replace(/[^a-zA-Z0-9]/g, '');
+  if (cleanUid.length >= 4) {
+    return `${cleanUid.slice(0, 2)}***${cleanUid.slice(-2)}`;
+  }
+  return 'LD***';
+}
+
+export async function getTelegramLeaderboard(input: {
+  userId?: string | null;
+  period?: string | null;
+  isIndonesian?: boolean;
+}): Promise<TelegramLeaderboardResponse> {
+  const period = normalizeLeaderboardPeriod(input.period);
+  const resetPeriod = getCanonicalResetPeriod();
+  const timeZoneLabel: 'WIB' | 'UTC' = input.isIndonesian ? 'WIB' : 'UTC';
+  const cutoffDate =
+    period === 'daily'
+      ? resetPeriod.periodStartAt
+      : period === 'weekly'
+        ? new Date(resetPeriod.periodStartAt.getTime() - 6 * 86_400_000)
+        : null;
+  const currentUid = (input.userId || '').trim();
+
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const cutoffMs = cutoffDate ? cutoffDate.getTime() : 0;
+
+      interface RankedCandidate {
+        uid: string;
+        maskedName: string;
+        gramMicros: number;
+        validReferrals: number;
+        sortTs: number;
+      }
+
+      const candidates: RankedCandidate[] = [];
+      let selfCandidate: RankedCandidate | null = null;
+
+      for (const rec of Object.values(store.users)) {
+        const maskedName = maskLeaderboardIdentity(
+          rec.displayName,
+          rec.telegramUsername,
+          rec.uid
+        );
+        const periodSpinMicros = (rec.spinHistory || []).reduce((sum, item) => {
+          const ts = Date.parse(item.createdAt || '');
+          if (cutoffMs > 0 && (!Number.isFinite(ts) || ts < cutoffMs)) {
+            return sum;
+          }
+          return sum + Math.max(0, Number(item.gramMicros) || 0);
+        }, 0);
+        const gramMicros =
+          period === 'all'
+            ? Math.max(periodSpinMicros, Math.max(0, Number(rec.gramBalanceMicros) || 0))
+            : periodSpinMicros;
+        const validReferrals =
+          period === 'all' ? Math.max(0, Number(rec.validReferralCount) || 0) : 0;
+
+        const latestActivityTs = (rec.spinHistory || []).reduce((maxTs, item) => {
+          const ts = Date.parse(item.createdAt || '');
+          return Number.isFinite(ts) && ts > maxTs ? ts : maxTs;
+        }, 0);
+
+        const row: RankedCandidate = {
+          uid: rec.uid,
+          maskedName,
+          gramMicros,
+          validReferrals,
+          sortTs: latestActivityTs,
+        };
+        if (currentUid && rec.uid === currentUid) {
+          selfCandidate = row;
+        }
+        if (gramMicros > 0 || validReferrals > 0) {
+          candidates.push(row);
+        }
+      }
+
+      candidates.sort((a, b) => {
+        if (b.gramMicros !== a.gramMicros) return b.gramMicros - a.gramMicros;
+        if (b.validReferrals !== a.validReferrals) return b.validReferrals - a.validReferrals;
+        if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
+        return a.uid.localeCompare(b.uid);
+      });
+
+      const entries: TelegramLeaderboardEntry[] = candidates.slice(0, 10).map((row, idx) => ({
+        rank: idx + 1,
+        maskedName: row.maskedName,
+        gramEarned: microsToGram(row.gramMicros),
+        gramEarnedMicros: row.gramMicros,
+        validReferrals: row.validReferrals,
+        isCurrentUser: Boolean(currentUid && row.uid === currentUid),
+      }));
+
+      let currentUser: TelegramLeaderboardCurrentUser | null = null;
+      if (currentUid) {
+        const selfIdx = candidates.findIndex((c) => c.uid === currentUid);
+        if (selfIdx >= 0) {
+          const row = candidates[selfIdx];
+          currentUser = {
+            rank: selfIdx + 1,
+            maskedName: row.maskedName,
+            gramEarned: microsToGram(row.gramMicros),
+            gramEarnedMicros: row.gramMicros,
+            validReferrals: row.validReferrals,
+            inTopTen: selfIdx < 10,
+          };
+        } else if (selfCandidate) {
+          currentUser = {
+            rank: null,
+            maskedName: selfCandidate.maskedName,
+            gramEarned: 0,
+            gramEarnedMicros: 0,
+            validReferrals: 0,
+            inTopTen: false,
+          };
+        }
+      }
+
+      return {
+        ok: true as const,
+        period,
+        periodKey: resetPeriod.periodKey,
+        timeZoneLabel,
+        resetAt: resetPeriod.nextResetAt.toISOString(),
+        totalRankedUsers: candidates.length,
+        entries,
+        currentUser,
+        source: 'preview_fallback' as const,
+      };
+    });
+  }
+
+  try {
+    const cutoffIso = cutoffDate ? cutoffDate.toISOString() : null;
+    const sqlQuery =
+      period === 'all'
+        ? `WITH spin_totals AS (
+             SELECT user_id,
+                    COALESCE(SUM(GREATEST(gram_micros, 0)), 0)::BIGINT AS spin_gram_micros,
+                    MAX(created_at) AS last_spin_at
+             FROM spin_history
+             GROUP BY user_id
+           ),
+           ref_totals AS (
+             SELECT referrer_uid AS user_id,
+                    COUNT(*) FILTER (WHERE status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)::INT AS valid_referrals
+             FROM referrals
+             GROUP BY referrer_uid
+           ),
+           combined AS (
+             SELECT u.uid,
+                    u.display_name,
+                    COALESCE(u.telegram_username, '') AS telegram_username,
+                    GREATEST(COALESCE(st.spin_gram_micros, 0), COALESCE(u.gram_balance_micros, 0))::BIGINT AS gram_micros,
+                    COALESCE(rt.valid_referrals, 0)::INT AS valid_referrals,
+                    COALESCE(st.last_spin_at, u.updated_at, NOW()) AS activity_at,
+                    COALESCE(sig.risk_flag, '') AS risk_flag
+             FROM users u
+             LEFT JOIN spin_totals st ON st.user_id = u.uid
+             LEFT JOIN ref_totals rt ON rt.user_id = u.uid
+             LEFT JOIN user_security_signals sig ON sig.user_id = u.uid
+             WHERE GREATEST(COALESCE(st.spin_gram_micros, 0), COALESCE(u.gram_balance_micros, 0)) > 0
+                OR COALESCE(rt.valid_referrals, 0) > 0
+           ),
+           ranked AS (
+             SELECT uid,
+                    display_name,
+                    telegram_username,
+                    gram_micros,
+                    valid_referrals,
+                    ROW_NUMBER() OVER (
+                      ORDER BY gram_micros DESC, valid_referrals DESC, activity_at ASC, uid ASC
+                    )::INT AS rank,
+                    COUNT(*) OVER ()::INT AS total_ranked
+             FROM combined
+             WHERE risk_flag NOT LIKE '%bot%'
+               AND risk_flag NOT LIKE '%ban%'
+               AND risk_flag NOT LIKE '%abuse%'
+           )
+           SELECT uid, display_name, telegram_username, gram_micros, valid_referrals, rank, total_ranked
+           FROM ranked
+           WHERE rank <= 10 OR ($1 <> '' AND uid = $1)
+           ORDER BY rank ASC`
+        : `WITH spin_totals AS (
+             SELECT user_id,
+                    COALESCE(SUM(GREATEST(gram_micros, 0)), 0)::BIGINT AS spin_gram_micros,
+                    MAX(created_at) AS last_spin_at
+             FROM spin_history
+             WHERE created_at >= $2::timestamptz
+             GROUP BY user_id
+           ),
+           ref_totals AS (
+             SELECT referrer_uid AS user_id,
+                    COUNT(*) FILTER (
+                      WHERE (status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)
+                        AND COALESCE(spin_reward_granted_at, qualified_at, created_at) >= $2::timestamptz
+                    )::INT AS valid_referrals
+             FROM referrals
+             GROUP BY referrer_uid
+           ),
+           combined AS (
+             SELECT u.uid,
+                    u.display_name,
+                    COALESCE(u.telegram_username, '') AS telegram_username,
+                    COALESCE(st.spin_gram_micros, 0)::BIGINT AS gram_micros,
+                    COALESCE(rt.valid_referrals, 0)::INT AS valid_referrals,
+                    COALESCE(st.last_spin_at, u.updated_at, NOW()) AS activity_at,
+                    COALESCE(sig.risk_flag, '') AS risk_flag
+             FROM users u
+             LEFT JOIN spin_totals st ON st.user_id = u.uid
+             LEFT JOIN ref_totals rt ON rt.user_id = u.uid
+             LEFT JOIN user_security_signals sig ON sig.user_id = u.uid
+             WHERE COALESCE(st.spin_gram_micros, 0) > 0
+                OR COALESCE(rt.valid_referrals, 0) > 0
+           ),
+           ranked AS (
+             SELECT uid,
+                    display_name,
+                    telegram_username,
+                    gram_micros,
+                    valid_referrals,
+                    ROW_NUMBER() OVER (
+                      ORDER BY gram_micros DESC, valid_referrals DESC, activity_at ASC, uid ASC
+                    )::INT AS rank,
+                    COUNT(*) OVER ()::INT AS total_ranked
+             FROM combined
+             WHERE risk_flag NOT LIKE '%bot%'
+               AND risk_flag NOT LIKE '%ban%'
+               AND risk_flag NOT LIKE '%abuse%'
+           )
+           SELECT uid, display_name, telegram_username, gram_micros, valid_referrals, rank, total_ranked
+           FROM ranked
+           WHERE rank <= 10 OR ($1 <> '' AND uid = $1)
+           ORDER BY rank ASC`;
+
+    const params = period === 'all' ? [currentUid] : [currentUid, cutoffIso];
+    const res = await activePool.query<{
+      uid: string;
+      display_name: string | null;
+      telegram_username: string | null;
+      gram_micros: string | number;
+      valid_referrals: string | number;
+      rank: string | number;
+      total_ranked: string | number;
+    }>(sqlQuery, params);
+
+    const rows = res.rows || [];
+    const totalRankedUsers = rows.length > 0 ? Math.max(0, Number(rows[0].total_ranked) || rows.length) : 0;
+    const entries: TelegramLeaderboardEntry[] = rows
+      .filter((r) => Number(r.rank) <= 10)
+      .slice(0, 10)
+      .map((r) => {
+        const gramMicros = Math.max(0, Number(r.gram_micros) || 0);
+        return {
+          rank: Number(r.rank) || 0,
+          maskedName: maskLeaderboardIdentity(r.display_name, r.telegram_username, r.uid),
+          gramEarned: microsToGram(gramMicros),
+          gramEarnedMicros: gramMicros,
+          validReferrals: Math.max(0, Number(r.valid_referrals) || 0),
+          isCurrentUser: Boolean(currentUid && r.uid === currentUid),
+        };
+      });
+
+    let currentUser: TelegramLeaderboardCurrentUser | null = null;
+    if (currentUid) {
+      const selfRow = rows.find((r) => r.uid === currentUid);
+      if (selfRow) {
+        const gramMicros = Math.max(0, Number(selfRow.gram_micros) || 0);
+        const rankNum = Number(selfRow.rank) || null;
+        currentUser = {
+          rank: rankNum,
+          maskedName: maskLeaderboardIdentity(
+            selfRow.display_name,
+            selfRow.telegram_username,
+            selfRow.uid
+          ),
+          gramEarned: microsToGram(gramMicros),
+          gramEarnedMicros: gramMicros,
+          validReferrals: Math.max(0, Number(selfRow.valid_referrals) || 0),
+          inTopTen: Boolean(rankNum && rankNum <= 10),
+        };
+      } else {
+        const selfUserRes = await activePool.query<{
+          display_name: string | null;
+          telegram_username: string | null;
+        }>(
+          `SELECT display_name, COALESCE(telegram_username, '') AS telegram_username
+           FROM users
+           WHERE uid = $1
+           LIMIT 1`,
+          [currentUid]
+        );
+        const uRow = selfUserRes.rows[0];
+        currentUser = {
+          rank: null,
+          maskedName: maskLeaderboardIdentity(
+            uRow?.display_name,
+            uRow?.telegram_username,
+            currentUid
+          ),
+          gramEarned: 0,
+          gramEarnedMicros: 0,
+          validReferrals: 0,
+          inTopTen: false,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      period,
+      periodKey: resetPeriod.periodKey,
+      timeZoneLabel,
+      resetAt: resetPeriod.nextResetAt.toISOString(),
+      totalRankedUsers,
+      entries,
+      currentUser,
+      source: 'database',
+    };
+  } catch (err) {
+    throw new Error(`Leaderboard query failed: ${sanitizeDbErrorMessage(err)}`);
+  }
+}
+
 

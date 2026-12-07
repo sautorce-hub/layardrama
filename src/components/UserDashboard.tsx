@@ -763,6 +763,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               isMovie: isSingleMovie,
                             })}
                             referrerPolicy="no-referrer"
+                            draggable={false}
                             onError={() => {
                               const retryUrl = buildPosterRecoveryUrl(
                                 posterSrc,
@@ -782,7 +783,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                 [coverKey]: true,
                               }));
                             }}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover select-none"
                           />
                         ) : null;
                       })()}
@@ -797,7 +798,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             e.preventDefault();
                             onSelectDrama(drama);
                           }}
-                          className="text-sm font-bold text-white hover:underline text-left line-clamp-2 block"
+                          className="text-sm font-bold text-white hover:underline text-left line-clamp-2 block select-none"
                         >
                           {drama.title}
                         </a>
@@ -938,6 +939,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               entry.drama.provider === 'LookSeries',
                           })}
                           referrerPolicy="no-referrer"
+                          draggable={false}
                           onError={() => {
                             const retryUrl = buildPosterRecoveryUrl(
                               posterSrc,
@@ -957,7 +959,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               [coverKey]: true,
                             }));
                           }}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover select-none"
                         />
                       ) : null;
                     })()}

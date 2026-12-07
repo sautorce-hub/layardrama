@@ -48,8 +48,11 @@ import {
   readOfflineCachedEpisode,
 } from '../utils/offlineCache';
 import {
-  shouldTriggerEpisodeRedirect,
-  triggerVideoEpisodeRedirectAd,
+  fetchServerAdUnlockStatus,
+  getEpisodeAdBlockRange,
+  getNextAdUrl,
+  shouldGateEpisodePlayback,
+  unlockServerAdEpisodeBlock,
 } from '../utils/adMonetization';
 import { useDramaContext } from '../context/DramaContext';
 import { buildTelegramDramaDeepLink } from '../config/auth';
@@ -326,6 +329,24 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
   const [showCommentsDrawer, setShowCommentsDrawer] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [supportModalTargetEp, setSupportModalTargetEp] = useState<number | null>(null);
+  const adMediaKey = drama ? `${drama.provider}:${drama.bookId}` : '';
+  const [unlockedAdBlocks, setUnlockedAdBlocks] = useState<number[]>([]);
+  const [adGateStatusLoadedKey, setAdGateStatusLoadedKey] = useState<string>('');
+  const [supportModalAdUrl, setSupportModalAdUrl] = useState<string>(() => getNextAdUrl());
+  const [unlockingAdBlock, setUnlockingAdBlock] = useState(false);
+  const [unlockAdError, setUnlockAdError] = useState<string | null>(null);
+  const isCurrentEpisodeAdGated = Boolean(
+    drama &&
+      episodeNumber >= 2 &&
+      adGateStatusLoadedKey === adMediaKey &&
+      shouldGateEpisodePlayback(episodeNumber, unlockedAdBlocks)
+  );
+  const isCurrentEpisodeGatePending = Boolean(
+    drama && episodeNumber >= 2 && adGateStatusLoadedKey !== adMediaKey
+  );
+  const adGateBlocksPlayback = isCurrentEpisodeAdGated || isCurrentEpisodeGatePending;
+  const adGateBlocksPlaybackRef = useRef(adGateBlocksPlayback);
+  adGateBlocksPlaybackRef.current = adGateBlocksPlayback;
 
   const [commentInput, setCommentInput] = useState('');
   const [floatingBursts, setFloatingBursts] = useState<{ id: number; text: string }[]>([]);
@@ -1043,6 +1064,70 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
   };
 
   useEffect(() => {
+    if (!adMediaKey) {
+      setUnlockedAdBlocks([]);
+      setAdGateStatusLoadedKey('');
+      return;
+    }
+    let cancelled = false;
+    void fetchServerAdUnlockStatus(adMediaKey, episodeNumber).then((status) => {
+      if (cancelled) return;
+      setUnlockedAdBlocks(status.unlockedBlocks);
+      setAdGateStatusLoadedKey(adMediaKey);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [adMediaKey]);
+
+  useEffect(() => {
+    if (!drama) return;
+    if (isCurrentEpisodeAdGated) {
+      const v = videoRef.current;
+      if (v && !v.paused) {
+        v.pause();
+        setIsPlaying(false);
+      }
+      setUnlockAdError(null);
+      setSupportModalTargetEp((prev) => {
+        if (prev === episodeNumber) return prev;
+        setSupportModalAdUrl(getNextAdUrl());
+        return episodeNumber;
+      });
+    }
+  }, [drama?.bookId, episodeNumber, isCurrentEpisodeAdGated]);
+
+  useEffect(() => {
+    if (adGateBlocksPlayback) {
+      const v = videoRef.current;
+      if (v && !v.paused) {
+        v.pause();
+        setIsPlaying(false);
+      }
+      return;
+    }
+    if (embedUrl) return;
+    const v = videoRef.current;
+    if (
+      v &&
+      selectedUrl &&
+      v.paused &&
+      !streamError &&
+      supportModalTargetEp === null
+    ) {
+      v.play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {});
+    }
+  }, [
+    adGateBlocksPlayback,
+    embedUrl,
+    selectedUrl,
+    streamError,
+    supportModalTargetEp,
+  ]);
+
+  useEffect(() => {
     if (!drama) return;
     lastSavedTickRef.current = 0;
     retriedWithEpisodesRef.current = '';
@@ -1161,6 +1246,11 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
       if (pendingQualitySeekRef.current !== null) {
         video.currentTime = pendingQualitySeekRef.current;
         pendingQualitySeekRef.current = null;
+      }
+      if (adGateBlocksPlaybackRef.current) {
+        video.pause();
+        setIsPlaying(false);
+        return;
       }
       video
         .play()
@@ -1678,6 +1768,12 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
   };
 
   const togglePlay = () => {
+    if (adGateBlocksPlaybackRef.current) {
+      setUnlockAdError(null);
+      setSupportModalAdUrl(getNextAdUrl());
+      setSupportModalTargetEp(episodeNumber);
+      return;
+    }
     const video = videoRef.current;
     if (!video || !selectedUrl) return;
     if (video.paused) {
@@ -1716,7 +1812,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
     if (!drama || targetEp < 1 || targetEp > totalEpisodes) return;
     if (
       targetEp !== episodeNumber &&
-      shouldTriggerEpisodeRedirect(episodeNumber, targetEp)
+      shouldGateEpisodePlayback(targetEp, unlockedAdBlocks)
     ) {
       const v = videoRef.current;
       if (v && !v.paused) {
@@ -1724,23 +1820,48 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
         setIsPlaying(false);
       }
       setOpenMenu(null);
+      setUnlockAdError(null);
+      setSupportModalAdUrl(getNextAdUrl());
       setSupportModalTargetEp(targetEp);
       return;
     }
     commitEpisodeChange(targetEp);
   };
 
-  const confirmSupportEpisodeChange = () => {
-    if (!drama || supportModalTargetEp === null) return;
+  const confirmSupportEpisodeChange = async (clickedAdUrl: string) => {
+    if (!drama || supportModalTargetEp === null || unlockingAdBlock) return;
     const targetEp = supportModalTargetEp;
+    setUnlockingAdBlock(true);
+    setUnlockAdError(null);
+    const res = await unlockServerAdEpisodeBlock({
+      mediaKey: adMediaKey,
+      episodeNumber: targetEp,
+      adUrl: clickedAdUrl || supportModalAdUrl,
+    });
+    setUnlockingAdBlock(false);
+    if (!res.ok) {
+      setUnlockAdError(
+        res.error ||
+          (language === 'id'
+            ? 'Gagal memverifikasi pembukaan 5 episode. Silakan klik iklan lagi.'
+            : 'Failed to verify 5-episode unlock. Please click the ad again.')
+      );
+      return;
+    }
+    setUnlockedAdBlocks(res.unlockedBlocks);
+    setAdGateStatusLoadedKey(adMediaKey);
     setSupportModalTargetEp(null);
     setShowEpisodeDrawer(false);
-    triggerVideoEpisodeRedirectAd(
-      episodeNumber,
-      targetEp,
-      `${drama.provider}:${drama.bookId}`
-    );
-    commitEpisodeChange(targetEp);
+    if (targetEp !== episodeNumber) {
+      commitEpisodeChange(targetEp);
+    } else if (!embedUrl) {
+      const v = videoRef.current;
+      if (v) {
+        v.play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {});
+      }
+    }
   };
 
   // HUD 10-Second Auto-Hide Engine
@@ -2629,7 +2750,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
                   }`
             }
           >
-            {embedUrl && isSafeEmbedHref(embedUrl) && (
+            {embedUrl && isSafeEmbedHref(embedUrl) && !adGateBlocksPlayback && (
               <iframe
                 key={embedUrl}
                 src={embedUrl}
@@ -3126,6 +3247,40 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
                       ))}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {isCurrentEpisodeAdGated && supportModalTargetEp === null && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onTouchEnd={(e) => e.stopPropagation()}
+                className="absolute inset-0 z-30 bg-[#080412]/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none"
+              >
+                <p className="text-sm sm:text-base font-bold text-white max-w-xs">
+                  {language === 'id'
+                    ? `Episode ${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).start}–${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).end} Terkunci`
+                    : `Episodes ${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).start}–${getEpisodeAdBlockRange(episodeNumber, totalEpisodes).end} Locked`}
+                </p>
+                <p className="text-xs text-violet-200/75 mt-1.5 max-w-xs">
+                  {language === 'id'
+                    ? 'Klik iklan sponsor sekali untuk membuka 5 episode gratis.'
+                    : 'Click the sponsor ad once to unlock 5 consecutive episodes for free.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setUnlockAdError(null);
+                    setSupportModalAdUrl(getNextAdUrl());
+                    setSupportModalTargetEp(episodeNumber);
+                  }}
+                  className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white text-xs font-extrabold shadow-lg"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>
+                    {language === 'id' ? 'Buka 5 Episode Gratis' : 'Unlock 5 Free Episodes'}
+                  </span>
+                </button>
               </div>
             )}
 
@@ -4712,12 +4867,15 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
         onClose={() => setShareModalOpen(false)}
       />
 
-      {/* LayarDrama Support Modal on Redirect Episode Transition */}
+      {/* LayarDrama 5-Episode Ad Block Support Modal */}
       <EpisodeSupportModal
         open={supportModalTargetEp !== null}
         drama={drama}
         targetEpisode={supportModalTargetEp ?? episodeNumber + 1}
         totalEpisodes={totalEpisodes}
+        adUrl={supportModalAdUrl}
+        unlocking={unlockingAdBlock}
+        unlockError={unlockAdError}
         onConfirmContinue={confirmSupportEpisodeChange}
         onCancel={() => setSupportModalTargetEp(null)}
       />

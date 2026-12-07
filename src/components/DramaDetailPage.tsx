@@ -592,6 +592,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
                 height={540}
                 loading="eager"
                 decoding="async"
+                draggable={false}
                 fetchPriority="high"
                 referrerPolicy="no-referrer"
                 onError={() => {
@@ -606,7 +607,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
                   }
                   setImgFailed(true);
                 }}
-                className="w-full h-full object-cover object-top"
+                className="w-full h-full object-cover object-top select-none"
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[#241342] to-[#080412]">
@@ -648,7 +649,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
           </div>
 
           {/* Title */}
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-tight mb-3">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-tight mb-3 select-none">
             {drama.title}
           </h1>
 
@@ -820,7 +821,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
           </div>
 
           {/* Synopsis & Credits */}
-          <div className="w-full rounded-2xl bg-[#120B24]/75 border border-violet-500/20 p-4 sm:p-6 space-y-3 text-left">
+          <div className="w-full rounded-2xl bg-[#120B24]/75 border border-violet-500/20 p-4 sm:p-6 space-y-3 text-left select-none">
             <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
               {t.detail.synopsis}
             </h2>
