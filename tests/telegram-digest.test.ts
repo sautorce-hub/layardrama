@@ -31,7 +31,9 @@ const {
   _getInFlightDigestCountForTest,
   normalizeDigestSlot,
   resolveCurrentWibDigestSlot,
+  resolveDigestPhotoUrl,
   runTelegramDailyDigest,
+  truncateAtWordBoundary,
 } = await import('../server/telegramDigest');
 const { getTelegramDigestChannel } = await import('../server/config');
 const { isDirectEntryModule } = await import('../scripts/post-telegram-digest');
@@ -42,6 +44,8 @@ interface MockDramaRow {
   slug: string;
   title: string;
   description: string;
+  cover?: string;
+  rating?: number | null;
   chapter_count: number;
   genres: string[];
   popularity_score: number;
@@ -257,6 +261,8 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
       title: 'CEO & Istri Rahasia <Season 1>',
       description:
         'Seorang pewaris kaya menyembunyikan identitasnya sebagai kurir biasa. Takdir mempertemukannya dengan CEO dingin dalam pernikahan kontrak.',
+      cover: 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg',
+      rating: 4.9,
       chapter_count: 68,
       genres: ['CEO', 'Romance'],
       popularity_score: 990000,
@@ -274,6 +280,8 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
       title: 'Balas Dendam Putri Mahkota',
       description:
         'Dikhianati keluarganya sendiri, ia bangkit kembali dari masa lalu. Satu per satu pengkhianat mulai membayar kesalahannya.',
+      cover: 'https://cdn.example.com/posters/balas-dendam-putri.jpg',
+      rating: 4.8,
       chapter_count: 54,
       genres: ['Revenge', 'Historical'],
       popularity_score: 940000,
@@ -290,6 +298,8 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
       slug: 'cinta-di-atas-awan',
       title: 'Cinta di Atas Awan',
       description: 'Pilot muda bertemu dokter bedah di tengah badai.',
+      cover: 'https://cdn.example.com/posters/cinta-di-atas-awan.jpg',
+      rating: 4.7,
       chapter_count: 42,
       genres: ['Romance', 'Drama'],
       popularity_score: 880000,
@@ -307,6 +317,8 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
       title: 'Kontrak Tiga Tahun',
       description:
         'Demi menyelamatkan perusahaan keluarga, ia menandatangani perjanjian rahasia. Namun cinta tumbuh di luar rencana mereka.',
+      cover: 'https://cdn.example.com/posters/kontrak-tiga-tahun.jpg',
+      rating: 4.6,
       chapter_count: 75,
       genres: ['Romance', 'Billionaire'],
       popularity_score: 830000,
@@ -324,6 +336,8 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
       title: 'Pendekar Pedang Abadi',
       description:
         'Murid terlemah di sekte kuno menemukan kitab terlarang. Ia bangkit menantang para penguasa dunia persilatan.',
+      cover: 'https://cdn.example.com/posters/pendekar-pedang-abadi.jpg',
+      rating: 4.8,
       chapter_count: 80,
       genres: ['Action', 'Fantasy'],
       popularity_score: 790000,
@@ -373,7 +387,7 @@ test('1. Slot normalization and WIB hour window detection', () => {
   assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-07T20:00:00Z')), null);
 });
 
-test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid yesterday Hot Today, and enforce anti-duplicate rules', async () => {
+test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, escape HTML, enforce <=900 char captions, and attach inline CTA buttons', async () => {
   const fixedNow = new Date('2026-12-08T06:00:00Z'); // 2026-12-08 13:00 WIB
   const dramas = buildSampleDramas(fixedNow);
 
@@ -404,7 +418,9 @@ test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid y
     url: string;
     body: {
       chat_id: string;
-      text: string;
+      photo?: string;
+      caption?: string;
+      text?: string;
       parse_mode: string;
       reply_markup?: { inline_keyboard: Array<Array<{ text: string; url: string }>> };
     };
@@ -422,7 +438,7 @@ test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid y
     });
   }) as typeof fetch;
 
-  // SLOT 09: New Today (falls back to 7-day newest since is_today=false for all 5)
+  // SLOT 09: New Today -> photo poster drama baru #1 + daftar 5 drama baru
   const res09 = await runTelegramDailyDigest({
     slot: '09',
     now: fixedNow,
@@ -430,10 +446,15 @@ test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid y
   });
   assert.equal(res09.ok, true);
   assert.equal(res09.sent, true);
+  assert.equal(res09.sendMethod, 'sendPhoto');
   assert.equal(res09.itemsCount, 5);
+  assert.equal(res09.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
+  assert.ok((res09.text || '').length <= 900);
   assert.match(res09.text || '', /^🆕 <b>New today · /);
   assert.match(res09.text || '', /https:\/\/layar-drama\.xyz\//);
   assert.match(res09.text || '', /CEO &amp; Istri Rahasia &lt;Season 1&gt;/);
+  assert.equal(res09.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
+  assert.equal(res09.replyMarkup?.inline_keyboard[1][0].text, '🎬 Lihat Semua Drama');
 
   // Duplicate SLOT 09 on same day MUST be skipped
   const res09Dup = await runTelegramDailyDigest({
@@ -455,16 +476,22 @@ test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid y
   });
   assert.equal(res13.ok, true);
   assert.equal(res13.sent, true);
+  assert.equal(res13.sendMethod, 'sendPhoto');
   assert.equal(res13.primaryDrama?.dramaId, 'd2');
-  assert.match(res13.text || '', /^🔥 <b>Hot today: Balas Dendam Putri Mahkota<\/b>/);
-  assert.match(res13.text || '', /Revenge, Historical · 54 episodes/);
+  assert.equal(res13.photo_url, 'https://cdn.example.com/posters/balas-dendam-putri.jpg');
+  assert.ok((res13.text || '').length <= 900);
+  assert.match(res13.text || '', /^🔥 Hot today: <b>Balas Dendam Putri Mahkota<\/b>/);
+  assert.match(res13.text || '', /🎬 Revenge, Historical · 54 episodes · ⭐ 4\.8/);
+  assert.match(res13.text || '', /👁 410 ditonton hari ini/);
   assert.equal(res13.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
   assert.match(
     res13.replyMarkup?.inline_keyboard[0][0].url || '',
     /^https:\/\/layar-drama\.xyz\/melolov2\/detail\//
   );
+  assert.equal(res13.replyMarkup?.inline_keyboard[1][0].text, '🎬 Lihat Semua Drama');
+  assert.equal(res13.replyMarkup?.inline_keyboard[1][0].url, 'https://layar-drama.xyz/');
 
-  // SLOT 16: Daily Digest -> New today + Most watched this week
+  // SLOT 16: Daily Digest -> poster Hot Today minggu ini + New today + Most watched this week
   const res16 = await runTelegramDailyDigest({
     slot: '16',
     now: fixedNow,
@@ -472,6 +499,9 @@ test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid y
   });
   assert.equal(res16.ok, true);
   assert.equal(res16.sent, true);
+  assert.equal(res16.sendMethod, 'sendPhoto');
+  assert.equal(res16.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
+  assert.ok((res16.text || '').length <= 900);
   assert.match(res16.text || '', /^📅 <b>Daily digest · /);
   assert.match(res16.text || '', /🆕 <b>New today<\/b>/);
   assert.match(res16.text || '', /🔥 <b>Most watched this week<\/b>/);
@@ -485,22 +515,37 @@ test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid y
   });
   assert.equal(res19.ok, true);
   assert.equal(res19.sent, true);
+  assert.equal(res19.sendMethod, 'sendPhoto');
   assert.notEqual(res19.primaryDrama?.dramaId, 'd2');
   assert.equal(res19.primaryDrama?.dramaId, 'd1');
+  assert.equal(res19.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
+  assert.ok((res19.text || '').length <= 900);
   assert.match(
     res19.text || '',
-    /^🌙 <b>Nonton malam ini: CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b>/
+    /^🌙 Nonton malam ini: <b>CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b>/
   );
+  assert.match(res19.text || '', /🎬 CEO, Romance · 68 episodes · ⭐ 4\.9/);
+  assert.match(res19.text || '', /👁 3\.100 ditonton minggu ini/);
   assert.match(
     res19.text || '',
-    /Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM\./
+    /🎁 Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM!/
   );
+  assert.match(res19.text || '', /#LayarDrama #DramaPendek #DramaAsia/);
   assert.equal(res19.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
+  assert.equal(res19.replyMarkup?.inline_keyboard[1][0].text, '🎬 Lihat Semua Drama');
+  assert.equal(res19.replyMarkup?.inline_keyboard[1][1].text, '🎁 Spin GRAM Gratis');
+  assert.equal(
+    res19.replyMarkup?.inline_keyboard[1][1].url,
+    'https://t.me/layardramaapp_bot?startapp=spin'
+  );
 
   assert.equal(sentRequests.length, 4);
   for (const reqItem of sentRequests) {
+    assert.match(reqItem.url, /\/sendPhoto$/);
     assert.equal(reqItem.body.chat_id, '@LayarDramaChannel');
     assert.equal(reqItem.body.parse_mode, 'HTML');
+    assert.ok(reqItem.body.photo && reqItem.body.photo.startsWith('https://'));
+    assert.ok((reqItem.body.caption || '').length <= 900);
   }
 
   // Ensure token never leaked into DB logs
@@ -786,4 +831,127 @@ test('7. Channel configuration preserves TELEGRAM_CHANNEL_USERNAME / TELEGRAM_DI
     if (prevDigest === undefined) delete process.env.TELEGRAM_DIGEST_CHANNEL;
     else process.env.TELEGRAM_DIGEST_CHANNEL = prevDigest;
   }
+});
+
+test('8. Poster URL resolution converts http/relative paths to public HTTPS and truncates long synopsis at word boundaries <=900 chars', async () => {
+  assert.equal(
+    resolveDigestPhotoUrl({ cover: '/assets/poster.jpg', provider: 'DramaBoxV2' }),
+    'https://layar-drama.xyz/assets/poster.jpg'
+  );
+  assert.equal(
+    resolveDigestPhotoUrl({ cover: 'http://cdn.example.com/p.jpg', provider: 'DramaBoxV2' }),
+    'https://layar-drama.xyz/api/og?url=http%3A%2F%2Fcdn.example.com%2Fp.jpg'
+  );
+  assert.equal(
+    resolveDigestPhotoUrl({ cover: 'http://localhost:3000/p.jpg', provider: 'DramaBoxV2' }),
+    null
+  );
+  assert.equal(
+    resolveDigestPhotoUrl({ cover: 'http://127.0.0.1:8080/p.jpg', provider: 'DramaBoxV2' }),
+    null
+  );
+  assert.equal(
+    resolveDigestPhotoUrl({ cover: '', provider: 'DramaBoxV2' }),
+    null
+  );
+
+  // Word-boundary truncation must never split a word in half
+  const trimmed = truncateAtWordBoundary('Alpha Beta Gamma Delta Epsilon Zeta Eta', 22);
+  assert.ok(trimmed.endsWith('...'));
+  assert.ok(trimmed.length <= 22);
+  assert.equal(trimmed, 'Alpha Beta Gamma...');
+
+  const fixedNow = new Date('2026-12-08T12:00:00Z');
+  const dramas = buildSampleDramas(fixedNow);
+  dramas[0].description =
+    'Kalimat pertama yang cukup panjang tentang rahasia keluarga konglomerat dan pengkhianatan masa lalu yang mengejutkan semua orang di pesta pernikahan megah. ' +
+    'Kalimat kedua mengisahkan pertarungan sengit demi merebut kembali kehormatan dan kekuasaan perusahaan dengan banyak kejutan tidak terduga di setiap episodenya sampai akhir cerita.';
+  const { pool } = createMockDigestPool({ dramas });
+  _setDbPoolForTest(pool);
+
+  const dryRes = await runTelegramDailyDigest({
+    slot: '19',
+    dryRun: true,
+    now: fixedNow,
+  });
+  assert.equal(dryRes.ok, true);
+  assert.equal(dryRes.dryRun, true);
+  assert.equal(dryRes.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
+  assert.ok((dryRes.text || '').length <= 900);
+  assert.ok((dryRes.text || '').length < 1024);
+  assert.match(dryRes.text || '', /\.\.\.\n/);
+});
+
+test('9. Poster fallback: empty cover or Telegram 400/404 sendPhoto failure automatically falls back to sendMessage without skipping slot', async () => {
+  const fixedNow = new Date('2026-12-08T12:00:00Z');
+
+  // Case A: Primary drama has empty cover -> sends cleanly via sendMessage
+  const noPosterDramas = buildSampleDramas(fixedNow);
+  noPosterDramas[0].cover = '';
+  const setupA = createMockDigestPool({ dramas: noPosterDramas });
+  _setDbPoolForTest(setupA.pool);
+
+  const callsA: string[] = [];
+  const fetchA = (async (input: string | URL | Request) => {
+    callsA.push(typeof input === 'string' ? input : input.toString());
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 2001 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const resA = await runTelegramDailyDigest({
+    slot: '19',
+    now: fixedNow,
+    fetchImpl: fetchA,
+  });
+  assert.equal(resA.ok, true);
+  assert.equal(resA.sent, true);
+  assert.equal(resA.skipped, false);
+  assert.equal(resA.sendMethod, 'sendMessage_fallback');
+  assert.equal(resA.messageId, 2001);
+  assert.equal(callsA.length, 1);
+  assert.match(callsA[0], /\/sendMessage$/);
+  assert.equal(setupA.logs.some((l) => l.status === 'sent' && l.slot === '19'), true);
+
+  // Case B: sendPhoto returns 400 failed to get HTTP URL content -> automatically falls back to sendMessage
+  const withPosterDramas = buildSampleDramas(fixedNow);
+  const setupB = createMockDigestPool({ dramas: withPosterDramas });
+  _setDbPoolForTest(setupB.pool);
+
+  const callsB: string[] = [];
+  const fetchB = (async (input: string | URL | Request) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    callsB.push(url);
+    if (url.endsWith('/sendPhoto')) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error_code: 400,
+          description: 'Bad Request: failed to get HTTP URL content',
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 2002 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const resB = await runTelegramDailyDigest({
+    slot: '19',
+    now: fixedNow,
+    fetchImpl: fetchB,
+  });
+  assert.equal(resB.ok, true);
+  assert.equal(resB.sent, true);
+  assert.equal(resB.skipped, false);
+  assert.equal(resB.sendMethod, 'sendMessage_fallback');
+  assert.match(resB.fallbackReason || '', /failed to get HTTP URL content/);
+  assert.equal(resB.messageId, 2002);
+  assert.equal(callsB.length, 2);
+  assert.match(callsB[0], /\/sendPhoto$/);
+  assert.match(callsB[1], /\/sendMessage$/);
+  assert.equal(setupB.logs.some((l) => l.status === 'sent' && l.slot === '19'), true);
 });

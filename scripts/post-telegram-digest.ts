@@ -100,12 +100,19 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
           sent: result.sent,
           skipped: result.skipped,
           dryRun: result.dryRun,
+          sendMethod: result.sendMethod ?? null,
+          fallbackReason: result.fallbackReason,
           reason: result.reason,
           messageId: result.messageId,
           itemsCount: result.itemsCount,
+          photo_url: result.photo_url ?? result.photoUrl ?? null,
           primaryDrama: result.primaryDrama ?? null,
           ...(dryRun && result.text
-            ? { previewText: result.text, replyMarkup: result.replyMarkup }
+            ? {
+                captionLength: result.text.length,
+                previewText: result.text,
+                replyMarkup: result.replyMarkup,
+              }
             : {}),
         },
         null,

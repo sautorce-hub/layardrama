@@ -8402,6 +8402,8 @@ export interface DigestDramaCandidate {
   slug: string;
   title: string;
   description: string;
+  cover: string;
+  rating: number | null;
   chapterCount: number;
   genres: string[];
   popularityScore: number;
@@ -8556,6 +8558,8 @@ function normalizeDigestCandidateRow(raw: {
   slug?: string | null;
   title?: string | null;
   description?: string | null;
+  cover?: string | null;
+  rating?: number | string | null;
   chapter_count?: number | string | null;
   genres?: string[] | null;
   popularity_score?: number | string | null;
@@ -8604,6 +8608,29 @@ function normalizeDigestCandidateRow(raw: {
     raw.description || json.description || json.introduction || json.synopsis || ''
   ).trim();
 
+  const cover = String(
+    raw.cover ||
+      json.cover ||
+      json.coverVt ||
+      json.coverHz ||
+      json.coverWap ||
+      json.poster_url ||
+      json.posterUrl ||
+      json.poster ||
+      json.thumbnail ||
+      json.thumb ||
+      json.image ||
+      ''
+  ).trim();
+
+  const rawRating = Number(
+    raw.rating ?? json.rating ?? json.score ?? json.star ?? NaN
+  );
+  const rating =
+    Number.isFinite(rawRating) && rawRating > 0 && rawRating <= 10
+      ? Number(rawRating.toFixed(1))
+      : null;
+
   const chapterCount = Math.max(
     1,
     Number(raw.chapter_count || json.chapterCount || json.episodes || 1) || 1
@@ -8629,6 +8656,8 @@ function normalizeDigestCandidateRow(raw: {
     slug,
     title,
     description,
+    cover,
+    rating,
     chapterCount,
     genres,
     popularityScore: Math.max(0, Number(raw.popularity_score || json.popularityScore || 0) || 0),
@@ -8904,7 +8933,7 @@ export async function queryNewDramasForDigestFromDb(
 }> {
   const safeLimit = Math.min(20, Math.max(1, Math.floor(limit)));
 
-  const todaySql = `SELECT drama_id, provider, slug, title, description, chapter_count,
+  const todaySql = `SELECT drama_id, provider, slug, title, description, cover, rating, chapter_count,
                            genres, popularity_score, updated_at, created_at, drama_json
                     FROM drama_catalog
                     WHERE UPPER(provider) NOT IN ('LK21', 'LOOKSERIES')
@@ -8921,6 +8950,8 @@ export async function queryNewDramasForDigestFromDb(
     slug: string;
     title: string;
     description: string;
+    cover: string | null;
+    rating: string | number | null;
     chapter_count: number;
     genres: string[];
     popularity_score: string | number;
@@ -8957,7 +8988,7 @@ export async function queryNewDramasForDigestFromDb(
   }
 
   // Fallback to newest dramas from the last 7 days when fewer than `limit` new dramas exist today
-  const sevenDaySql = `SELECT drama_id, provider, slug, title, description, chapter_count,
+  const sevenDaySql = `SELECT drama_id, provider, slug, title, description, cover, rating, chapter_count,
                               genres, popularity_score, updated_at, created_at, drama_json
                        FROM drama_catalog
                        WHERE UPPER(provider) NOT IN ('LK21', 'LOOKSERIES')
@@ -8974,6 +9005,8 @@ export async function queryNewDramasForDigestFromDb(
     slug: string;
     title: string;
     description: string;
+    cover: string | null;
+    rating: string | number | null;
     chapter_count: number;
     genres: string[];
     popularity_score: string | number;
@@ -9029,6 +9062,8 @@ export async function queryHotTodayCandidatesFromDb(
                            dc.slug,
                            dc.title,
                            dc.description,
+                           dc.cover,
+                           dc.rating,
                            dc.chapter_count,
                            dc.genres,
                            dc.popularity_score,
@@ -9048,8 +9083,9 @@ export async function queryHotTodayCandidatesFromDb(
                       AND vs.daily_views > 0
                       AND UPPER(vs.provider) NOT IN ('LK21', 'LOOKSERIES')
                     GROUP BY vs.drama_id, vs.provider, dc.slug, dc.title, dc.description,
-                             dc.chapter_count, dc.genres, dc.popularity_score, dc.updated_at,
-                             dc.created_at, dc.drama_json, vsi.item_json
+                             dc.cover, dc.rating, dc.chapter_count, dc.genres,
+                             dc.popularity_score, dc.updated_at, dc.created_at,
+                             dc.drama_json, vsi.item_json
                     ORDER BY SUM(vs.daily_views) DESC, SUM(vs.total_views) DESC, MAX(vs.updated_at) DESC
                     LIMIT $2`;
 
@@ -9059,6 +9095,8 @@ export async function queryHotTodayCandidatesFromDb(
     slug: string | null;
     title: string | null;
     description: string | null;
+    cover: string | null;
+    rating: string | number | null;
     chapter_count: number | null;
     genres: string[] | null;
     popularity_score: string | number | null;
@@ -9123,6 +9161,8 @@ export async function queryMostWatchedWeekFromDb(
                             dc.slug,
                             dc.title,
                             dc.description,
+                            dc.cover,
+                            dc.rating,
                             dc.chapter_count,
                             dc.genres,
                             dc.popularity_score,
@@ -9142,8 +9182,9 @@ export async function queryMostWatchedWeekFromDb(
                        AND vs.stat_date >= ($1::date - INTERVAL '6 days')::date
                        AND UPPER(vs.provider) NOT IN ('LK21', 'LOOKSERIES')
                      GROUP BY vs.drama_id, vs.provider, dc.slug, dc.title, dc.description,
-                              dc.chapter_count, dc.genres, dc.popularity_score, dc.updated_at,
-                              dc.created_at, dc.drama_json, vsi.item_json
+                              dc.cover, dc.rating, dc.chapter_count, dc.genres,
+                              dc.popularity_score, dc.updated_at, dc.created_at,
+                              dc.drama_json, vsi.item_json
                      HAVING COALESCE(SUM(vs.daily_views), 0) > 0 OR COALESCE(SUM(vs.total_views), 0) > 0
                      ORDER BY SUM(vs.daily_views) DESC, SUM(vs.total_views) DESC, MAX(vs.updated_at) DESC
                      LIMIT $2`;
@@ -9154,6 +9195,8 @@ export async function queryMostWatchedWeekFromDb(
     slug: string | null;
     title: string | null;
     description: string | null;
+    cover: string | null;
+    rating: string | number | null;
     chapter_count: number | null;
     genres: string[] | null;
     popularity_score: string | number | null;
@@ -9187,7 +9230,7 @@ export async function queryMostWatchedWeekFromDb(
   }
 
   // Supplement from drama_catalog top popularity_score if fewer than `safeLimit` items have tracked views
-  const catalogSql = `SELECT drama_id, provider, slug, title, description, chapter_count,
+  const catalogSql = `SELECT drama_id, provider, slug, title, description, cover, rating, chapter_count,
                              genres, popularity_score, updated_at, created_at, drama_json
                       FROM drama_catalog
                       WHERE UPPER(provider) NOT IN ('LK21', 'LOOKSERIES')
@@ -9203,6 +9246,8 @@ export async function queryMostWatchedWeekFromDb(
     slug: string;
     title: string;
     description: string;
+    cover: string | null;
+    rating: string | number | null;
     chapter_count: number;
     genres: string[];
     popularity_score: string | number;
