@@ -1,6 +1,49 @@
-import 'dotenv/config';
+import { config as loadDotenv } from 'dotenv';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ensureDatabaseReady } from '../server/db.ts';
 import { runTelegramDailyDigest } from '../server/telegramDigest.ts';
+
+const IS_TEST_RUNTIME =
+  process.env.KD_SKIP_DOTENV === '1' ||
+  process.env.NODE_ENV === 'test' ||
+  Boolean(process.env.NODE_TEST_CONTEXT) ||
+  process.argv.some((arg) => arg.includes('.test.'));
+
+if (!IS_TEST_RUNTIME) {
+  loadDotenv();
+  try {
+    const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+    const rootEnvPath = path.resolve(scriptDir, '..', '.env');
+    if (fs.existsSync(rootEnvPath)) {
+      loadDotenv({ path: rootEnvPath, override: false });
+    }
+  } catch {
+    // Ignore fallback .env load errors
+  }
+}
+
+export function isDirectEntryModule(
+  entryArg: string | undefined = process.argv[1],
+  moduleUrl: string = import.meta.url
+): boolean {
+  if (!entryArg) return false;
+  try {
+    const currentModulePath = fileURLToPath(moduleUrl);
+    const resolvedEntry = path.resolve(entryArg);
+    try {
+      return fs.realpathSync(resolvedEntry) === fs.realpathSync(currentModulePath);
+    } catch {
+      return (
+        moduleUrl === pathToFileURL(resolvedEntry).href ||
+        resolvedEntry === currentModulePath
+      );
+    }
+  } catch {
+    return false;
+  }
+}
 
 function parseCliArgs(argv: string[]): {
   slot: string | null;
@@ -33,46 +76,55 @@ function parseCliArgs(argv: string[]): {
   return { slot, dryRun };
 }
 
+let activeCliPromise: Promise<number> | null = null;
+
 export async function runCli(argv: string[] = process.argv.slice(2)): Promise<number> {
-  const { slot, dryRun } = parseCliArgs(argv);
-
-  await ensureDatabaseReady().catch(() => false);
-  const result = await runTelegramDailyDigest({ slot, dryRun });
-
-  console.log(
-    JSON.stringify(
-      {
-        ok: result.ok,
-        slot: result.slot,
-        slotName: result.slotName,
-        digestDate: result.digestDate,
-        channel: result.channel,
-        sent: result.sent,
-        skipped: result.skipped,
-        dryRun: result.dryRun,
-        reason: result.reason,
-        messageId: result.messageId,
-        itemsCount: result.itemsCount,
-        primaryDrama: result.primaryDrama ?? null,
-        ...(dryRun && result.text ? { previewText: result.text, replyMarkup: result.replyMarkup } : {}),
-      },
-      null,
-      2
-    )
-  );
-
-  if (!result.ok && !result.skipped) {
-    return 1;
+  if (activeCliPromise) {
+    return activeCliPromise;
   }
-  return 0;
+
+  activeCliPromise = (async () => {
+    const { slot, dryRun } = parseCliArgs(argv);
+
+    await ensureDatabaseReady().catch(() => false);
+    const result = await runTelegramDailyDigest({ slot, dryRun });
+
+    console.log(
+      JSON.stringify(
+        {
+          ok: result.ok,
+          slot: result.slot,
+          slotName: result.slotName,
+          digestDate: result.digestDate,
+          channel: result.channel,
+          sent: result.sent,
+          skipped: result.skipped,
+          dryRun: result.dryRun,
+          reason: result.reason,
+          messageId: result.messageId,
+          itemsCount: result.itemsCount,
+          primaryDrama: result.primaryDrama ?? null,
+          ...(dryRun && result.text
+            ? { previewText: result.text, replyMarkup: result.replyMarkup }
+            : {}),
+        },
+        null,
+        2
+      )
+    );
+
+    if (!result.ok && !result.skipped) {
+      return 1;
+    }
+    return 0;
+  })().finally(() => {
+    activeCliPromise = null;
+  });
+
+  return activeCliPromise;
 }
 
-const isDirectEntry =
-  process.argv[1] &&
-  (process.argv[1].endsWith('post-telegram-digest.ts') ||
-    process.argv[1].endsWith('post-telegram-digest.js'));
-
-if (isDirectEntry) {
+if (isDirectEntryModule()) {
   runCli()
     .then((code) => process.exit(code))
     .catch((err) => {

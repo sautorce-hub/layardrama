@@ -70,6 +70,10 @@ const TELEGRAM_SEND_TIMEOUT_MS = 12_000;
 const MAX_TELEGRAM_RETRIES = 2;
 const inFlightDigestKeys = new Set<string>();
 
+export function _getInFlightDigestCountForTest(): number {
+  return inFlightDigestKeys.size;
+}
+
 export function getDigestSlotLabel(slot: TelegramDigestSlot): string {
   return SLOT_NAMES[slot];
 }

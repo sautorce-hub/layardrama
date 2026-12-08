@@ -298,8 +298,12 @@ async function sendTelegramGroupMessage(
     const now = Date.now();
     if (now - lastMissingEnvWarnAt >= MISSING_ENV_WARN_COOLDOWN_MS) {
       lastMissingEnvWarnAt = now;
+      const missingVars = [
+        !token ? 'TELEGRAM_BOT_TOKEN' : '',
+        !chatId ? 'TELEGRAM_ADMIN_CHAT_ID/TELEGRAM_CHAT_ID' : '',
+      ].filter(Boolean);
       console.warn(
-        `[Telegram] Notification skipped for ${contextTag}: TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID/TELEGRAM_CHAT_ID is empty`
+        `[Telegram] Notification skipped for ${contextTag}: ${missingVars.join(' and ')} is empty`
       );
     }
     return { sent: false, skipped: true };

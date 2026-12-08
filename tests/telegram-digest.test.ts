@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import http from 'node:http';
+import path from 'node:path';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
@@ -26,10 +28,13 @@ const { _setDbPoolForTest, _clearTelegramDigestLogFallbackForTest } = await impo
   '../server/db'
 );
 const {
+  _getInFlightDigestCountForTest,
   normalizeDigestSlot,
   resolveCurrentWibDigestSlot,
   runTelegramDailyDigest,
 } = await import('../server/telegramDigest');
+const { getTelegramDigestChannel } = await import('../server/config');
+const { isDirectEntryModule } = await import('../scripts/post-telegram-digest');
 
 interface MockDramaRow {
   drama_id: string;
@@ -613,5 +618,172 @@ test('4. HTTP /api/cron/telegram-digest enforces auth and supports ?slot=09&dryR
     assert.equal(Array.isArray(logsBody.logs), true);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('5. isDirectEntryModule only matches post-telegram-digest.ts and never .js, preventing double runCli execution', () => {
+  const tsPath = path.resolve(process.cwd(), 'scripts', 'post-telegram-digest.ts');
+  const jsPath = path.resolve(process.cwd(), 'scripts', 'post-telegram-digest.js');
+  const moduleUrl = `file://${tsPath}`;
+
+  assert.equal(isDirectEntryModule(tsPath, moduleUrl), true);
+  assert.equal(isDirectEntryModule(jsPath, moduleUrl), false);
+  assert.equal(isDirectEntryModule(undefined, moduleUrl), false);
+
+  // Run node scripts/post-telegram-digest.js --slot=16 --dry-run (must emit exactly 1 JSON payload, never slot_in_flight)
+  const nodeOut = execFileSync(
+    process.execPath,
+    [jsPath, '--slot=16', '--dry-run'],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        KD_SKIP_DOTENV: '1',
+        KD_DISABLE_DISK_CACHE: '1',
+        TELEGRAM_BOT_TOKEN: '',
+      },
+      encoding: 'utf8',
+    }
+  );
+  const parsedNode = JSON.parse(nodeOut.trim()) as {
+    slot: string;
+    dryRun: boolean;
+    reason?: string;
+    skipped: boolean;
+  };
+  assert.equal(parsedNode.slot, '16');
+  assert.equal(parsedNode.dryRun, true);
+  assert.notEqual(parsedNode.reason, 'slot_in_flight');
+
+  // Run node scripts/post-telegram-digest.js --slot=16 (non-dry-run without token/DB must also execute 1x, never slot_in_flight)
+  const nodeLiveOut = execFileSync(
+    process.execPath,
+    [jsPath, '--slot=16'],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        KD_SKIP_DOTENV: '1',
+        KD_DISABLE_DISK_CACHE: '1',
+        TELEGRAM_BOT_TOKEN: '',
+      },
+      encoding: 'utf8',
+    }
+  );
+  const parsedNodeLive = JSON.parse(nodeLiveOut.trim()) as {
+    slot: string;
+    dryRun: boolean;
+    reason?: string;
+  };
+  assert.equal(parsedNodeLive.slot, '16');
+  assert.equal(parsedNodeLive.dryRun, false);
+  assert.notEqual(parsedNodeLive.reason, 'slot_in_flight');
+
+  // Run ./node_modules/.bin/tsx scripts/post-telegram-digest.ts --slot=13 --dry-run
+  const tsxBin = path.resolve(process.cwd(), 'node_modules', '.bin', 'tsx');
+  const tsxOut = execFileSync(
+    tsxBin,
+    [tsPath, '--slot=13', '--dry-run'],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        KD_SKIP_DOTENV: '1',
+        KD_DISABLE_DISK_CACHE: '1',
+        TELEGRAM_BOT_TOKEN: '',
+      },
+      encoding: 'utf8',
+    }
+  );
+  const parsedTsx = JSON.parse(tsxOut.trim()) as {
+    slot: string;
+    dryRun: boolean;
+    reason?: string;
+  };
+  assert.equal(parsedTsx.slot, '13');
+  assert.equal(parsedTsx.dryRun, true);
+  assert.notEqual(parsedTsx.reason, 'slot_in_flight');
+});
+
+test('6. Lock inFlightDigestKeys is always released in finally (including already_sent_today and errors) and dryRun never locks', async () => {
+  const fixedNow = new Date('2026-12-08T09:00:00Z');
+  const { pool, logs } = createMockDigestPool({ dramas: buildSampleDramas(fixedNow) });
+  _setDbPoolForTest(pool);
+
+  const okFetch = (async () =>
+    new Response(JSON.stringify({ ok: true, result: { message_id: 777 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  // dryRun must not acquire lock or record any log
+  const dryRes = await runTelegramDailyDigest({
+    slot: '16',
+    dryRun: true,
+    now: fixedNow,
+    fetchImpl: okFetch,
+  });
+  assert.equal(dryRes.ok, true);
+  assert.equal(dryRes.dryRun, true);
+  assert.equal(dryRes.sent, false);
+  assert.equal(_getInFlightDigestCountForTest(), 0);
+  assert.equal(logs.length, 0);
+
+  // First live run sends and releases lock
+  const firstRun = await runTelegramDailyDigest({
+    slot: '16',
+    now: fixedNow,
+    fetchImpl: okFetch,
+  });
+  assert.equal(firstRun.ok, true);
+  assert.equal(firstRun.sent, true);
+  assert.equal(firstRun.messageId, 777);
+  assert.equal(_getInFlightDigestCountForTest(), 0);
+
+  // Second live run on same day returns already_sent_today (never slot_in_flight) and releases lock
+  const secondRun = await runTelegramDailyDigest({
+    slot: '16',
+    now: fixedNow,
+    fetchImpl: okFetch,
+  });
+  assert.equal(secondRun.ok, true);
+  assert.equal(secondRun.sent, false);
+  assert.equal(secondRun.skipped, true);
+  assert.equal(secondRun.reason, 'already_sent_today');
+  assert.equal(_getInFlightDigestCountForTest(), 0);
+
+  // Unexpected DB error inside try must also release lock in finally
+  const throwingPool = {
+    query: async () => {
+      throw new Error('simulated crash');
+    },
+  } as unknown as Pool;
+  _setDbPoolForTest(throwingPool);
+  await runTelegramDailyDigest({
+    slot: '13',
+    now: fixedNow,
+    fetchImpl: okFetch,
+  }).catch(() => {});
+  assert.equal(_getInFlightDigestCountForTest(), 0);
+});
+
+test('7. Channel configuration preserves TELEGRAM_CHANNEL_USERNAME / TELEGRAM_DIGEST_CHANNEL and defaults cleanly', () => {
+  const prevChannel = process.env.TELEGRAM_CHANNEL_USERNAME;
+  const prevDigest = process.env.TELEGRAM_DIGEST_CHANNEL;
+  try {
+    delete process.env.TELEGRAM_DIGEST_CHANNEL;
+    delete process.env.TELEGRAM_CHANNEL_USERNAME;
+    assert.equal(getTelegramDigestChannel(), '@LayarDramaChannel');
+
+    process.env.TELEGRAM_CHANNEL_USERNAME = 'layardramaapp';
+    assert.equal(getTelegramDigestChannel(), '@layardramaapp');
+
+    process.env.TELEGRAM_DIGEST_CHANNEL = '@layardramaapp';
+    assert.equal(getTelegramDigestChannel(), '@layardramaapp');
+  } finally {
+    if (prevChannel === undefined) delete process.env.TELEGRAM_CHANNEL_USERNAME;
+    else process.env.TELEGRAM_CHANNEL_USERNAME = prevChannel;
+    if (prevDigest === undefined) delete process.env.TELEGRAM_DIGEST_CHANNEL;
+    else process.env.TELEGRAM_DIGEST_CHANNEL = prevDigest;
   }
 });

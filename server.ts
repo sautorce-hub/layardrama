@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 try {
   dns.setDefaultResultOrder('ipv4first');
@@ -18,6 +19,15 @@ const IS_TEST_RUNTIME =
 
 if (!IS_TEST_RUNTIME) {
   loadDotenv();
+  try {
+    const serverDir = path.dirname(fileURLToPath(import.meta.url));
+    const projectEnvPath = path.resolve(serverDir, '.env');
+    if (fs.existsSync(projectEnvPath)) {
+      loadDotenv({ path: projectEnvPath, override: false });
+    }
+  } catch {
+    // Ignore fallback .env load errors
+  }
 }
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
@@ -8589,6 +8599,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   }
 
   function verifyCronOrAdminAuth(req: Request, res: Response): boolean {
+    if (res.headersSent) return false;
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
 
@@ -10290,6 +10301,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         dryRun,
       });
 
+      if (res.headersSent) return;
       if (!result.slot) {
         res.status(400).json(result);
         return;
@@ -10300,6 +10312,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       }
       res.json(result);
     } catch (err) {
+      if (res.headersSent) return;
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to run Telegram digest',
@@ -10316,8 +10329,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
       const digestDate = cleanText(req.query.date);
       const logs = await listTelegramDigestLogsFromDb(limit, digestDate || undefined);
+      if (res.headersSent) return;
       res.json({ ok: true, logs });
     } catch (err) {
+      if (res.headersSent) return;
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to load Telegram digest logs',
@@ -11239,7 +11254,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       );
     } catch (err) {
       console.error('[Legacy Watch Redirect]', err);
-      res.status(500).send('Unable to resolve legacy URL');
+      if (!res.headersSent) {
+        res.status(500).send('Unable to resolve legacy URL');
+      }
     }
   });
 
@@ -13341,6 +13358,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       if (ssrPageCacheKey) {
         const cachedPage = getCachedPublicSsrPage(ssrPageCacheKey);
         if (cachedPage) {
+          if (res.headersSent || res.writableEnded) return;
           const gscTokenHit = getGoogleSiteVerificationToken();
           const responseHtml =
             gscTokenHit && !cachedPage.html.includes(`content="${gscTokenHit}"`)
@@ -13369,6 +13387,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       }
 
       const rendered = await executeSingleFlightRender();
+      if (res.headersSent || res.writableEnded) return;
       if ('redirect' in rendered) {
         res.setHeader('Cache-Control', rendered.redirect.cacheControl);
         res.redirect(rendered.redirect.status, rendered.redirect.location);
@@ -13392,7 +13411,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       if (vite && err instanceof Error) {
         vite.ssrFixStacktrace(err);
       }
-      res.status(500).send('Server rendering error');
+      if (!res.headersSent) {
+        res.status(500).send('Server rendering error');
+      } else if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 
