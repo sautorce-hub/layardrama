@@ -235,6 +235,22 @@ export function getTelegramChannelUrl(): string {
   return username ? `https://t.me/${username}` : '';
 }
 
+export function getTelegramDigestChannel(): string {
+  const explicit = (process.env.TELEGRAM_DIGEST_CHANNEL || '').trim();
+  if (explicit) {
+    if (/^-?\d+$/.test(explicit) || explicit.startsWith('@')) {
+      return explicit;
+    }
+    const clean = explicit
+      .replace(/^https?:\/\/t\.me\//i, '')
+      .replace(/^@+/, '')
+      .replace(/\/.*$/, '');
+    return clean ? `@${clean}` : '@LayarDramaChannel';
+  }
+  const channelUsername = getTelegramChannelUsername();
+  return channelUsername ? `@${channelUsername}` : '@LayarDramaChannel';
+}
+
 export const ANTI_CHEAT_DEFAULTS = {
   minHeartbeatIntervalSec: 10,
   concurrentSessionWindowSec: 18,
@@ -323,6 +339,10 @@ export function getGoogleClientSecret(): string {
 
 export function getAdminPayoutSecret(): string {
   return (process.env.ADMIN_PAYOUT_SECRET || '').trim();
+}
+
+export function getCronSecret(): string {
+  return (process.env.CRON_SECRET || '').trim();
 }
 
 export function getTelegramBotToken(): string {

@@ -1248,6 +1248,31 @@ const SCHEMA_STATEMENTS: string[] = [
 
   `CREATE INDEX IF NOT EXISTS idx_episode_ad_unlocks_expires
    ON episode_ad_unlocks (expires_at)`,
+
+  `ALTER TABLE drama_catalog ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+  `CREATE INDEX IF NOT EXISTS idx_drama_catalog_created_at ON drama_catalog (created_at DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS telegram_digest_logs (
+    id TEXT PRIMARY KEY,
+    digest_date TEXT NOT NULL,
+    slot TEXT NOT NULL CHECK (slot IN ('09', '13', '16', '19')),
+    slot_name TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('sent', 'skipped', 'failed', 'dry_run')),
+    drama_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
+    primary_drama_key TEXT NOT NULL DEFAULT '',
+    primary_drama_title TEXT NOT NULL DEFAULT '',
+    message_id BIGINT,
+    message_text TEXT NOT NULL DEFAULT '',
+    error_message TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_telegram_digest_logs_sent_unique
+   ON telegram_digest_logs (digest_date, slot)
+   WHERE status = 'sent'`,
+  `CREATE INDEX IF NOT EXISTS idx_telegram_digest_logs_date_slot
+   ON telegram_digest_logs (digest_date DESC, slot, created_at DESC)`,
 ];
 
 export async function ensureDatabaseReady(): Promise<boolean> {
@@ -8365,5 +8390,841 @@ export async function recordAdBlockUnlock(input: {
     client?.release();
   }
 }
+
+// --- Telegram Channel Daily Digest Queries & Anti-Duplicate Logging ---
+
+export type TelegramDigestSlot = '09' | '13' | '16' | '19';
+export type TelegramDigestLogStatus = 'sent' | 'skipped' | 'failed' | 'dry_run';
+
+export interface DigestDramaCandidate {
+  dramaId: string;
+  provider: string;
+  slug: string;
+  title: string;
+  description: string;
+  chapterCount: number;
+  genres: string[];
+  popularityScore: number;
+  dailyViews: number;
+  weeklyViews: number;
+  totalViews: number;
+  updatedAtMs: number;
+  createdAtMs: number;
+}
+
+export interface TelegramDigestLogEntry {
+  id: string;
+  digestDate: string;
+  slot: TelegramDigestSlot;
+  slotName: string;
+  channelId: string;
+  status: TelegramDigestLogStatus;
+  dramaKeys: string[];
+  primaryDramaKey: string;
+  primaryDramaTitle: string;
+  messageId: number | null;
+  messageText: string;
+  errorMessage: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TelegramDigestContextState {
+  dbHealthy: boolean;
+  sentSlotsToday: Set<TelegramDigestSlot>;
+  sentDramaKeysTodayFor13And19: Set<string>;
+  yesterdayHotTodayKey: string | null;
+  yesterdayNightPickKey: string | null;
+}
+
+const DIGEST_LOGS_FALLBACK_PATH = path.resolve(
+  process.cwd(),
+  '.cache',
+  'telegram-digest-logs.json'
+);
+const MAX_FALLBACK_DIGEST_LOGS = 200;
+let fallbackDigestLogs: TelegramDigestLogEntry[] | null = null;
+
+function shouldUseDigestDiskFallback(): boolean {
+  return (
+    !isTestProcessForStats() &&
+    process.env.KD_DISABLE_DISK_CACHE !== '1'
+  );
+}
+
+function loadFallbackDigestLogs(): TelegramDigestLogEntry[] {
+  if (fallbackDigestLogs) return fallbackDigestLogs;
+  if (shouldUseDigestDiskFallback()) {
+    try {
+      if (fs.existsSync(DIGEST_LOGS_FALLBACK_PATH)) {
+        const parsed = JSON.parse(
+          fs.readFileSync(DIGEST_LOGS_FALLBACK_PATH, 'utf-8')
+        );
+        if (Array.isArray(parsed)) {
+          fallbackDigestLogs = parsed.slice(-MAX_FALLBACK_DIGEST_LOGS);
+          return fallbackDigestLogs;
+        }
+      }
+    } catch {
+      // Ignore corrupt fallback file
+    }
+  }
+  fallbackDigestLogs = [];
+  return fallbackDigestLogs;
+}
+
+function saveFallbackDigestLogs(entries: TelegramDigestLogEntry[]): void {
+  if (!shouldUseDigestDiskFallback()) return;
+  try {
+    const dir = path.dirname(DIGEST_LOGS_FALLBACK_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const tmp = `${DIGEST_LOGS_FALLBACK_PATH}.tmp`;
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify(entries.slice(-MAX_FALLBACK_DIGEST_LOGS), null, 2),
+      'utf-8'
+    );
+    fs.renameSync(tmp, DIGEST_LOGS_FALLBACK_PATH);
+  } catch {
+    // Non-fatal fallback persistence error
+  }
+}
+
+export function _clearTelegramDigestLogFallbackForTest(): void {
+  fallbackDigestLogs = [];
+}
+
+const DIGEST_DB_QUERY_TIMEOUT_MS = 8_000;
+
+async function dbQueryDigestWithTimeout<T extends QueryResultRow = QueryResultRow>(
+  sql: string,
+  params: unknown[] = [],
+  timeoutMs = DIGEST_DB_QUERY_TIMEOUT_MS
+): Promise<{ ok: true; rows: T[] } | { ok: false; reason: string }> {
+  const activePool = getPool();
+  if (!activePool) {
+    return { ok: false, reason: 'database_not_configured' };
+  }
+  const readyPromise = ensureDatabaseReady();
+  const ready = await Promise.race<boolean>([
+    readyPromise,
+    new Promise<boolean>((resolve) =>
+      setTimeout(() => resolve(false), timeoutMs)
+    ),
+  ]);
+  if (!ready || !dbAvailable) {
+    return {
+      ok: false,
+      reason: lastDbFailureReason
+        ? `database_unavailable: ${lastDbFailureReason}`
+        : 'database_unavailable_or_slow',
+    };
+  }
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const res = await Promise.race<QueryResult<T> | null>([
+      activePool.query<T>(sql, params),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (!res) {
+      return { ok: false, reason: 'database_query_timeout' };
+    }
+    return { ok: true, rows: res.rows };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: `database_query_error: ${sanitizeDbErrorMessage(err)}`,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export function makeDigestDramaKey(provider: string, dramaId: string): string {
+  return `${String(provider || '').trim().toLowerCase()}:${String(dramaId || '').trim()}`;
+}
+
+function normalizeDigestCandidateRow(raw: {
+  drama_id: string;
+  provider: string;
+  slug?: string | null;
+  title?: string | null;
+  description?: string | null;
+  chapter_count?: number | string | null;
+  genres?: string[] | null;
+  popularity_score?: number | string | null;
+  daily_views?: number | string | null;
+  weekly_views?: number | string | null;
+  total_views?: number | string | null;
+  updated_at?: Date | string | null;
+  created_at?: Date | string | null;
+  drama_json?: Record<string, unknown> | null;
+  item_json?: Record<string, unknown> | null;
+}): DigestDramaCandidate | null {
+  const dramaId = String(raw.drama_id || '').trim();
+  const provider = String(raw.provider || '').trim() || 'DramaBoxV2';
+  if (!dramaId || /^(LK21|LOOKSERIES)$/i.test(provider)) return null;
+  if (
+    isDramaMarkedDeleted({ slug: raw.slug, dramaId, provider }) ||
+    isDramaMarkedUnavailable({ slug: raw.slug, dramaId, provider })
+  ) {
+    return null;
+  }
+
+  const json =
+    (raw.drama_json && typeof raw.drama_json === 'object' ? raw.drama_json : null) ||
+    (raw.item_json && typeof raw.item_json === 'object' ? raw.item_json : null) ||
+    {};
+
+  const title = String(
+    raw.title ||
+      json.title ||
+      json.bookName ||
+      json.name ||
+      json.dramaName ||
+      ''
+  ).trim();
+  if (!title) return null;
+
+  const slug = resolveCanonicalDramaSlug({
+    title,
+    slug: String(raw.slug || json.slug || '').trim(),
+    bookId: dramaId,
+    provider,
+  });
+  if (!slug) return null;
+
+  const description = String(
+    raw.description || json.description || json.introduction || json.synopsis || ''
+  ).trim();
+
+  const chapterCount = Math.max(
+    1,
+    Number(raw.chapter_count || json.chapterCount || json.episodes || 1) || 1
+  );
+
+  const rawGenres = Array.isArray(raw.genres) && raw.genres.length > 0
+    ? raw.genres
+    : Array.isArray(json.tags)
+      ? (json.tags as unknown[]).map((t) => String(t || '').trim())
+      : Array.isArray(json.genres)
+        ? (json.genres as unknown[]).map((t) => String(t || '').trim())
+        : [];
+  const genres = Array.from(
+    new Set(rawGenres.map((g) => String(g || '').trim()).filter(Boolean))
+  ).slice(0, 4);
+
+  const updatedAtMs = raw.updated_at ? new Date(raw.updated_at).getTime() : 0;
+  const createdAtMs = raw.created_at ? new Date(raw.created_at).getTime() : updatedAtMs;
+
+  return {
+    dramaId,
+    provider,
+    slug,
+    title,
+    description,
+    chapterCount,
+    genres,
+    popularityScore: Math.max(0, Number(raw.popularity_score || json.popularityScore || 0) || 0),
+    dailyViews: Math.max(0, Number(raw.daily_views || 0) || 0),
+    weeklyViews: Math.max(0, Number(raw.weekly_views || 0) || 0),
+    totalViews: Math.max(0, Number(raw.total_views || 0) || 0),
+    updatedAtMs: Number.isFinite(updatedAtMs) ? updatedAtMs : 0,
+    createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : 0,
+  };
+}
+
+export async function getTelegramDigestContextFromDb(
+  todayWib: string,
+  yesterdayWib: string
+): Promise<TelegramDigestContextState> {
+  const sentSlotsToday = new Set<TelegramDigestSlot>();
+  const sentDramaKeysTodayFor13And19 = new Set<string>();
+  let yesterdayHotTodayKey: string | null = null;
+  let yesterdayNightPickKey: string | null = null;
+
+  const activePool = getPool();
+  if (!activePool) {
+    const logs = loadFallbackDigestLogs();
+    for (const row of logs) {
+      if (row.status !== 'sent') continue;
+      if (row.digestDate === todayWib) {
+        sentSlotsToday.add(row.slot);
+        if (row.slot === '13' || row.slot === '19') {
+          if (row.primaryDramaKey) sentDramaKeysTodayFor13And19.add(row.primaryDramaKey);
+          for (const k of row.dramaKeys || []) {
+            if (k) sentDramaKeysTodayFor13And19.add(k);
+          }
+        }
+      } else if (row.digestDate === yesterdayWib) {
+        if (row.slot === '13' && row.primaryDramaKey && !yesterdayHotTodayKey) {
+          yesterdayHotTodayKey = row.primaryDramaKey;
+        }
+        if (row.slot === '19' && row.primaryDramaKey && !yesterdayNightPickKey) {
+          yesterdayNightPickKey = row.primaryDramaKey;
+        }
+      }
+    }
+    return {
+      dbHealthy: false,
+      sentSlotsToday,
+      sentDramaKeysTodayFor13And19,
+      yesterdayHotTodayKey,
+      yesterdayNightPickKey,
+    };
+  }
+
+  const res = await dbQueryDigestWithTimeout<{
+    digest_date: string;
+    slot: TelegramDigestSlot;
+    primary_drama_key: string;
+    drama_keys: string[] | null;
+  }>(
+    `SELECT digest_date, slot, primary_drama_key, drama_keys
+     FROM telegram_digest_logs
+     WHERE status = 'sent'
+       AND digest_date IN ($1, $2)
+     ORDER BY created_at DESC`,
+    [todayWib, yesterdayWib]
+  );
+
+  if (!res.ok) {
+    return {
+      dbHealthy: false,
+      sentSlotsToday,
+      sentDramaKeysTodayFor13And19,
+      yesterdayHotTodayKey,
+      yesterdayNightPickKey,
+    };
+  }
+
+  for (const row of res.rows) {
+    if (row.digest_date === todayWib) {
+      sentSlotsToday.add(row.slot);
+      if (row.slot === '13' || row.slot === '19') {
+        if (row.primary_drama_key) {
+          sentDramaKeysTodayFor13And19.add(row.primary_drama_key);
+        }
+        if (Array.isArray(row.drama_keys)) {
+          for (const k of row.drama_keys) {
+            if (k) sentDramaKeysTodayFor13And19.add(String(k));
+          }
+        }
+      }
+    } else if (row.digest_date === yesterdayWib) {
+      if (row.slot === '13' && row.primary_drama_key && !yesterdayHotTodayKey) {
+        yesterdayHotTodayKey = row.primary_drama_key;
+      }
+      if (row.slot === '19' && row.primary_drama_key && !yesterdayNightPickKey) {
+        yesterdayNightPickKey = row.primary_drama_key;
+      }
+    }
+  }
+
+  return {
+    dbHealthy: true,
+    sentSlotsToday,
+    sentDramaKeysTodayFor13And19,
+    yesterdayHotTodayKey,
+    yesterdayNightPickKey,
+  };
+}
+
+export async function recordTelegramDigestLogInDb(input: {
+  digestDate: string;
+  slot: TelegramDigestSlot;
+  slotName: string;
+  channelId: string;
+  status: TelegramDigestLogStatus;
+  dramaKeys?: string[];
+  primaryDramaKey?: string;
+  primaryDramaTitle?: string;
+  messageId?: number | null;
+  messageText?: string;
+  errorMessage?: string;
+}): Promise<{ recorded: boolean; duplicateSent?: boolean; id: string }> {
+  const id = `tdig_${input.digestDate}_${input.slot}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const dramaKeys = Array.from(new Set((input.dramaKeys || []).filter(Boolean))).slice(0, 20);
+  const primaryDramaKey = (input.primaryDramaKey || '').trim();
+  const primaryDramaTitle = (input.primaryDramaTitle || '').trim().slice(0, 240);
+  const messageId =
+    typeof input.messageId === 'number' && Number.isFinite(input.messageId)
+      ? Math.floor(input.messageId)
+      : null;
+  const messageText = (input.messageText || '').slice(0, 4096);
+  const errorMessage = (input.errorMessage || '').slice(0, 1000);
+
+  const activePool = getPool();
+  if (!activePool) {
+    const logs = loadFallbackDigestLogs();
+    if (
+      input.status === 'sent' &&
+      logs.some((l) => l.digestDate === input.digestDate && l.slot === input.slot && l.status === 'sent')
+    ) {
+      return { recorded: false, duplicateSent: true, id };
+    }
+    const nowIso = new Date().toISOString();
+    logs.push({
+      id,
+      digestDate: input.digestDate,
+      slot: input.slot,
+      slotName: input.slotName,
+      channelId: input.channelId,
+      status: input.status,
+      dramaKeys,
+      primaryDramaKey,
+      primaryDramaTitle,
+      messageId,
+      messageText,
+      errorMessage,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    saveFallbackDigestLogs(logs);
+    return { recorded: true, id };
+  }
+
+  const sql =
+    input.status === 'sent'
+      ? `INSERT INTO telegram_digest_logs (
+           id, digest_date, slot, slot_name, channel_id, status,
+           drama_keys, primary_drama_key, primary_drama_title,
+           message_id, message_text, error_message, created_at, updated_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, NOW(), NOW())
+         ON CONFLICT (digest_date, slot) WHERE status = 'sent' DO NOTHING
+         RETURNING id`
+      : `INSERT INTO telegram_digest_logs (
+           id, digest_date, slot, slot_name, channel_id, status,
+           drama_keys, primary_drama_key, primary_drama_title,
+           message_id, message_text, error_message, created_at, updated_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, NOW(), NOW())
+         RETURNING id`;
+
+  const res = await dbQueryDigestWithTimeout<{ id: string }>(sql, [
+    id,
+    input.digestDate,
+    input.slot,
+    input.slotName,
+    input.channelId,
+    input.status,
+    JSON.stringify(dramaKeys),
+    primaryDramaKey,
+    primaryDramaTitle,
+    messageId,
+    messageText,
+    errorMessage,
+  ]);
+
+  if (!res.ok) {
+    return { recorded: false, id };
+  }
+  if (input.status === 'sent' && res.rows.length === 0) {
+    return { recorded: false, duplicateSent: true, id };
+  }
+  return { recorded: true, id };
+}
+
+export async function listTelegramDigestLogsFromDb(
+  limitCount = 20,
+  digestDate?: string
+): Promise<TelegramDigestLogEntry[]> {
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(limitCount)));
+  const cleanDate = (digestDate || '').trim();
+  const activePool = getPool();
+  if (!activePool) {
+    const logs = loadFallbackDigestLogs();
+    return logs
+      .filter((l) => (!cleanDate ? true : l.digestDate === cleanDate))
+      .slice(-safeLimit)
+      .reverse();
+  }
+
+  const res = await dbQueryDigestWithTimeout<{
+    id: string;
+    digest_date: string;
+    slot: TelegramDigestSlot;
+    slot_name: string;
+    channel_id: string;
+    status: TelegramDigestLogStatus;
+    drama_keys: string[] | null;
+    primary_drama_key: string;
+    primary_drama_title: string;
+    message_id: string | number | null;
+    message_text: string;
+    error_message: string;
+    created_at: Date | string;
+    updated_at: Date | string;
+  }>(
+    `SELECT id, digest_date, slot, slot_name, channel_id, status,
+            drama_keys, primary_drama_key, primary_drama_title,
+            message_id, message_text, error_message, created_at, updated_at
+     FROM telegram_digest_logs
+     WHERE ($1 = '' OR digest_date = $1)
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [cleanDate, safeLimit]
+  );
+
+  if (!res.ok) return [];
+  return res.rows.map((r) => ({
+    id: r.id,
+    digestDate: r.digest_date,
+    slot: r.slot,
+    slotName: r.slot_name,
+    channelId: r.channel_id,
+    status: r.status,
+    dramaKeys: Array.isArray(r.drama_keys) ? r.drama_keys.map(String) : [],
+    primaryDramaKey: r.primary_drama_key || '',
+    primaryDramaTitle: r.primary_drama_title || '',
+    messageId: r.message_id !== null && r.message_id !== undefined ? Number(r.message_id) : null,
+    messageText: r.message_text || '',
+    errorMessage: r.error_message || '',
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
+    updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : '',
+  }));
+}
+
+export async function queryNewDramasForDigestFromDb(
+  todayWib: string,
+  limit = 5
+): Promise<{
+  ok: boolean;
+  reason?: string;
+  items: DigestDramaCandidate[];
+  todayCount: number;
+  used7DayFallback: boolean;
+}> {
+  const safeLimit = Math.min(20, Math.max(1, Math.floor(limit)));
+
+  const todaySql = `SELECT drama_id, provider, slug, title, description, chapter_count,
+                           genres, popularity_score, updated_at, created_at, drama_json
+                    FROM drama_catalog
+                    WHERE UPPER(provider) NOT IN ('LK21', 'LOOKSERIES')
+                      AND COALESCE(TRIM(title), '') <> ''
+                      AND COALESCE(TRIM(slug), '') <> ''
+                      AND COALESCE(chapter_count, 0) >= 1
+                      AND (COALESCE(created_at, updated_at) AT TIME ZONE 'Asia/Jakarta')::date = $1::date
+                    ORDER BY COALESCE(created_at, updated_at) DESC, popularity_score DESC, updated_at DESC
+                    LIMIT $2`;
+
+  const todayRes = await dbQueryDigestWithTimeout<{
+    drama_id: string;
+    provider: string;
+    slug: string;
+    title: string;
+    description: string;
+    chapter_count: number;
+    genres: string[];
+    popularity_score: string | number;
+    updated_at: Date;
+    created_at: Date;
+    drama_json: Record<string, unknown> | null;
+  }>(todaySql, [todayWib, safeLimit * 2]);
+
+  if (!todayRes.ok) {
+    return {
+      ok: false,
+      reason: todayRes.reason,
+      items: [],
+      todayCount: 0,
+      used7DayFallback: false,
+    };
+  }
+
+  const seen = new Set<string>();
+  const items: DigestDramaCandidate[] = [];
+  for (const row of todayRes.rows) {
+    const norm = normalizeDigestCandidateRow(row);
+    if (!norm) continue;
+    const key = makeDigestDramaKey(norm.provider, norm.dramaId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(norm);
+    if (items.length >= safeLimit) break;
+  }
+
+  const todayCount = items.length;
+  if (items.length >= safeLimit) {
+    return { ok: true, items, todayCount, used7DayFallback: false };
+  }
+
+  // Fallback to newest dramas from the last 7 days when fewer than `limit` new dramas exist today
+  const sevenDaySql = `SELECT drama_id, provider, slug, title, description, chapter_count,
+                              genres, popularity_score, updated_at, created_at, drama_json
+                       FROM drama_catalog
+                       WHERE UPPER(provider) NOT IN ('LK21', 'LOOKSERIES')
+                         AND COALESCE(TRIM(title), '') <> ''
+                         AND COALESCE(TRIM(slug), '') <> ''
+                         AND COALESCE(chapter_count, 0) >= 1
+                         AND (COALESCE(created_at, updated_at) AT TIME ZONE 'Asia/Jakarta')::date >= ($1::date - INTERVAL '6 days')::date
+                       ORDER BY COALESCE(created_at, updated_at) DESC, popularity_score DESC
+                       LIMIT $2`;
+
+  const sevenDayRes = await dbQueryDigestWithTimeout<{
+    drama_id: string;
+    provider: string;
+    slug: string;
+    title: string;
+    description: string;
+    chapter_count: number;
+    genres: string[];
+    popularity_score: string | number;
+    updated_at: Date;
+    created_at: Date;
+    drama_json: Record<string, unknown> | null;
+  }>(sevenDaySql, [todayWib, safeLimit * 3]);
+
+  if (!sevenDayRes.ok) {
+    if (items.length > 0) {
+      return { ok: true, items, todayCount, used7DayFallback: false };
+    }
+    return {
+      ok: false,
+      reason: sevenDayRes.reason,
+      items: [],
+      todayCount: 0,
+      used7DayFallback: true,
+    };
+  }
+
+  for (const row of sevenDayRes.rows) {
+    const norm = normalizeDigestCandidateRow(row);
+    if (!norm) continue;
+    const key = makeDigestDramaKey(norm.provider, norm.dramaId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(norm);
+    if (items.length >= safeLimit) break;
+  }
+
+  return {
+    ok: true,
+    items,
+    todayCount,
+    used7DayFallback: todayCount < safeLimit && items.length > todayCount,
+  };
+}
+
+export async function queryHotTodayCandidatesFromDb(
+  todayWib: string,
+  limit = 10
+): Promise<{
+  ok: boolean;
+  reason?: string;
+  source: 'today_views' | 'weekly_views' | 'catalog_popular' | 'empty';
+  items: DigestDramaCandidate[];
+}> {
+  const safeLimit = Math.min(30, Math.max(1, Math.floor(limit)));
+
+  const todaySql = `SELECT vs.drama_id,
+                           vs.provider,
+                           dc.slug,
+                           dc.title,
+                           dc.description,
+                           dc.chapter_count,
+                           dc.genres,
+                           dc.popularity_score,
+                           dc.updated_at,
+                           dc.created_at,
+                           dc.drama_json,
+                           vsi.item_json,
+                           COALESCE(SUM(vs.daily_views), 0)::bigint AS daily_views,
+                           COALESCE(SUM(vs.total_views), 0)::bigint AS total_views
+                    FROM video_stats vs
+                    LEFT JOIN drama_catalog dc
+                      ON dc.drama_id = vs.drama_id AND dc.provider = vs.provider
+                    LEFT JOIN video_stats_items vsi
+                      ON vsi.drama_id = vs.drama_id AND vsi.provider = vs.provider
+                    WHERE vs.episode_number = 0
+                      AND vs.stat_date = $1::date
+                      AND vs.daily_views > 0
+                      AND UPPER(vs.provider) NOT IN ('LK21', 'LOOKSERIES')
+                    GROUP BY vs.drama_id, vs.provider, dc.slug, dc.title, dc.description,
+                             dc.chapter_count, dc.genres, dc.popularity_score, dc.updated_at,
+                             dc.created_at, dc.drama_json, vsi.item_json
+                    ORDER BY SUM(vs.daily_views) DESC, SUM(vs.total_views) DESC, MAX(vs.updated_at) DESC
+                    LIMIT $2`;
+
+  const todayRes = await dbQueryDigestWithTimeout<{
+    drama_id: string;
+    provider: string;
+    slug: string | null;
+    title: string | null;
+    description: string | null;
+    chapter_count: number | null;
+    genres: string[] | null;
+    popularity_score: string | number | null;
+    updated_at: Date | null;
+    created_at: Date | null;
+    drama_json: Record<string, unknown> | null;
+    item_json: Record<string, unknown> | null;
+    daily_views: string | number;
+    total_views: string | number;
+  }>(todaySql, [todayWib, safeLimit * 2]);
+
+  if (!todayRes.ok) {
+    return { ok: false, reason: todayRes.reason, source: 'empty', items: [] };
+  }
+
+  const todayItems: DigestDramaCandidate[] = [];
+  const seen = new Set<string>();
+  for (const row of todayRes.rows) {
+    const norm = normalizeDigestCandidateRow(row);
+    if (!norm) continue;
+    const key = makeDigestDramaKey(norm.provider, norm.dramaId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    todayItems.push(norm);
+    if (todayItems.length >= safeLimit) break;
+  }
+
+  if (todayItems.length > 0) {
+    return { ok: true, source: 'today_views', items: todayItems };
+  }
+
+  // Fallback to top viewed in the last 7 days if today has 0 tracked views yet
+  const weeklyRes = await queryMostWatchedWeekFromDb(todayWib, safeLimit);
+  if (!weeklyRes.ok) {
+    return { ok: false, reason: weeklyRes.reason, source: 'empty', items: [] };
+  }
+  if (weeklyRes.items.length > 0) {
+    return {
+      ok: true,
+      source: weeklyRes.items.some((i) => i.weeklyViews > 0)
+        ? 'weekly_views'
+        : 'catalog_popular',
+      items: weeklyRes.items,
+    };
+  }
+
+  return { ok: true, source: 'empty', items: [] };
+}
+
+export async function queryMostWatchedWeekFromDb(
+  todayWib: string,
+  limit = 10
+): Promise<{
+  ok: boolean;
+  reason?: string;
+  items: DigestDramaCandidate[];
+}> {
+  const safeLimit = Math.min(30, Math.max(1, Math.floor(limit)));
+
+  const weeklySql = `SELECT vs.drama_id,
+                            vs.provider,
+                            dc.slug,
+                            dc.title,
+                            dc.description,
+                            dc.chapter_count,
+                            dc.genres,
+                            dc.popularity_score,
+                            dc.updated_at,
+                            dc.created_at,
+                            dc.drama_json,
+                            vsi.item_json,
+                            COALESCE(SUM(CASE WHEN vs.stat_date = $1::date THEN vs.daily_views ELSE 0 END), 0)::bigint AS daily_views,
+                            COALESCE(SUM(vs.daily_views), 0)::bigint AS weekly_views,
+                            COALESCE(SUM(vs.total_views), 0)::bigint AS total_views
+                     FROM video_stats vs
+                     LEFT JOIN drama_catalog dc
+                       ON dc.drama_id = vs.drama_id AND dc.provider = vs.provider
+                     LEFT JOIN video_stats_items vsi
+                       ON vsi.drama_id = vs.drama_id AND vsi.provider = vs.provider
+                     WHERE vs.episode_number = 0
+                       AND vs.stat_date >= ($1::date - INTERVAL '6 days')::date
+                       AND UPPER(vs.provider) NOT IN ('LK21', 'LOOKSERIES')
+                     GROUP BY vs.drama_id, vs.provider, dc.slug, dc.title, dc.description,
+                              dc.chapter_count, dc.genres, dc.popularity_score, dc.updated_at,
+                              dc.created_at, dc.drama_json, vsi.item_json
+                     HAVING COALESCE(SUM(vs.daily_views), 0) > 0 OR COALESCE(SUM(vs.total_views), 0) > 0
+                     ORDER BY SUM(vs.daily_views) DESC, SUM(vs.total_views) DESC, MAX(vs.updated_at) DESC
+                     LIMIT $2`;
+
+  const weeklyRes = await dbQueryDigestWithTimeout<{
+    drama_id: string;
+    provider: string;
+    slug: string | null;
+    title: string | null;
+    description: string | null;
+    chapter_count: number | null;
+    genres: string[] | null;
+    popularity_score: string | number | null;
+    updated_at: Date | null;
+    created_at: Date | null;
+    drama_json: Record<string, unknown> | null;
+    item_json: Record<string, unknown> | null;
+    daily_views: string | number;
+    weekly_views: string | number;
+    total_views: string | number;
+  }>(weeklySql, [todayWib, safeLimit * 2]);
+
+  if (!weeklyRes.ok) {
+    return { ok: false, reason: weeklyRes.reason, items: [] };
+  }
+
+  const seen = new Set<string>();
+  const items: DigestDramaCandidate[] = [];
+  for (const row of weeklyRes.rows) {
+    const norm = normalizeDigestCandidateRow(row);
+    if (!norm) continue;
+    const key = makeDigestDramaKey(norm.provider, norm.dramaId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(norm);
+    if (items.length >= safeLimit) break;
+  }
+
+  if (items.length >= safeLimit) {
+    return { ok: true, items };
+  }
+
+  // Supplement from drama_catalog top popularity_score if fewer than `safeLimit` items have tracked views
+  const catalogSql = `SELECT drama_id, provider, slug, title, description, chapter_count,
+                             genres, popularity_score, updated_at, created_at, drama_json
+                      FROM drama_catalog
+                      WHERE UPPER(provider) NOT IN ('LK21', 'LOOKSERIES')
+                        AND COALESCE(TRIM(title), '') <> ''
+                        AND COALESCE(TRIM(slug), '') <> ''
+                        AND COALESCE(chapter_count, 0) >= 1
+                      ORDER BY popularity_score DESC, rating DESC, updated_at DESC
+                      LIMIT $1`;
+
+  const catRes = await dbQueryDigestWithTimeout<{
+    drama_id: string;
+    provider: string;
+    slug: string;
+    title: string;
+    description: string;
+    chapter_count: number;
+    genres: string[];
+    popularity_score: string | number;
+    updated_at: Date;
+    created_at: Date;
+    drama_json: Record<string, unknown> | null;
+  }>(catalogSql, [safeLimit * 3]);
+
+  if (catRes.ok) {
+    for (const row of catRes.rows) {
+      const norm = normalizeDigestCandidateRow(row);
+      if (!norm) continue;
+      const key = makeDigestDramaKey(norm.provider, norm.dramaId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(norm);
+      if (items.length >= safeLimit) break;
+    }
+  }
+
+  return { ok: true, items };
+}
+
 
 

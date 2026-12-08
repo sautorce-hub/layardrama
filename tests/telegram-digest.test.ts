@@ -1,0 +1,617 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import test from 'node:test';
+import type { AddressInfo } from 'node:net';
+import type { Pool } from 'pg';
+
+const ORIGINAL_ENV: NodeJS.ProcessEnv = { ...process.env };
+const ORIGINAL_FETCH = globalThis.fetch;
+
+process.env.NODE_ENV = 'test';
+process.env.KD_DISABLE_AUTO_LISTEN = '1';
+process.env.KD_SKIP_DOTENV = '1';
+process.env.KD_DISABLE_DISK_CACHE = '1';
+process.env.KD_SKIP_EXTERNAL_FETCH = '1';
+process.env.ADMIN_PAYOUT_SECRET = 'test-admin-secret-tg-digest';
+process.env.CRON_SECRET = 'test-cron-secret-tg-digest';
+process.env.STREAM_SIGNING_SECRET = 'test-signing-secret-tg-digest';
+process.env.SITE_URL = 'https://layar-drama.xyz';
+process.env.TELEGRAM_BOT_TOKEN = '123456789:TEST_SECRET_TOKEN_NEVER_LOG';
+delete process.env.TELEGRAM_DIGEST_CHANNEL;
+delete process.env.TELEGRAM_CHANNEL_USERNAME;
+delete process.env.DATABASE_URL;
+
+const { createServerApp } = await import('../server');
+const { _setDbPoolForTest, _clearTelegramDigestLogFallbackForTest } = await import(
+  '../server/db'
+);
+const {
+  normalizeDigestSlot,
+  resolveCurrentWibDigestSlot,
+  runTelegramDailyDigest,
+} = await import('../server/telegramDigest');
+
+interface MockDramaRow {
+  drama_id: string;
+  provider: string;
+  slug: string;
+  title: string;
+  description: string;
+  chapter_count: number;
+  genres: string[];
+  popularity_score: number;
+  daily_views: number;
+  weekly_views: number;
+  total_views: number;
+  is_today: boolean;
+  updated_at: Date;
+  created_at: Date;
+}
+
+interface MockDigestLogRow {
+  id: string;
+  digest_date: string;
+  slot: '09' | '13' | '16' | '19';
+  slot_name: string;
+  channel_id: string;
+  status: 'sent' | 'skipped' | 'failed' | 'dry_run';
+  drama_keys: string[];
+  primary_drama_key: string;
+  primary_drama_title: string;
+  message_id: number | null;
+  message_text: string;
+  error_message: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+function createMockDigestPool(opts?: {
+  dramas?: MockDramaRow[];
+  logs?: MockDigestLogRow[];
+  simulateSlow?: boolean;
+}): { pool: Pool; logs: MockDigestLogRow[] } {
+  const dramas = opts?.dramas ?? [];
+  const logs: MockDigestLogRow[] = opts?.logs ? [...opts.logs] : [];
+
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (opts?.simulateSlow) {
+        throw new Error('query read timeout');
+      }
+      const normSql = sql.replace(/\s+/g, ' ').trim();
+
+      if (normSql.startsWith('SELECT 1 AS ok')) {
+        return { rows: [{ ok: 1 }] };
+      }
+      if (normSql.includes('to_regclass')) {
+        return { rows: [{ drama_catalog: 'drama_catalog', movies: 'movies' }] };
+      }
+      if (normSql.includes('LIMIT 0')) {
+        return { rows: [] };
+      }
+
+      if (normSql.includes('FROM telegram_digest_logs') && normSql.includes('digest_date IN ($1, $2)')) {
+        const [today, yesterday] = params as [string, string];
+        const rows = logs
+          .filter((l) => l.status === 'sent' && (l.digest_date === today || l.digest_date === yesterday))
+          .sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+        return { rows };
+      }
+
+      if (normSql.includes('INSERT INTO telegram_digest_logs')) {
+        const [
+          id,
+          digestDate,
+          slot,
+          slotName,
+          channelId,
+          status,
+          dramaKeysJson,
+          primaryKey,
+          primaryTitle,
+          messageId,
+          messageText,
+          errorMessage,
+        ] = params as [
+          string,
+          string,
+          '09' | '13' | '16' | '19',
+          string,
+          string,
+          'sent' | 'skipped' | 'failed' | 'dry_run',
+          string,
+          string,
+          string,
+          number | null,
+          string,
+          string,
+        ];
+
+        if (
+          status === 'sent' &&
+          logs.some(
+            (l) =>
+              l.digest_date === digestDate &&
+              l.slot === slot &&
+              l.status === 'sent'
+          )
+        ) {
+          return { rows: [] };
+        }
+
+        const now = new Date();
+        logs.push({
+          id,
+          digest_date: digestDate,
+          slot,
+          slot_name: slotName,
+          channel_id: channelId,
+          status,
+          drama_keys: JSON.parse(dramaKeysJson || '[]') as string[],
+          primary_drama_key: primaryKey,
+          primary_drama_title: primaryTitle,
+          message_id: messageId,
+          message_text: messageText,
+          error_message: errorMessage,
+          created_at: now,
+          updated_at: now,
+        });
+        return { rows: [{ id }] };
+      }
+
+      if (normSql.includes('FROM telegram_digest_logs') && normSql.includes('ORDER BY created_at DESC LIMIT')) {
+        const [cleanDate, limit] = params as [string, number];
+        const filtered = logs
+          .filter((l) => (!cleanDate ? true : l.digest_date === cleanDate))
+          .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+          .slice(0, limit);
+        return { rows: filtered };
+      }
+
+      // New today query
+      if (
+        normSql.includes('FROM drama_catalog') &&
+        normSql.includes("::date = $1::date")
+      ) {
+        const limit = Number(params[1]) || 10;
+        const rows = dramas
+          .filter((d) => d.is_today)
+          .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+          .slice(0, limit)
+          .map((d) => ({ ...d, drama_json: null }));
+        return { rows };
+      }
+
+      // 7-day new fallback query
+      if (
+        normSql.includes('FROM drama_catalog') &&
+        normSql.includes("INTERVAL '6 days'")
+      ) {
+        const limit = Number(params[1]) || 15;
+        const rows = [...dramas]
+          .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+          .slice(0, limit)
+          .map((d) => ({ ...d, drama_json: null }));
+        return { rows };
+      }
+
+      // Hot today query (video_stats today)
+      if (
+        normSql.includes('FROM video_stats vs') &&
+        normSql.includes('vs.stat_date = $1::date')
+      ) {
+        const limit = Number(params[1]) || 10;
+        const rows = dramas
+          .filter((d) => d.daily_views > 0)
+          .sort((a, b) => b.daily_views - a.daily_views || b.total_views - a.total_views)
+          .slice(0, limit)
+          .map((d) => ({ ...d, drama_json: null, item_json: null }));
+        return { rows };
+      }
+
+      // Weekly most watched query (video_stats 7 days)
+      if (
+        normSql.includes('FROM video_stats vs') &&
+        normSql.includes("INTERVAL '6 days'")
+      ) {
+        const limit = Number(params[1]) || 10;
+        const rows = dramas
+          .filter((d) => d.weekly_views > 0 || d.total_views > 0)
+          .sort((a, b) => b.weekly_views - a.weekly_views || b.total_views - a.total_views)
+          .slice(0, limit)
+          .map((d) => ({ ...d, drama_json: null, item_json: null }));
+        return { rows };
+      }
+
+      // Catalog popular fallback
+      if (
+        normSql.includes('FROM drama_catalog') &&
+        normSql.includes('ORDER BY popularity_score DESC')
+      ) {
+        const limit = Number(params[0]) || 15;
+        const rows = [...dramas]
+          .sort((a, b) => b.popularity_score - a.popularity_score)
+          .slice(0, limit)
+          .map((d) => ({ ...d, drama_json: null }));
+        return { rows };
+      }
+
+      return { rows: [] };
+    },
+  } as unknown as Pool;
+
+  return { pool, logs };
+}
+
+function buildSampleDramas(now: Date): MockDramaRow[] {
+  return [
+    {
+      drama_id: 'd1',
+      provider: 'DramaBoxV2',
+      slug: 'ceo-nikah-kilat',
+      title: 'CEO & Istri Rahasia <Season 1>',
+      description:
+        'Seorang pewaris kaya menyembunyikan identitasnya sebagai kurir biasa. Takdir mempertemukannya dengan CEO dingin dalam pernikahan kontrak.',
+      chapter_count: 68,
+      genres: ['CEO', 'Romance'],
+      popularity_score: 990000,
+      daily_views: 520,
+      weekly_views: 3100,
+      total_views: 15200,
+      is_today: false,
+      updated_at: new Date(now.getTime() - 2 * 3600_000),
+      created_at: new Date(now.getTime() - 48 * 3600_000),
+    },
+    {
+      drama_id: 'd2',
+      provider: 'MeloLoV2',
+      slug: 'balas-dendam-putri',
+      title: 'Balas Dendam Putri Mahkota',
+      description:
+        'Dikhianati keluarganya sendiri, ia bangkit kembali dari masa lalu. Satu per satu pengkhianat mulai membayar kesalahannya.',
+      chapter_count: 54,
+      genres: ['Revenge', 'Historical'],
+      popularity_score: 940000,
+      daily_views: 410,
+      weekly_views: 2800,
+      total_views: 12400,
+      is_today: false,
+      updated_at: new Date(now.getTime() - 4 * 3600_000),
+      created_at: new Date(now.getTime() - 72 * 3600_000),
+    },
+    {
+      drama_id: 'd3',
+      provider: 'NetShort',
+      slug: 'cinta-di-atas-awan',
+      title: 'Cinta di Atas Awan',
+      description: 'Pilot muda bertemu dokter bedah di tengah badai.',
+      chapter_count: 42,
+      genres: ['Romance', 'Drama'],
+      popularity_score: 880000,
+      daily_views: 290,
+      weekly_views: 1950,
+      total_views: 8400,
+      is_today: false,
+      updated_at: new Date(now.getTime() - 6 * 3600_000),
+      created_at: new Date(now.getTime() - 96 * 3600_000),
+    },
+    {
+      drama_id: 'd4',
+      provider: 'DramaWave',
+      slug: 'kontrak-tiga-tahun',
+      title: 'Kontrak Tiga Tahun',
+      description:
+        'Demi menyelamatkan perusahaan keluarga, ia menandatangani perjanjian rahasia. Namun cinta tumbuh di luar rencana mereka.',
+      chapter_count: 75,
+      genres: ['Romance', 'Billionaire'],
+      popularity_score: 830000,
+      daily_views: 180,
+      weekly_views: 1500,
+      total_views: 6200,
+      is_today: false,
+      updated_at: new Date(now.getTime() - 8 * 3600_000),
+      created_at: new Date(now.getTime() - 110 * 3600_000),
+    },
+    {
+      drama_id: 'd5',
+      provider: 'AnyReel',
+      slug: 'pendekar-pedang-abadi',
+      title: 'Pendekar Pedang Abadi',
+      description:
+        'Murid terlemah di sekte kuno menemukan kitab terlarang. Ia bangkit menantang para penguasa dunia persilatan.',
+      chapter_count: 80,
+      genres: ['Action', 'Fantasy'],
+      popularity_score: 790000,
+      daily_views: 120,
+      weekly_views: 1120,
+      total_views: 4900,
+      is_today: false,
+      updated_at: new Date(now.getTime() - 10 * 3600_000),
+      created_at: new Date(now.getTime() - 120 * 3600_000),
+    },
+  ];
+}
+
+test.after(() => {
+  _setDbPoolForTest(null);
+  _clearTelegramDigestLogFallbackForTest();
+  globalThis.fetch = ORIGINAL_FETCH;
+  for (const key of Object.keys(process.env)) {
+    if (!(key in ORIGINAL_ENV)) {
+      delete process.env[key];
+    }
+  }
+  for (const [key, val] of Object.entries(ORIGINAL_ENV)) {
+    if (val === undefined) delete process.env[key];
+    else process.env[key] = val;
+  }
+});
+
+test('1. Slot normalization and WIB hour window detection', () => {
+  assert.equal(normalizeDigestSlot('09'), '09');
+  assert.equal(normalizeDigestSlot('9'), '09');
+  assert.equal(normalizeDigestSlot('09.00'), '09');
+  assert.equal(normalizeDigestSlot('13'), '13');
+  assert.equal(normalizeDigestSlot('16:00'), '16');
+  assert.equal(normalizeDigestSlot('19'), '19');
+  assert.equal(normalizeDigestSlot('invalid'), null);
+
+  // 09:00 WIB = 02:00 UTC
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T02:00:00Z')), '09');
+  // 13:00 WIB = 06:00 UTC
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T06:00:00Z')), '13');
+  // 16:00 WIB = 09:00 UTC
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T09:00:00Z')), '16');
+  // 19:00 WIB = 12:00 UTC
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T12:00:00Z')), '19');
+  // 03:00 WIB = 20:00 UTC (outside schedule window)
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-07T20:00:00Z')), null);
+});
+
+test('2. All 4 slots send distinct formatted HTML messages, escape HTML, avoid yesterday Hot Today, and enforce anti-duplicate rules', async () => {
+  const fixedNow = new Date('2026-12-08T06:00:00Z'); // 2026-12-08 13:00 WIB
+  const dramas = buildSampleDramas(fixedNow);
+
+  // Seed yesterday's Hot Today log as d1 ('dramaboxv2:d1') so today's Hot Today prefers d2!
+  const initialLogs: MockDigestLogRow[] = [
+    {
+      id: 'yesterday_13',
+      digest_date: '2026-12-07',
+      slot: '13',
+      slot_name: 'Hot Today',
+      channel_id: '@LayarDramaChannel',
+      status: 'sent',
+      drama_keys: ['dramaboxv2:d1'],
+      primary_drama_key: 'dramaboxv2:d1',
+      primary_drama_title: dramas[0].title,
+      message_id: 900,
+      message_text: 'yesterday',
+      error_message: '',
+      created_at: new Date('2026-12-07T06:00:00Z'),
+      updated_at: new Date('2026-12-07T06:00:00Z'),
+    },
+  ];
+
+  const { pool, logs } = createMockDigestPool({ dramas, logs: initialLogs });
+  _setDbPoolForTest(pool);
+
+  const sentRequests: Array<{
+    url: string;
+    body: {
+      chat_id: string;
+      text: string;
+      parse_mode: string;
+      reply_markup?: { inline_keyboard: Array<Array<{ text: string; url: string }>> };
+    };
+  }> = [];
+
+  let nextMsgId = 1001;
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const parsedBody = JSON.parse(String(init?.body || '{}'));
+    sentRequests.push({ url, body: parsedBody });
+    const msgId = nextMsgId++;
+    return new Response(JSON.stringify({ ok: true, result: { message_id: msgId } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  // SLOT 09: New Today (falls back to 7-day newest since is_today=false for all 5)
+  const res09 = await runTelegramDailyDigest({
+    slot: '09',
+    now: fixedNow,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res09.ok, true);
+  assert.equal(res09.sent, true);
+  assert.equal(res09.itemsCount, 5);
+  assert.match(res09.text || '', /^🆕 <b>New today · /);
+  assert.match(res09.text || '', /https:\/\/layar-drama\.xyz\//);
+  assert.match(res09.text || '', /CEO &amp; Istri Rahasia &lt;Season 1&gt;/);
+
+  // Duplicate SLOT 09 on same day MUST be skipped
+  const res09Dup = await runTelegramDailyDigest({
+    slot: '09',
+    now: fixedNow,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res09Dup.ok, true);
+  assert.equal(res09Dup.sent, false);
+  assert.equal(res09Dup.skipped, true);
+  assert.equal(res09Dup.reason, 'already_sent_today');
+  assert.equal(sentRequests.length, 1);
+
+  // SLOT 13: Hot Today -> skips d1 (yesterday's Hot Today) and picks d2!
+  const res13 = await runTelegramDailyDigest({
+    slot: '13',
+    now: fixedNow,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res13.ok, true);
+  assert.equal(res13.sent, true);
+  assert.equal(res13.primaryDrama?.dramaId, 'd2');
+  assert.match(res13.text || '', /^🔥 <b>Hot today: Balas Dendam Putri Mahkota<\/b>/);
+  assert.match(res13.text || '', /Revenge, Historical · 54 episodes/);
+  assert.equal(res13.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
+  assert.match(
+    res13.replyMarkup?.inline_keyboard[0][0].url || '',
+    /^https:\/\/layar-drama\.xyz\/melolov2\/detail\//
+  );
+
+  // SLOT 16: Daily Digest -> New today + Most watched this week
+  const res16 = await runTelegramDailyDigest({
+    slot: '16',
+    now: fixedNow,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res16.ok, true);
+  assert.equal(res16.sent, true);
+  assert.match(res16.text || '', /^📅 <b>Daily digest · /);
+  assert.match(res16.text || '', /🆕 <b>New today<\/b>/);
+  assert.match(res16.text || '', /🔥 <b>Most watched this week<\/b>/);
+  assert.match(res16.text || '', /👁 3\.100/);
+
+  // SLOT 19: Rekomendasi Malam -> Top 10 this week, MUST NOT be d2 (already sent as Hot Today today)
+  const res19 = await runTelegramDailyDigest({
+    slot: '19',
+    now: fixedNow,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res19.ok, true);
+  assert.equal(res19.sent, true);
+  assert.notEqual(res19.primaryDrama?.dramaId, 'd2');
+  assert.equal(res19.primaryDrama?.dramaId, 'd1');
+  assert.match(
+    res19.text || '',
+    /^🌙 <b>Nonton malam ini: CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b>/
+  );
+  assert.match(
+    res19.text || '',
+    /Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM\./
+  );
+  assert.equal(res19.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
+
+  assert.equal(sentRequests.length, 4);
+  for (const reqItem of sentRequests) {
+    assert.equal(reqItem.body.chat_id, '@LayarDramaChannel');
+    assert.equal(reqItem.body.parse_mode, 'HTML');
+  }
+
+  // Ensure token never leaked into DB logs
+  for (const logRow of logs) {
+    assert.equal(logRow.message_text.includes('TEST_SECRET_TOKEN_NEVER_LOG'), false);
+    assert.equal(logRow.error_message.includes('TEST_SECRET_TOKEN_NEVER_LOG'), false);
+  }
+});
+
+test('3. Empty catalog or slow/failing DB skips cleanly without sending empty messages and sanitizes token on error', async () => {
+  const fixedNow = new Date('2026-12-08T02:00:00Z');
+  let fetchCalled = false;
+  const guardFetch = (async () => {
+    fetchCalled = true;
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+
+  // Empty catalog
+  const emptySetup = createMockDigestPool({ dramas: [] });
+  _setDbPoolForTest(emptySetup.pool);
+  const emptyRes = await runTelegramDailyDigest({
+    slot: '09',
+    now: fixedNow,
+    fetchImpl: guardFetch,
+  });
+  assert.equal(emptyRes.sent, false);
+  assert.equal(emptyRes.skipped, true);
+  assert.equal(fetchCalled, false);
+  assert.equal(emptySetup.logs.some((l) => l.status === 'skipped'), true);
+
+  // Slow/failing DB
+  const slowSetup = createMockDigestPool({ dramas: [], simulateSlow: true });
+  _setDbPoolForTest(slowSetup.pool);
+  const slowRes = await runTelegramDailyDigest({
+    slot: '13',
+    now: fixedNow,
+    fetchImpl: guardFetch,
+  });
+  assert.equal(slowRes.sent, false);
+  assert.equal(slowRes.skipped, true);
+  assert.equal(fetchCalled, false);
+
+  // Telegram API failure must sanitize bot token if error string mentions it
+  const validSetup = createMockDigestPool({ dramas: buildSampleDramas(fixedNow) });
+  _setDbPoolForTest(validSetup.pool);
+  const failingFetch = (async () => {
+    throw new Error(
+      'request to https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN_NEVER_LOG/sendMessage failed'
+    );
+  }) as typeof fetch;
+  const failRes = await runTelegramDailyDigest({
+    slot: '09',
+    now: fixedNow,
+    fetchImpl: failingFetch,
+  });
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.sent, false);
+  assert.equal(
+    (failRes.reason || '').includes('TEST_SECRET_TOKEN_NEVER_LOG'),
+    false
+  );
+  assert.match(failRes.reason || '', /bot\[REDACTED\]/);
+  // Failed slot must NOT lock out future retries for the same date+slot
+  assert.equal(
+    validSetup.logs.some((l) => l.status === 'sent' && l.slot === '09'),
+    false
+  );
+});
+
+test('4. HTTP /api/cron/telegram-digest enforces auth and supports ?slot=09&dryRun=1', async () => {
+  const { pool } = createMockDigestPool({ dramas: buildSampleDramas(new Date()) });
+  _setDbPoolForTest(pool);
+
+  const { app } = await createServerApp({ enableVite: false });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve())
+  );
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const unauthRes = await fetch(`${baseUrl}/api/cron/telegram-digest?slot=09&dryRun=1`);
+    assert.equal(unauthRes.status, 401);
+
+    const previewRes = await fetch(`${baseUrl}/api/cron/telegram-digest?slot=09&dryRun=1`, {
+      headers: {
+        'x-cron-secret': 'test-cron-secret-tg-digest',
+      },
+    });
+    assert.equal(previewRes.status, 200);
+    const body = (await previewRes.json()) as {
+      ok: boolean;
+      dryRun: boolean;
+      slot: string;
+      channel: string;
+      itemsCount: number;
+      text?: string;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.dryRun, true);
+    assert.equal(body.slot, '09');
+    assert.equal(body.channel, '@LayarDramaChannel');
+    assert.equal(body.itemsCount, 5);
+    assert.match(body.text || '', /New today/);
+
+    const logsRes = await fetch(`${baseUrl}/api/cron/telegram-digest/logs`, {
+      headers: {
+        Authorization: 'Bearer test-admin-secret-tg-digest',
+      },
+    });
+    assert.equal(logsRes.status, 200);
+    const logsBody = (await logsRes.json()) as { ok: boolean; logs: unknown[] };
+    assert.equal(logsBody.ok, true);
+    assert.equal(Array.isArray(logsBody.logs), true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

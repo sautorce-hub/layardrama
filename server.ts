@@ -69,6 +69,7 @@ import {
   listLivePayoutFeedFromDb,
   listMoviesForSitemapFromDb,
   listMoviesPaginatedFromDb,
+  listTelegramDigestLogsFromDb,
   listUserCommentsFromDb,
   listUserGramClaimsFromDb,
   listWatchHistoryFromDb,
@@ -229,6 +230,7 @@ import {
   getAllowedGoogleClientIds,
   getAuthSessionSecret,
   getConfiguredSiteUrl,
+  getCronSecret,
   getGoogleClientSecret,
   getGoogleSiteVerificationToken,
   getGoogleVerificationFile,
@@ -267,6 +269,7 @@ import {
   notifyAdminTelegramNewUser,
   notifyAdminTelegramReferralQualified,
 } from './server/telegramNotify.ts';
+import { runTelegramDailyDigest } from './server/telegramDigest.ts';
 import {
   buildFallbackInitialHomePayload,
   buildSsrHomeShellProps,
@@ -8585,6 +8588,63 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     return true;
   }
 
+  function verifyCronOrAdminAuth(req: Request, res: Response): boolean {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+    const cronSecret = getCronSecret();
+    const adminSecret = getAdminPayoutSecret();
+    const configuredSecrets = [cronSecret, adminSecret].filter(Boolean);
+    if (configuredSecrets.length === 0) {
+      res.status(503).json({
+        ok: false,
+        error: 'Cron or admin secret is not configured on the server',
+      });
+      return false;
+    }
+
+    const { ipHash } = extractClientSecurityHashes(req);
+    const headerCronSecret = cleanText(req.headers['x-cron-secret']);
+    const headerAdminSecret = cleanText(req.headers['x-admin-secret']);
+    const authHeader = cleanText(req.headers.authorization);
+    const bearerSecret = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+    const candidate = headerCronSecret || headerAdminSecret || bearerSecret;
+
+    if (!candidate) {
+      if (ipHash && isEndpointRateLimited(`cron_auth_fail:${ipHash}`, 30, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many unauthorized cron attempts' });
+        return false;
+      }
+      res.status(401).json({ ok: false, error: 'Missing cron or admin authorization' });
+      return false;
+    }
+
+    const candidateDigest = crypto
+      .createHash('sha256')
+      .update(candidate)
+      .digest();
+    const matched = configuredSecrets.some((sec) => {
+      const expectedDigest = crypto
+        .createHash('sha256')
+        .update(sec)
+        .digest();
+      return crypto.timingSafeEqual(expectedDigest, candidateDigest);
+    });
+
+    if (!matched) {
+      if (ipHash && isEndpointRateLimited(`cron_auth_fail:${ipHash}`, 30, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many unauthorized cron attempts' });
+        return false;
+      }
+      res.status(401).json({ ok: false, error: 'Invalid cron or admin secret' });
+      return false;
+    }
+
+    return true;
+  }
+
   app.get('/api/payouts/live', async (req: Request, res: Response) => {
     try {
       const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
@@ -10194,6 +10254,73 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to ping Google Indexing API',
+      });
+    }
+  });
+
+  // --- Telegram Channel Daily Digest Cron & Manual Trigger Endpoints ---
+
+  const handleTelegramDigestTrigger = async (req: Request, res: Response) => {
+    if (!verifyCronOrAdminAuth(req, res)) return;
+    try {
+      const { ipHash } = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`tg_digest:${ipHash || 'cron'}`, 30, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many Telegram digest requests' });
+        return;
+      }
+
+      const rawSlot =
+        typeof req.query.slot === 'string'
+          ? req.query.slot
+          : typeof req.body?.slot === 'string'
+            ? req.body.slot
+            : '';
+      const rawDryRun =
+        req.query.dryRun ??
+        req.query.preview ??
+        req.body?.dryRun ??
+        req.body?.preview;
+      const dryRun =
+        rawDryRun === '1' ||
+        rawDryRun === 'true' ||
+        rawDryRun === true;
+
+      const result = await runTelegramDailyDigest({
+        slot: rawSlot || undefined,
+        dryRun,
+      });
+
+      if (!result.slot) {
+        res.status(400).json(result);
+        return;
+      }
+      if (!result.ok && !result.skipped) {
+        res.status(502).json(result);
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to run Telegram digest',
+      });
+    }
+  };
+
+  app.get('/api/cron/telegram-digest', handleTelegramDigestTrigger);
+  app.post('/api/cron/telegram-digest', handleTelegramDigestTrigger);
+
+  app.get('/api/cron/telegram-digest/logs', async (req: Request, res: Response) => {
+    if (!verifyCronOrAdminAuth(req, res)) return;
+    try {
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+      const digestDate = cleanText(req.query.date);
+      const logs = await listTelegramDigestLogsFromDb(limit, digestDate || undefined);
+      res.json({ ok: true, logs });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to load Telegram digest logs',
       });
     }
   });
