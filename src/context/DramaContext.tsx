@@ -13,9 +13,11 @@ import {
   fetchCurrentAuthSession,
   getClientDeviceFingerprint,
   getPendingReferralCode,
+  isOwnReferralCode,
   loginWithEmail,
   preloadGoogleAuth,
   registerWithEmail,
+  rememberOwnReferralCode,
   shouldClearPendingReferralReason,
   signInWithRealGoogle,
   signOutRealGoogle,
@@ -854,14 +856,31 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => window.clearInterval(timer);
   }, [refreshLiveBadges]);
 
+  const recentToastTimestampsRef = useRef<Map<string, number>>(new Map());
+
   const pushToast = useCallback(
     (message: string, tone: ToastItem['tone'] = 'purple', meta?: ToastMeta) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const dedupeKey = `${tone}:${message}`;
+      const now = Date.now();
+      const lastShown = recentToastTimestampsRef.current.get(dedupeKey) ?? 0;
+      if (now - lastShown < 2500) {
+        return;
+      }
+      recentToastTimestampsRef.current.set(dedupeKey, now);
+      if (recentToastTimestampsRef.current.size > 40) {
+        for (const [k, ts] of recentToastTimestampsRef.current.entries()) {
+          if (now - ts > 10_000) recentToastTimestampsRef.current.delete(k);
+        }
+      }
+
+      const id = `${now}-${Math.random().toString(36).slice(2, 7)}`;
       const durationMs = meta?.durationMs ?? (meta?.variant === 'blocked' ? 5200 : 3800);
-      setToasts((prev) => [
-        ...prev.slice(-2),
-        { id, message, tone, ...meta, durationMs },
-      ]);
+      setToasts((prev) => {
+        if (prev.some((t) => t.message === message && t.tone === tone)) {
+          return prev;
+        }
+        return [...prev.slice(-2), { id, message, tone, ...meta, durationMs }];
+      });
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, durationMs);
@@ -903,7 +922,12 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
 
       try {
         const deviceFingerprint = getClientDeviceFingerprint();
-        const pendingRefCode = getPendingReferralCode();
+        const rawPendingRefCode = getPendingReferralCode();
+        const pendingRefCode =
+          rawPendingRefCode &&
+          isOwnReferralCode(rawPendingRefCode, mappedUser.uid, mappedUser.referralCode)
+            ? (clearPendingReferralCode(), '')
+            : rawPendingRefCode;
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',
           'X-Requested-With': 'LayarDrama',
@@ -1311,6 +1335,10 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   const bindPendingReferralIfAny = useCallback(async () => {
     const pendingRef = getPendingReferralCode();
     if (!pendingRef) return null;
+    if (isOwnReferralCode(pendingRef, activeActorUidRef.current, user?.referralCode)) {
+      clearPendingReferralCode();
+      return { bound: false, reason: 'self_referral' };
+    }
     try {
       const res = await fetch('/api/referrals/bind', {
         method: 'POST',
@@ -1338,7 +1366,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       // Retry on next session check
       return null;
     }
-  }, [getAuthHeaders]);
+  }, [getAuthHeaders, user?.referralCode]);
 
   // Capture ?ref= query parameter once on mount
   useEffect(() => {
@@ -1368,6 +1396,9 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         if (sessionState.authenticated && sessionState.user) {
           const srvUser = sessionState.user;
           const mapped = mapServerUser(srvUser);
+          if (mapped.referralCode) {
+            rememberOwnReferralCode(mapped.referralCode, mapped.uid);
+          }
           activeActorUidRef.current = mapped.uid;
           setUser(mapped);
           setAuthError(null);
@@ -2062,6 +2093,9 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         setAuthToken(payload.sessionToken);
       }
       const mapped = mapServerUser(payload.user);
+      if (mapped.referralCode) {
+        rememberOwnReferralCode(mapped.referralCode, mapped.uid);
+      }
       activeActorUidRef.current = mapped.uid;
       setUser(mapped);
       setAuthError(null);

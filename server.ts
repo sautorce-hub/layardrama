@@ -9076,19 +9076,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         ? parsedBodyRef
         : '';
       const candidateRefCode = parsedStart.referralCode || explicitRefCode || '';
+      const selfRefCode = buildReferralCodeForUser(tgAccount.uid);
       const referralBindResult = /^(?:LD|KD)[A-F0-9]{6,12}$/.test(candidateRefCode)
-        ? await bindReferralForUserInDb({
-            refereeUid: tgAccount.uid,
-            referralCode: candidateRefCode,
-            ...secHashes,
-            displayName: tgAccount.displayName,
-          }).catch((err) => {
-            console.warn(
-              '[ReferralBind] tg/auth bind failed:',
-              err instanceof Error ? err.message : String(err)
-            );
-            return { bound: false as const, reason: 'db_unavailable' as const };
-          })
+        ? candidateRefCode === selfRefCode
+          ? { bound: false as const, reason: 'self_referral' as const }
+          : await bindReferralForUserInDb({
+              refereeUid: tgAccount.uid,
+              referralCode: candidateRefCode,
+              ...secHashes,
+              displayName: tgAccount.displayName,
+            }).catch((err) => {
+              console.warn(
+                '[ReferralBind] tg/auth bind failed:',
+                err instanceof Error ? err.message : String(err)
+              );
+              return { bound: false as const, reason: 'db_unavailable' as const };
+            })
         : null;
 
       if (tgAccount.isNewUser) {
@@ -9213,10 +9216,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.setHeader('Cache-Control', 'no-store');
       res.json(leaderboard);
     } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Failed to load leaderboard',
-      });
+      handlePointsDbError(res, err, 'Failed to load leaderboard');
     }
   });
 

@@ -91,6 +91,7 @@ declare global {
 
 const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 const PENDING_REF_STORAGE_KEY = 'layardrama_pending_ref';
+const OWN_REF_CODES_STORAGE_KEY = 'layardrama_own_ref_codes';
 const DEVICE_FP_STORAGE_KEY = 'layardrama_device_fp';
 export const PRODUCTION_SITE_ORIGIN = 'https://layar-drama.xyz';
 
@@ -307,15 +308,101 @@ export function getClientDeviceFingerprint(): string {
   }
 }
 
-export function captureReferralCodeFromUrl(): string {
+function readOwnReferralCodesMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(OWN_REF_CODES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function rememberOwnReferralCode(
+  referralCode?: string | null,
+  ownerKey?: string | number | null
+): void {
+  if (typeof window === 'undefined') return;
+  const cleanCode = normalizeReferralCodeValue(referralCode);
+  if (!cleanCode) return;
+  try {
+    const map = readOwnReferralCodesMap();
+    const key = ownerKey != null && String(ownerKey).trim() ? String(ownerKey).trim() : '_last';
+    map[key] = cleanCode;
+    map._last = cleanCode;
+    localStorage.setItem(OWN_REF_CODES_STORAGE_KEY, JSON.stringify(map));
+    if (getPendingReferralCode() === cleanCode) {
+      clearPendingReferralCode();
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isOwnReferralCode(
+  code?: string | null,
+  ownerKey?: string | number | null,
+  knownOwnCode?: string | null
+): boolean {
+  const cleanTarget = normalizeReferralCodeValue(code);
+  if (!cleanTarget) return false;
+  const directOwn = normalizeReferralCodeValue(knownOwnCode);
+  if (directOwn && cleanTarget === directOwn) {
+    return true;
+  }
+  const map = readOwnReferralCodesMap();
+  const checkOwnerKeyVariants = (rawKey?: string | number | null): boolean => {
+    if (rawKey == null) return false;
+    const str = String(rawKey).trim();
+    if (!str) return false;
+    const candidates = [str];
+    if (/^\d+$/.test(str)) {
+      candidates.push(`tg_${str}`);
+    } else if (str.startsWith('tg_')) {
+      candidates.push(str.slice(3));
+    }
+    return candidates.some((k) => {
+      const val = normalizeReferralCodeValue(map[k]);
+      return Boolean(val && cleanTarget === val);
+    });
+  };
+  if (checkOwnerKeyVariants(ownerKey)) {
+    return true;
+  }
+  const tgUserId =
+    typeof window !== 'undefined'
+      ? (window as unknown as { Telegram?: { WebApp?: { initDataUnsafe?: { user?: { id?: number } } } } })
+          .Telegram?.WebApp?.initDataUnsafe?.user?.id
+      : undefined;
+  if (checkOwnerKeyVariants(tgUserId)) {
+    return true;
+  }
+  return false;
+}
+
+export function captureReferralCodeFromUrl(
+  ownerKey?: string | number | null,
+  knownOwnCode?: string | null
+): string {
   if (typeof window === 'undefined') return '';
   try {
     const extracted = extractReferralCodeFromCurrentUrl();
     if (extracted) {
+      if (isOwnReferralCode(extracted, ownerKey, knownOwnCode)) {
+        clearPendingReferralCode();
+        return '';
+      }
       localStorage.setItem(PENDING_REF_STORAGE_KEY, extracted);
       return extracted;
     }
-    return getPendingReferralCode();
+    const existing = getPendingReferralCode();
+    if (existing && isOwnReferralCode(existing, ownerKey, knownOwnCode)) {
+      clearPendingReferralCode();
+      return '';
+    }
+    return existing;
   } catch {
     return '';
   }

@@ -28,9 +28,12 @@ import {
 } from '../server/db.ts';
 import { getTelegramWalletSummary } from '../server/tgMiniApp.ts';
 import {
+  captureReferralCodeFromUrl,
   formatReferralBindReasonMessage,
+  isOwnReferralCode,
   normalizeReferralCodeValue,
   parseTelegramStartParam,
+  rememberOwnReferralCode,
   shouldClearPendingReferralReason,
 } from '../src/config/auth.ts';
 
@@ -868,4 +871,117 @@ test('Bug 3.4: DramaContext & TelegramMiniAppView contain pending referral safet
   assert.equal(tgSrc.includes('fetchReferralSummaryApi'), true);
   assert.equal(tgSrc.includes('formatReferralBindReasonMessage'), true);
   assert.equal(tgSrc.includes('getProductionReferralUrl'), false);
+  assert.equal(tgSrc.includes('isOwnReferralCode'), true);
+  assert.equal(tgSrc.includes('telegramAuthInFlightRef'), true);
+  assert.equal(ctxSrc.includes('recentToastTimestampsRef'), true);
+});
+
+test('Bug 3.5: Self-referral code is cleared before API bind, remembered across uid/telegramId, and /api/tg/auth returns self_referral without DB failure', async () => {
+  // Simulate browser localStorage + window.location with Kenza's own referral link
+  const memStorage = new Map<string, string>();
+  const origWindow = (globalThis as { window?: unknown }).window;
+  const origLocalStorage = (globalThis as { localStorage?: unknown }).localStorage;
+
+  const mockStorage = {
+    getItem: (k: string) => memStorage.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      memStorage.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      memStorage.delete(k);
+    },
+  };
+
+  (globalThis as Record<string, unknown>).localStorage = mockStorage;
+  (globalThis as Record<string, unknown>).window = {
+    location: {
+      search: '?startapp=ref_LDC27CA3F6',
+      hash: '',
+    },
+    Telegram: {
+      WebApp: {
+        initDataUnsafe: {
+          user: { id: 888999111 },
+          start_param: 'ref_LDC27CA3F6',
+        },
+      },
+    },
+  };
+
+  try {
+    rememberOwnReferralCode('LDC27CA3F6', 'tg_888999111');
+    assert.equal(isOwnReferralCode('ref_ldc27ca3f6', 888999111), true);
+    assert.equal(isOwnReferralCode('LDC27CA3F6', 'tg_888999111'), true);
+    const captured = captureReferralCodeFromUrl(888999111, 'LDC27CA3F6');
+    assert.equal(captured, '');
+    assert.equal(memStorage.get('layardrama_pending_ref'), undefined);
+  } finally {
+    if (origWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = origWindow;
+    }
+    if (origLocalStorage === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = origLocalStorage;
+    }
+  }
+
+  // Server-side /api/tg/auth with own referral code short-circuits as self_referral
+  delete process.env.DATABASE_URL;
+  _setDbPoolForTest(null);
+  const { app } = await createServerApp({ enableVite: false });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const tgUid = 'tg_888999111';
+    const kenzaCode = buildReferralCodeForUser(tgUid);
+    const authDate = Math.floor(Date.now() / 1000);
+    const kv = new URLSearchParams();
+    kv.set('auth_date', String(authDate));
+    kv.set('query_id', 'AAH-KENZA');
+    kv.set('start_param', `ref_${kenzaCode}`);
+    kv.set(
+      'user',
+      JSON.stringify({ id: 888999111, first_name: 'Kenza', username: 'kenz_saa' })
+    );
+    const dataCheckString = Array.from(kv.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    const secretKey = crypto
+      .createHmac('sha256', 'WebAppData')
+      .update(process.env.TELEGRAM_BOT_TOKEN!)
+      .digest();
+    const hash = crypto
+      .createHmac('sha256', secretKey)
+      .update(dataCheckString)
+      .digest('hex');
+    kv.set('hash', hash);
+
+    const res = await fetch(`http://127.0.0.1:${port}/api/tg/auth`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LayarDrama',
+      },
+      body: JSON.stringify({
+        initData: kv.toString(),
+        referralCode: kenzaCode,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      referralBindResult?: { bound: boolean; reason?: string } | null;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.referralBindResult?.bound, false);
+    assert.equal(body.referralBindResult?.reason, 'self_referral');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

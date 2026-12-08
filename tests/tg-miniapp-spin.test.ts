@@ -21,6 +21,7 @@ import type { Pool } from 'pg';
 import { createServerApp, signAuthSessionToken } from '../server.ts';
 import {
   _setDbPoolForTest,
+  DatabaseUnavailableError,
   getCanonicalResetPeriod,
 } from '../server/db.ts';
 import {
@@ -746,4 +747,112 @@ test('T6. Top Leaderboard masks identities, ranks PG rows across periods, serves
     assert.match(content, /draggable=\{false\}/, `Missing draggable={false} in ${relPath}`);
     assert.match(content, /select-none/, `Missing select-none in ${relPath}`);
   }
+});
+
+test('T7. Leaderboard enforces DB when configured (503 on outage), sorts ties by latest activity DESC, bounds WIB windows, preserves unranked self DB stats, and masks short handles/IDs', async () => {
+  // 1. Short usernames and numeric Telegram display names must never leak full identity
+  assert.equal(maskLeaderboardIdentity('Telegram 987654321', null, 'tg_987654321'), 'tg***21');
+  assert.equal(maskLeaderboardIdentity('Layar Viewer', 'jo', 'uid-short'), '@j***');
+  assert.equal(maskLeaderboardIdentity('Layar Viewer', 'ken', 'uid-short-3'), '@k***');
+  assert.equal(maskLeaderboardIdentity('@xy', null, 'uid-at-2'), '@x***');
+
+  // 2. When DATABASE_URL is configured and DB is unreachable, throw DatabaseUnavailableError (not preview_fallback) and /api/tg/leaderboard returns 503
+  process.env.DATABASE_URL = 'postgres://mock:mock@127.0.0.1:5432/layardrama';
+  _setDbPoolForTest(null);
+  try {
+    await assert.rejects(
+      () =>
+        getTelegramLeaderboard({
+          userId: 'uid-db-down',
+          period: 'daily',
+          isIndonesian: true,
+        }),
+      (err: unknown) => err instanceof DatabaseUnavailableError
+    );
+
+    const { app } = await createServerApp({ enableVite: false });
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const token = signAuthSessionToken({
+        uid: 'tg_555666',
+        email: '',
+        displayName: 'Kenza',
+        tgMiniApp: true,
+        telegramId: 555666,
+      });
+      const res = await fetch(`http://127.0.0.1:${port}/api/tg/leaderboard?period=daily&lang=id`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(res.status, 503);
+      const body = (await res.json()) as { ok: boolean; code?: string };
+      assert.equal(body.ok, false);
+      assert.equal(body.code, 'DATABASE_UNAVAILABLE');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  } finally {
+    _setDbPoolForTest(null);
+    delete process.env.DATABASE_URL;
+  }
+
+  // 3. Verify SQL tie-break is activity_at DESC, daily/weekly WIB window has < $3 upper bound, and unranked user keeps real DB GRAM stats
+  process.env.DATABASE_URL = 'postgres://mock:mock@127.0.0.1:5432/layardrama';
+  const capturedQueries: Array<{ sql: string; params: unknown[] }> = [];
+  const mockPool = {
+    connect: async () => ({
+      query: async () => ({ rows: [], rowCount: 0 }),
+      release: () => {},
+    }),
+    query: async (sql: string, params: unknown[] = []) => {
+      capturedQueries.push({ sql, params });
+      if (sql.includes('ROW_NUMBER() OVER')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('FROM users WHERE uid = $1')) {
+        return {
+          rows: [{ display_name: 'Kenza', telegram_username: 'kenz_saa' }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('gram_micros') && sql.includes('valid_referrals')) {
+        return {
+          rows: [{ gram_micros: '3250000', valid_referrals: '2' }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+
+  _setDbPoolForTest(mockPool);
+  try {
+    const dailyLb = await getTelegramLeaderboard({
+      userId: 'tg_777888',
+      period: 'daily',
+      isIndonesian: true,
+    });
+    const rankedQuery = capturedQueries.find((q) => q.sql.includes('ROW_NUMBER() OVER'));
+    assert.ok(rankedQuery);
+    assert.match(rankedQuery.sql, /activity_at DESC/);
+    assert.doesNotMatch(rankedQuery.sql, /activity_at ASC/);
+    assert.match(rankedQuery.sql, /created_at < \$3::timestamptz/);
+    assert.equal(rankedQuery.params.length, 3);
+    assert.equal(dailyLb.currentUser?.rank, null);
+    assert.equal(dailyLb.currentUser?.gramEarned, 3.25);
+    assert.equal(dailyLb.currentUser?.validReferrals, 2);
+  } finally {
+    _setDbPoolForTest(null);
+    delete process.env.DATABASE_URL;
+  }
+
+  // 4. Verify UI loading, empty, and retry states in TelegramMiniAppView
+  const tgViewSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TelegramMiniAppView.tsx'),
+    'utf-8'
+  );
+  assert.match(tgViewSrc, /Memuat papan peringkat\.\.\./);
+  assert.match(tgViewSrc, /Belum ada peserta/);
+  assert.match(tgViewSrc, /Coba Lagi/);
 });

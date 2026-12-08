@@ -18,6 +18,7 @@ import {
 } from './config.ts';
 import {
   buildReferralCodeForUser,
+  DatabaseUnavailableError,
   ensureDatabaseReady,
   getCanonicalResetPeriod,
   getPayoutRuntimeConfig,
@@ -2564,27 +2565,45 @@ export function maskLeaderboardIdentity(
   telegramUsername?: string | null,
   uid?: string | null
 ): string {
+  const maskHandle = (rawHandle: string): string => {
+    const cleanHandle = rawHandle.replace(/^@+/, '').trim();
+    if (!cleanHandle) return '@****';
+    if (cleanHandle.length === 1) return '@****';
+    if (cleanHandle.length <= 3) return `@${cleanHandle[0]}***`;
+    const head = cleanHandle.slice(0, 2);
+    const tail = cleanHandle.length > 5 ? cleanHandle.slice(-1) : '';
+    const stars = Math.max(2, Math.min(4, cleanHandle.length - head.length - tail.length));
+    return `@${head}${'*'.repeat(stars)}${tail}`;
+  };
+
   const cleanUser = (telegramUsername || '').replace(/^@+/, '').trim();
-  if (cleanUser.length >= 2) {
-    const head = cleanUser.slice(0, 2);
-    const tail = cleanUser.length > 4 ? cleanUser.slice(-1) : '';
-    return `@${head}${'*'.repeat(Math.max(2, Math.min(4, cleanUser.length - head.length - tail.length)))}${tail}`;
+  if (cleanUser.length >= 1) {
+    return maskHandle(cleanUser);
   }
+
   const cleanName = (displayName || '').trim();
-  if (cleanName && cleanName !== 'Layar Viewer') {
+  if (cleanName && cleanName !== 'Layar Viewer' && !/^Telegram\s+\d+$/i.test(cleanName)) {
+    if (cleanName.startsWith('@')) {
+      return maskHandle(cleanName);
+    }
     const parts = cleanName.split(/\s+/).filter(Boolean).slice(0, 2);
     return parts
       .map((part) => {
-        if (part.length <= 1) return `${part}*`;
+        if (part.length <= 1) return '*';
         if (part.length === 2) return `${part[0]}*`;
+        if (part.length === 3) return `${part[0]}**`;
         const head = part.slice(0, 2);
         return `${head}${'*'.repeat(Math.min(4, Math.max(2, part.length - 2)))}`;
       })
       .join(' ');
   }
+
   const cleanUid = (uid || '').replace(/[^a-zA-Z0-9]/g, '');
-  if (cleanUid.length >= 4) {
+  if (cleanUid.length >= 6) {
     return `${cleanUid.slice(0, 2)}***${cleanUid.slice(-2)}`;
+  }
+  if (cleanUid.length >= 2) {
+    return `${cleanUid[0]}***`;
   }
   return 'LD***';
 }
@@ -2607,9 +2626,13 @@ export async function getTelegramLeaderboard(input: {
 
   const activePool = await resolveActiveMiniAppPool();
   if (!activePool) {
+    if (getDatabaseUrl()) {
+      throw new DatabaseUnavailableError('DATABASE_UNAVAILABLE');
+    }
     return withPreviewLock(() => {
       const store = loadPreviewStore();
       const cutoffMs = cutoffDate ? cutoffDate.getTime() : 0;
+      const resetEndMs = resetPeriod.nextResetAt.getTime();
 
       interface RankedCandidate {
         uid: string;
@@ -2628,13 +2651,15 @@ export async function getTelegramLeaderboard(input: {
           rec.telegramUsername,
           rec.uid
         );
-        const periodSpinMicros = (rec.spinHistory || []).reduce((sum, item) => {
+        const periodSpins = (rec.spinHistory || []).filter((item) => {
+          if (period === 'all') return true;
           const ts = Date.parse(item.createdAt || '');
-          if (cutoffMs > 0 && (!Number.isFinite(ts) || ts < cutoffMs)) {
-            return sum;
-          }
-          return sum + Math.max(0, Number(item.gramMicros) || 0);
-        }, 0);
+          return Number.isFinite(ts) && ts >= cutoffMs && ts < resetEndMs;
+        });
+        const periodSpinMicros = periodSpins.reduce(
+          (sum, item) => sum + Math.max(0, Number(item.gramMicros) || 0),
+          0
+        );
         const gramMicros =
           period === 'all'
             ? Math.max(periodSpinMicros, Math.max(0, Number(rec.gramBalanceMicros) || 0))
@@ -2642,7 +2667,7 @@ export async function getTelegramLeaderboard(input: {
         const validReferrals =
           period === 'all' ? Math.max(0, Number(rec.validReferralCount) || 0) : 0;
 
-        const latestActivityTs = (rec.spinHistory || []).reduce((maxTs, item) => {
+        const latestActivityTs = periodSpins.reduce((maxTs, item) => {
           const ts = Date.parse(item.createdAt || '');
           return Number.isFinite(ts) && ts > maxTs ? ts : maxTs;
         }, 0);
@@ -2665,7 +2690,7 @@ export async function getTelegramLeaderboard(input: {
       candidates.sort((a, b) => {
         if (b.gramMicros !== a.gramMicros) return b.gramMicros - a.gramMicros;
         if (b.validReferrals !== a.validReferrals) return b.validReferrals - a.validReferrals;
-        if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
+        if (b.sortTs !== a.sortTs) return b.sortTs - a.sortTs;
         return a.uid.localeCompare(b.uid);
       });
 
@@ -2695,9 +2720,9 @@ export async function getTelegramLeaderboard(input: {
           currentUser = {
             rank: null,
             maskedName: selfCandidate.maskedName,
-            gramEarned: 0,
-            gramEarnedMicros: 0,
-            validReferrals: 0,
+            gramEarned: microsToGram(selfCandidate.gramMicros),
+            gramEarnedMicros: selfCandidate.gramMicros,
+            validReferrals: selfCandidate.validReferrals,
             inTopTen: false,
           };
         }
@@ -2719,6 +2744,7 @@ export async function getTelegramLeaderboard(input: {
 
   try {
     const cutoffIso = cutoffDate ? cutoffDate.toISOString() : null;
+    const resetEndIso = resetPeriod.nextResetAt.toISOString();
     const sqlQuery =
       period === 'all'
         ? `WITH spin_totals AS (
@@ -2730,7 +2756,10 @@ export async function getTelegramLeaderboard(input: {
            ),
            ref_totals AS (
              SELECT referrer_uid AS user_id,
-                    COUNT(*) FILTER (WHERE status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)::INT AS valid_referrals
+                    COUNT(*) FILTER (WHERE status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)::INT AS valid_referrals,
+                    MAX(COALESCE(spin_reward_granted_at, qualified_at, created_at)) FILTER (
+                      WHERE status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE
+                    ) AS last_ref_at
              FROM referrals
              GROUP BY referrer_uid
            ),
@@ -2740,7 +2769,7 @@ export async function getTelegramLeaderboard(input: {
                     COALESCE(u.telegram_username, '') AS telegram_username,
                     GREATEST(COALESCE(st.spin_gram_micros, 0), COALESCE(u.gram_balance_micros, 0))::BIGINT AS gram_micros,
                     COALESCE(rt.valid_referrals, 0)::INT AS valid_referrals,
-                    COALESCE(st.last_spin_at, u.updated_at, NOW()) AS activity_at,
+                    COALESCE(GREATEST(st.last_spin_at, rt.last_ref_at), st.last_spin_at, rt.last_ref_at, u.updated_at, u.created_at) AS activity_at,
                     COALESCE(sig.risk_flag, '') AS risk_flag
              FROM users u
              LEFT JOIN spin_totals st ON st.user_id = u.uid
@@ -2756,7 +2785,7 @@ export async function getTelegramLeaderboard(input: {
                     gram_micros,
                     valid_referrals,
                     ROW_NUMBER() OVER (
-                      ORDER BY gram_micros DESC, valid_referrals DESC, activity_at ASC, uid ASC
+                      ORDER BY gram_micros DESC, valid_referrals DESC, activity_at DESC NULLS LAST, uid ASC
                     )::INT AS rank,
                     COUNT(*) OVER ()::INT AS total_ranked
              FROM combined
@@ -2774,6 +2803,7 @@ export async function getTelegramLeaderboard(input: {
                     MAX(created_at) AS last_spin_at
              FROM spin_history
              WHERE created_at >= $2::timestamptz
+               AND created_at < $3::timestamptz
              GROUP BY user_id
            ),
            ref_totals AS (
@@ -2781,7 +2811,13 @@ export async function getTelegramLeaderboard(input: {
                     COUNT(*) FILTER (
                       WHERE (status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)
                         AND COALESCE(spin_reward_granted_at, qualified_at, created_at) >= $2::timestamptz
-                    )::INT AS valid_referrals
+                        AND COALESCE(spin_reward_granted_at, qualified_at, created_at) < $3::timestamptz
+                    )::INT AS valid_referrals,
+                    MAX(COALESCE(spin_reward_granted_at, qualified_at, created_at)) FILTER (
+                      WHERE (status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)
+                        AND COALESCE(spin_reward_granted_at, qualified_at, created_at) >= $2::timestamptz
+                        AND COALESCE(spin_reward_granted_at, qualified_at, created_at) < $3::timestamptz
+                    ) AS last_ref_at
              FROM referrals
              GROUP BY referrer_uid
            ),
@@ -2791,7 +2827,7 @@ export async function getTelegramLeaderboard(input: {
                     COALESCE(u.telegram_username, '') AS telegram_username,
                     COALESCE(st.spin_gram_micros, 0)::BIGINT AS gram_micros,
                     COALESCE(rt.valid_referrals, 0)::INT AS valid_referrals,
-                    COALESCE(st.last_spin_at, u.updated_at, NOW()) AS activity_at,
+                    COALESCE(GREATEST(st.last_spin_at, rt.last_ref_at), st.last_spin_at, rt.last_ref_at, u.updated_at) AS activity_at,
                     COALESCE(sig.risk_flag, '') AS risk_flag
              FROM users u
              LEFT JOIN spin_totals st ON st.user_id = u.uid
@@ -2807,7 +2843,7 @@ export async function getTelegramLeaderboard(input: {
                     gram_micros,
                     valid_referrals,
                     ROW_NUMBER() OVER (
-                      ORDER BY gram_micros DESC, valid_referrals DESC, activity_at ASC, uid ASC
+                      ORDER BY gram_micros DESC, valid_referrals DESC, activity_at DESC NULLS LAST, uid ASC
                     )::INT AS rank,
                     COUNT(*) OVER ()::INT AS total_ranked
              FROM combined
@@ -2820,7 +2856,7 @@ export async function getTelegramLeaderboard(input: {
            WHERE rank <= 10 OR ($1 <> '' AND uid = $1)
            ORDER BY rank ASC`;
 
-    const params = period === 'all' ? [currentUid] : [currentUid, cutoffIso];
+    const params = period === 'all' ? [currentUid] : [currentUid, cutoffIso, resetEndIso];
     const res = await activePool.query<{
       uid: string;
       display_name: string | null;
@@ -2871,13 +2907,43 @@ export async function getTelegramLeaderboard(input: {
           display_name: string | null;
           telegram_username: string | null;
         }>(
-          `SELECT display_name, COALESCE(telegram_username, '') AS telegram_username
-           FROM users
-           WHERE uid = $1
-           LIMIT 1`,
+          `SELECT display_name, COALESCE(telegram_username, '') AS telegram_username FROM users WHERE uid = $1 LIMIT 1`,
           [currentUid]
         );
         const uRow = selfUserRes.rows[0];
+        const selfStatsRes = await activePool
+          .query<{
+            gram_micros: string | number;
+            valid_referrals: string | number;
+          }>(
+            period === 'all'
+              ? `SELECT GREATEST(
+                          COALESCE((SELECT SUM(GREATEST(gram_micros, 0)) FROM spin_history WHERE user_id = $1), 0),
+                          COALESCE((SELECT gram_balance_micros FROM users u WHERE u.uid = $1 LIMIT 1), 0)
+                        )::BIGINT AS gram_micros,
+                        COALESCE((
+                          SELECT COUNT(*) FROM referrals
+                          WHERE referrer_uid = $1
+                            AND (status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)
+                        ), 0)::INT AS valid_referrals`
+              : `SELECT COALESCE((
+                          SELECT SUM(GREATEST(gram_micros, 0)) FROM spin_history
+                          WHERE user_id = $1
+                            AND created_at >= $2::timestamptz
+                            AND created_at < $3::timestamptz
+                        ), 0)::BIGINT AS gram_micros,
+                        COALESCE((
+                          SELECT COUNT(*) FROM referrals
+                          WHERE referrer_uid = $1
+                            AND (status = 'qualified' OR COALESCE(spin_reward_granted, FALSE) = TRUE)
+                            AND COALESCE(spin_reward_granted_at, qualified_at, created_at) >= $2::timestamptz
+                            AND COALESCE(spin_reward_granted_at, qualified_at, created_at) < $3::timestamptz
+                        ), 0)::INT AS valid_referrals`,
+            period === 'all' ? [currentUid] : [currentUid, cutoffIso, resetEndIso]
+          )
+          .catch(() => ({ rows: [] }));
+        const selfGramMicros = Math.max(0, Number(selfStatsRes.rows[0]?.gram_micros) || 0);
+        const selfValidRefs = Math.max(0, Number(selfStatsRes.rows[0]?.valid_referrals) || 0);
         currentUser = {
           rank: null,
           maskedName: maskLeaderboardIdentity(
@@ -2885,9 +2951,9 @@ export async function getTelegramLeaderboard(input: {
             uRow?.telegram_username,
             currentUid
           ),
-          gramEarned: 0,
-          gramEarnedMicros: 0,
-          validReferrals: 0,
+          gramEarned: microsToGram(selfGramMicros),
+          gramEarnedMicros: selfGramMicros,
+          validReferrals: selfValidRefs,
           inTopTen: false,
         };
       }
@@ -2905,6 +2971,7 @@ export async function getTelegramLeaderboard(input: {
       source: 'database',
     };
   } catch (err) {
+    if (err instanceof DatabaseUnavailableError) throw err;
     throw new Error(`Leaderboard query failed: ${sanitizeDbErrorMessage(err)}`);
   }
 }

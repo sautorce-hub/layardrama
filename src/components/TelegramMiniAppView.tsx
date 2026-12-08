@@ -49,9 +49,12 @@ import {
   getClientDeviceFingerprint,
   getPendingReferralCode,
   getTelegramMiniAppLink,
+  isOwnReferralCode,
+  normalizeReferralCodeValue,
   parseTelegramStartParam,
   PRODUCTION_SITE_ORIGIN,
   readTelegramDramaLaunchTarget,
+  rememberOwnReferralCode,
   shouldClearPendingReferralReason,
   spinLuckyWheelApi,
   verifyTelegramChannelApi,
@@ -308,9 +311,16 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const autoSpinEnabledRef = useRef(false);
   const spinningRef = useRef(false);
   const telegramAuthAttemptedRef = useRef(false);
+  const telegramAuthInFlightRef = useRef(false);
   const autoLaunchedDeepLinkRef = useRef(false);
+  const deepLinkCapturedRef = useRef(false);
+  const referralNoticeHandledRef = useRef<Set<string>>(new Set());
   const walletRef = useRef<TgWalletSummary | null>(null);
   walletRef.current = wallet;
+  const authTokenRef = useRef<string | null>(authToken);
+  authTokenRef.current = authToken;
+  const userRef = useRef(user);
+  userRef.current = user;
 
   const segments = useMemo<SpinSegmentItem[]>(() => {
     const source =
@@ -381,7 +391,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep>_ref_<code>)
   useEffect(() => {
-    captureReferralCodeFromUrl();
+    if (!deepLinkCapturedRef.current) {
+      deepLinkCapturedRef.current = true;
+      captureReferralCodeFromUrl(
+        tgWebApp?.initDataUnsafe?.user?.id || userRef.current?.uid,
+        walletRef.current?.referralCode || userRef.current?.referralCode
+      );
+    }
     const target = readTelegramDramaLaunchTarget();
     if (!target?.dramaId) return;
 
@@ -454,12 +470,18 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         dbConnected: Boolean(runtimeCfg.dbConnected),
       });
 
+      const currentToken = authTokenRef.current;
+      const currentUser = userRef.current;
+
       if (!tgInitData) {
         setWallet(null);
-        if (user || authToken) {
+        if (currentUser || currentToken) {
           setAuthMode('web_session');
           try {
-            const summary = await fetchReferralSummaryApi(authToken);
+            const summary = await fetchReferralSummaryApi(currentToken);
+            if (summary?.referralCode) {
+              rememberOwnReferralCode(summary.referralCode, currentUser?.uid);
+            }
             setWebReferralSummary(summary);
           } catch {
             setWebReferralSummary(null);
@@ -471,52 +493,100 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         return;
       }
 
-      if (!telegramAuthAttemptedRef.current || !walletRef.current) {
+      if (!telegramAuthAttemptedRef.current && !telegramAuthInFlightRef.current) {
+        telegramAuthInFlightRef.current = true;
         telegramAuthAttemptedRef.current = true;
-        const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
-        const refCode =
-          parseTelegramStartParam(startParam).referralCode ||
-          captureReferralCodeFromUrl() ||
-          getPendingReferralCode() ||
-          undefined;
-        const authRes = await authenticateTelegramMiniApp(
-          tgInitData,
-          refCode,
-          authToken
-        );
-        applyTelegramAuthSession({
-          user: authRes.user!,
-          sessionToken: authRes.sessionToken,
-        });
-        setWallet(authRes.wallet!);
-        setAuthMode('telegram_webapp');
-
-        if (authRes.referralBindResult) {
-          if (authRes.referralBindResult.bound) {
+        try {
+          const tgUserId = tgWebApp?.initDataUnsafe?.user?.id;
+          const knownOwnCode =
+            walletRef.current?.referralCode || currentUser?.referralCode;
+          const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
+          const rawCandidateRefCode =
+            parseTelegramStartParam(startParam).referralCode ||
+            captureReferralCodeFromUrl(tgUserId || currentUser?.uid, knownOwnCode) ||
+            getPendingReferralCode() ||
+            '';
+          const isSelfCode = Boolean(
+            rawCandidateRefCode &&
+              isOwnReferralCode(
+                rawCandidateRefCode,
+                tgUserId || currentUser?.uid,
+                knownOwnCode
+              )
+          );
+          if (isSelfCode) {
             clearPendingReferralCode();
-            pushToast(
-              isId
-                ? `Kode referral ${refCode || ''} terhubung! Status: Masuk (tonton 15m untuk +1 Spin pengundang).`
-                : `Referral ${refCode || ''} linked! Watch 15m to grant inviter +1 Spin.`,
-              'purple'
+          }
+          const refCode = isSelfCode || !rawCandidateRefCode ? undefined : rawCandidateRefCode;
+
+          const authRes = await authenticateTelegramMiniApp(
+            tgInitData,
+            refCode,
+            currentToken
+          );
+          const resolvedOwnCode =
+            authRes.wallet?.referralCode || authRes.user?.referralCode;
+          if (resolvedOwnCode) {
+            rememberOwnReferralCode(
+              resolvedOwnCode,
+              authRes.user?.telegramId || authRes.user?.uid || tgUserId
             );
-          } else {
-            if (shouldClearPendingReferralReason(authRes.referralBindResult.reason)) {
+          }
+          applyTelegramAuthSession({
+            user: authRes.user!,
+            sessionToken: authRes.sessionToken,
+          });
+          walletRef.current = authRes.wallet!;
+          setWallet(authRes.wallet!);
+          setAuthMode('telegram_webapp');
+
+          if (authRes.referralBindResult) {
+            const outcomeReason = (authRes.referralBindResult.reason || '').trim().toLowerCase();
+            const noticeKey = `${authRes.referralBindResult.bound ? 'bound' : outcomeReason}:${refCode || ''}`;
+
+            if (authRes.referralBindResult.bound) {
               clearPendingReferralCode();
-            }
-            if (
-              authRes.referralBindResult.reason &&
-              authRes.referralBindResult.reason !== 'already_referred'
-            ) {
-              pushToast(
-                formatReferralBindReasonMessage(authRes.referralBindResult.reason, isId),
-                'error'
-              );
+              if (!referralNoticeHandledRef.current.has(noticeKey)) {
+                referralNoticeHandledRef.current.add(noticeKey);
+                pushToast(
+                  isId
+                    ? `Kode referral ${refCode || ''} terhubung! Status: Masuk (tonton 15m untuk +1 Spin pengundang).`
+                    : `Referral ${refCode || ''} linked! Watch 15m to grant inviter +1 Spin.`,
+                  'purple'
+                );
+              }
+            } else {
+              if (shouldClearPendingReferralReason(outcomeReason)) {
+                clearPendingReferralCode();
+              }
+              if (outcomeReason === 'self_referral') {
+                if (refCode) {
+                  rememberOwnReferralCode(
+                    refCode,
+                    authRes.user?.telegramId || authRes.user?.uid || tgUserId
+                  );
+                }
+                // Silent / non-error for opening own referral link
+              } else if (
+                outcomeReason &&
+                outcomeReason !== 'already_referred' &&
+                outcomeReason !== 'db_unavailable' &&
+                !referralNoticeHandledRef.current.has(noticeKey)
+              ) {
+                referralNoticeHandledRef.current.add(noticeKey);
+                pushToast(
+                  formatReferralBindReasonMessage(outcomeReason, isId),
+                  'error'
+                );
+              }
             }
           }
+        } finally {
+          telegramAuthInFlightRef.current = false;
         }
       }
     } catch (err) {
+      telegramAuthAttemptedRef.current = false;
       const msg =
         err instanceof Error
           ? err.message
@@ -528,13 +598,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       setLoading(false);
     }
   }, [
-    authToken,
     applyTelegramAuthSession,
     isId,
     pushToast,
     tgInitData,
     tgWebApp?.initDataUnsafe?.start_param,
-    user,
+    tgWebApp?.initDataUnsafe?.user?.id,
   ]);
 
   useEffect(() => {
@@ -583,6 +652,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         const res = await fetchTelegramLeaderboardApi(targetPeriod, authToken, language);
         setLeaderboard(res);
       } catch (err) {
+        setLeaderboard(null);
         setLeaderboardError(
           err instanceof Error
             ? err.message
@@ -1044,14 +1114,36 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
   const handleManualBindReferral = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (bindingRef) return;
     if (!wallet && !user && !authToken) {
       openAuthModal();
       return;
     }
-    const cleanCode =
+    const cleanCode = normalizeReferralCodeValue(
       parseTelegramStartParam(bindCodeInput).referralCode ||
-      bindCodeInput.trim().toUpperCase().replace(/^REF_/i, '');
+        bindCodeInput.trim().toUpperCase().replace(/^REF_/i, '')
+    );
     if (!cleanCode) return;
+
+    const knownOwnCode =
+      wallet?.referralCode || webReferralSummary?.referralCode || user?.referralCode;
+    const ownerKey = wallet?.telegramId || tgWebApp?.initDataUnsafe?.user?.id || user?.uid;
+    if (isOwnReferralCode(cleanCode, ownerKey, knownOwnCode)) {
+      clearPendingReferralCode();
+      setBindCodeInput('');
+      const selfKey = `manual_self:${cleanCode}`;
+      if (!referralNoticeHandledRef.current.has(selfKey)) {
+        referralNoticeHandledRef.current.add(selfKey);
+        pushToast(
+          isId
+            ? 'Ini adalah kode referral milik akunmu sendiri.'
+            : 'This is your own referral code.',
+          'neutral'
+        );
+      }
+      return;
+    }
+
     setBindingRef(true);
     try {
       const res = await fetch('/api/referrals/bind', {
@@ -1077,6 +1169,22 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         if (shouldClearPendingReferralReason(data?.reason)) {
           clearPendingReferralCode();
         }
+        if (data?.reason === 'self_referral') {
+          rememberOwnReferralCode(cleanCode, ownerKey);
+          clearPendingReferralCode();
+          setBindCodeInput('');
+          const selfKey = `manual_self:${cleanCode}`;
+          if (!referralNoticeHandledRef.current.has(selfKey)) {
+            referralNoticeHandledRef.current.add(selfKey);
+            pushToast(
+              isId
+                ? 'Ini adalah kode referral milik akunmu sendiri.'
+                : 'This is your own referral code.',
+              'neutral'
+            );
+          }
+          return;
+        }
         throw new Error(
           data?.reason
             ? formatReferralBindReasonMessage(data.reason, isId)
@@ -1088,10 +1196,9 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       setBindCodeInput('');
       if (tgInitData) {
         const refreshedWallet = await fetchTelegramWallet(authToken).catch(async () => {
-          const startParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
           const authRes = await authenticateTelegramMiniApp(
             tgInitData,
-            startParam || undefined,
+            undefined,
             authToken
           );
           return authRes.wallet!;
@@ -1229,8 +1336,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   };
 
   const pendingUrlReferralCode = useMemo(
-    () => captureReferralCodeFromUrl() || getPendingReferralCode(),
-    []
+    () =>
+      captureReferralCodeFromUrl(
+        tgWebApp?.initDataUnsafe?.user?.id || user?.uid,
+        wallet?.referralCode || user?.referralCode
+      ) || getPendingReferralCode(),
+    [tgWebApp?.initDataUnsafe?.user?.id, user?.uid, user?.referralCode, wallet?.referralCode]
   );
   const telegramBotUrl = getTelegramMiniAppLink(
     wallet?.referralCode || pendingUrlReferralCode,
@@ -3177,111 +3288,133 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
           </div>
 
           {/* Top Leaderboard (All-Time / Weekly / Daily, WIB / UTC) */}
-          <section className="rounded-2xl border border-violet-500/30 bg-gradient-to-br from-[#160D2B] via-[#120B24] to-[#0D071B] p-5 space-y-4 font-sans select-none">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-amber-300" />
-                  <span>{isId ? 'Top Leaderboard GRAM' : 'Top GRAM Leaderboard'}</span>
-                </h2>
-                <p className="text-[11px] text-violet-200/75 mt-0.5 tabular-nums">
-                  {isId
-                    ? `Peringkat perolehan Token GRAM & referral valid · Zona waktu ${leaderboard?.timeZoneLabel || 'WIB'}`
-                    : `Top GRAM earnings & valid referrals · Timezone ${leaderboard?.timeZoneLabel || 'UTC'}`}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {(
-                  [
-                    { id: 'all', label: isId ? 'Semua Waktu' : 'All-Time' },
-                    { id: 'weekly', label: isId ? 'Mingguan' : 'Weekly' },
-                    { id: 'daily', label: isId ? 'Harian' : 'Daily' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setLeaderboardPeriod(tab.id)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                      leaderboardPeriod === tab.id
-                        ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white border-amber-300/60 shadow-sm'
-                        : 'bg-[#1A1033] text-violet-200/80 border-violet-500/25 hover:border-violet-400/50'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {leaderboard?.currentUser && (
-              <div className="rounded-xl border border-amber-300/30 bg-gradient-to-r from-violet-950/80 via-[#1C1036] to-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="inline-flex items-center justify-center min-w-[34px] h-8 px-2 rounded-lg bg-amber-400/15 border border-amber-300/40 text-xs font-extrabold text-amber-200 tabular-nums">
-                    {leaderboard.currentUser.rank ? `#${leaderboard.currentUser.rank}` : '#—'}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white truncate">
-                      {isId ? 'Posisi Kamu Saat Ini' : 'Your Current Rank'} · {leaderboard.currentUser.maskedName}
-                    </p>
-                    <p className="text-[11px] text-violet-200/75 tabular-nums">
-                      {leaderboard.currentUser.rank
-                        ? leaderboard.currentUser.inTopTen
-                          ? isId
-                            ? `Masuk Top 10 dari ${leaderboard.totalRankedUsers} peserta`
-                            : `Inside Top 10 of ${leaderboard.totalRankedUsers} players`
-                          : isId
-                            ? `Peringkat #${leaderboard.currentUser.rank} dari ${leaderboard.totalRankedUsers} peserta`
-                            : `Ranked #${leaderboard.currentUser.rank} of ${leaderboard.totalRankedUsers} players`
-                        : isId
-                          ? 'Belum masuk peringkat — putar Spin atau undang teman!'
-                          : 'Not ranked yet — spin the wheel or invite friends!'}
+          {(() => {
+            const activeLeaderboard =
+              leaderboard && leaderboard.period === leaderboardPeriod ? leaderboard : null;
+            return (
+              <section className="rounded-2xl border border-violet-500/30 bg-gradient-to-br from-[#160D2B] via-[#120B24] to-[#0D071B] p-5 space-y-4 font-sans select-none">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-white flex items-center gap-2">
+                      <Crown className="w-4 h-4 text-amber-300" />
+                      <span>{isId ? 'Top Leaderboard GRAM' : 'Top GRAM Leaderboard'}</span>
+                    </h2>
+                    <p className="text-[11px] text-violet-200/75 mt-0.5 tabular-nums">
+                      {isId
+                        ? `Peringkat perolehan Token GRAM & referral valid · Zona waktu ${activeLeaderboard?.timeZoneLabel || 'WIB'}`
+                        : `Top GRAM earnings & valid referrals · Timezone ${activeLeaderboard?.timeZoneLabel || 'WIB'}`}
                     </p>
                   </div>
-                </div>
-                <div className="text-right tabular-nums">
-                  <p className="text-xs font-extrabold text-amber-200">
-                    {formatGramDisplay(leaderboard.currentUser.gramEarned)} GRAM
-                  </p>
-                  <p className="text-[11px] text-violet-200/75">
-                    {leaderboard.currentUser.validReferrals} {isId ? 'Ref Valid' : 'Valid Refs'}
-                  </p>
-                </div>
-              </div>
-            )}
 
-            {loadingLeaderboard && !leaderboard ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-xs text-violet-200/75">
-                <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
-                <span>{isId ? 'Memuat papan peringkat...' : 'Loading leaderboard...'}</span>
-              </div>
-            ) : leaderboardError ? (
-              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-4 text-center space-y-2">
-                <p className="text-xs text-rose-200">{leaderboardError}</p>
-                <button
-                  type="button"
-                  onClick={() => void loadLeaderboard(leaderboardPeriod)}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600/80 text-white text-[11px] font-bold hover:bg-violet-500"
-                >
-                  {isId ? 'Coba Muat Ulang' : 'Retry'}
-                </button>
-              </div>
-            ) : !leaderboard || leaderboard.entries.length === 0 ? (
-              <div className="rounded-xl border border-violet-500/20 bg-[#1A1033]/70 px-4 py-8 text-center space-y-2">
-                <Trophy className="w-7 h-7 text-amber-300/60 mx-auto" />
-                <p className="text-xs font-bold text-white">
-                  {isId ? 'Belum Ada Peringkat Pada Periode Ini' : 'No Rankings Yet for This Period'}
-                </p>
-                <p className="text-[11px] text-violet-200/70 max-w-sm mx-auto">
-                  {isId
-                    ? 'Putar Roda Spin atau selesaikan referral 15 menit untuk menjadi juara #1 di LayarDrama.'
-                    : 'Spin the wheel or complete 15-minute valid referrals to claim the #1 spot on LayarDrama.'}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {leaderboard.entries.map((entry) => {
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: isId ? 'Semua Waktu' : 'All-Time' },
+                        { id: 'weekly', label: isId ? 'Mingguan' : 'Weekly' },
+                        { id: 'daily', label: isId ? 'Harian' : 'Daily' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setLeaderboardPeriod(tab.id)}
+                        className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                          leaderboardPeriod === tab.id
+                            ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white border-amber-300/60 shadow-sm'
+                            : 'bg-[#1A1033] text-violet-200/80 border-violet-500/25 hover:border-violet-400/50'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {activeLeaderboard?.currentUser && (
+                  <div className="rounded-xl border border-amber-300/30 bg-gradient-to-r from-violet-950/80 via-[#1C1036] to-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex items-center justify-center min-w-[34px] h-8 px-2 rounded-lg bg-amber-400/15 border border-amber-300/40 text-xs font-extrabold text-amber-200 tabular-nums">
+                        {activeLeaderboard.currentUser.rank
+                          ? `#${activeLeaderboard.currentUser.rank}`
+                          : '#—'}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {isId ? 'Posisi Kamu Saat Ini' : 'Your Current Rank'} ·{' '}
+                          {activeLeaderboard.currentUser.maskedName}
+                        </p>
+                        <p className="text-[11px] text-violet-200/75 tabular-nums">
+                          {activeLeaderboard.currentUser.rank
+                            ? activeLeaderboard.currentUser.inTopTen
+                              ? isId
+                                ? `Masuk Top 10 dari ${activeLeaderboard.totalRankedUsers} peserta`
+                                : `Inside Top 10 of ${activeLeaderboard.totalRankedUsers} players`
+                              : isId
+                                ? `Peringkat #${activeLeaderboard.currentUser.rank} dari ${activeLeaderboard.totalRankedUsers} peserta`
+                                : `Ranked #${activeLeaderboard.currentUser.rank} of ${activeLeaderboard.totalRankedUsers} players`
+                            : isId
+                              ? 'Belum masuk peringkat — putar Spin atau undang teman!'
+                              : 'Not ranked yet — spin the wheel or invite friends!'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <p className="text-xs font-extrabold text-amber-200">
+                        {formatGramDisplay(activeLeaderboard.currentUser.gramEarned)} GRAM
+                      </p>
+                      <p className="text-[11px] text-violet-200/75">
+                        {activeLeaderboard.currentUser.validReferrals}{' '}
+                        {isId ? 'Ref Valid' : 'Valid Refs'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {!inTelegramApp ? (
+                  <div className="rounded-xl border border-violet-500/20 bg-[#1A1033]/70 px-4 py-6 text-center space-y-1.5">
+                    <Trophy className="w-6 h-6 text-amber-300/70 mx-auto" />
+                    <p className="text-xs font-bold text-white">
+                      {isId
+                        ? 'Papan peringkat tersedia di Telegram Mini App'
+                        : 'Leaderboard is available inside Telegram Mini App'}
+                    </p>
+                    <p className="text-[11px] text-violet-200/70">
+                      {isId
+                        ? 'Buka melalui bot Telegram LayarDrama untuk melihat peringkat Top 10 GRAM.'
+                        : 'Open via LayarDrama Telegram bot to view live Top 10 GRAM rankings.'}
+                    </p>
+                  </div>
+                ) : loadingLeaderboard && !activeLeaderboard ? (
+                  <div className="flex items-center justify-center gap-2 py-8 text-xs text-violet-200/75">
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                    <span>{isId ? 'Memuat papan peringkat...' : 'Loading leaderboard...'}</span>
+                  </div>
+                ) : leaderboardError ? (
+                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-4 text-center space-y-2">
+                    <p className="text-xs text-rose-200">{leaderboardError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void loadLeaderboard(leaderboardPeriod)}
+                      className="px-3 py-1.5 rounded-lg bg-violet-600/80 text-white text-[11px] font-bold hover:bg-violet-500"
+                    >
+                      {isId ? 'Coba Lagi' : 'Try Again'}
+                    </button>
+                  </div>
+                ) : !activeLeaderboard || activeLeaderboard.entries.length === 0 ? (
+                  <div className="rounded-xl border border-violet-500/20 bg-[#1A1033]/70 px-4 py-8 text-center space-y-2">
+                    <Trophy className="w-7 h-7 text-amber-300/60 mx-auto" />
+                    <p className="text-xs font-bold text-white">
+                      {isId ? 'Belum ada peserta' : 'No participants yet'}
+                    </p>
+                    <p className="text-[11px] text-violet-200/70 max-w-sm mx-auto">
+                      {isId
+                        ? 'Putar Roda Spin atau selesaikan referral 15 menit untuk menjadi juara #1 di LayarDrama.'
+                        : 'Spin the wheel or complete 15-minute valid referrals to claim the #1 spot on LayarDrama.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {activeLeaderboard.entries.map((entry) => {
                   const isTop1 = entry.rank === 1;
                   const isTop2 = entry.rank === 2;
                   const isTop3 = entry.rank === 3;
@@ -3346,11 +3479,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                         </p>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                    );
+                  })}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
         </div>
       )}
 
