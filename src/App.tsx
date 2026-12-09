@@ -102,6 +102,7 @@ import {
   getLocalizedSubMenuLabel,
   normalizeLanguageCode,
   readLanguageFromClientCookies,
+  withLanguageUrlPrefix,
 } from './i18n/helpers';
 import {
   getProviderRouteSlug,
@@ -621,12 +622,53 @@ function safeDecodeURIComponent(value: string): string {
   }
 }
 
+// Phase 1 i18n: English pages live under /en/..., but the SPA router is
+// language-agnostic, so routing always reads the path with the prefix
+// stripped. History navigation re-adds the prefix when on an /en/ page.
+function getAppPathname(): string {
+  if (typeof window === 'undefined') return '/';
+  const raw = window.location.pathname || '/';
+  return raw.replace(/^\/en(?=\/|$)/i, '') || '/';
+}
+
+function getAppLangPrefix(): string {
+  if (typeof window === 'undefined') return '';
+  return /^\/en(?=\/|$)/i.test(window.location.pathname || '') ? '/en' : '';
+}
+
+function withAppLangPrefix(path: string): string {
+  const prefix = getAppLangPrefix();
+  if (!prefix) return path;
+  if (!path || path === '/') return '/en/';
+  const queryIndex = path.search(/[?#]/);
+  const pathOnly = queryIndex === -1 ? path : path.slice(0, queryIndex);
+  const suffix = queryIndex === -1 ? '' : path.slice(queryIndex);
+  const clean = pathOnly.startsWith('/') ? pathOnly : `/${pathOnly}`;
+  return `/en${clean}${suffix}`;
+}
+
+function pushAppHistoryState(data: unknown, _unused: string, url?: string | null): void {
+  window.history.pushState(
+    data,
+    _unused,
+    url == null ? undefined : withAppLangPrefix(url)
+  );
+}
+
+function replaceAppHistoryState(data: unknown, _unused: string, url?: string | null): void {
+  window.history.replaceState(
+    data,
+    _unused,
+    url == null ? undefined : withAppLangPrefix(url)
+  );
+}
+
 function parseProviderRouteFromLocation(): {
   provider?: ProviderName;
   invalidSlug?: string;
 } | null {
   if (typeof window === 'undefined') return null;
-  const match = window.location.pathname.match(/^\/provider\/([^/]+)\/?$/i);
+  const match = getAppPathname().match(/^\/provider\/([^/]+)\/?$/i);
   if (!match) return null;
   const rawSlug = safeDecodeURIComponent(match[1]).trim();
   if (!rawSlug) return null;
@@ -652,7 +694,7 @@ function readPersistedProviderFilter(): ProviderId {
 
 function parseTabFromLocation(): NavTab {
   if (typeof window === 'undefined') return 'home';
-  const p = window.location.pathname.toLowerCase();
+  const p = getAppPathname().toLowerCase();
   if (p === '/tg' || p.startsWith('/tg/') || p === '/telegram') {
     return 'tg';
   }
@@ -735,10 +777,10 @@ function isInitialSsrNotFoundForCurrentPath(): boolean {
   try {
     return (
       decodeURIComponent(nfPath).toLowerCase() ===
-      decodeURIComponent(window.location.pathname).toLowerCase()
+      decodeURIComponent(getAppPathname()).toLowerCase()
     );
   } catch {
-    return nfPath.toLowerCase() === window.location.pathname.toLowerCase();
+    return nfPath.toLowerCase() === getAppPathname().toLowerCase();
   }
 }
 
@@ -785,7 +827,7 @@ function parseDramaRouteFromLocation(): {
   const queryDramaId = readDeepLinkBookId(params);
 
   // Primary route: /<provider>/detail/<slug> or /<provider>/watch/<slug>(/<ep>)
-  const scopedRouteMatch = window.location.pathname.match(
+  const scopedRouteMatch = getAppPathname().match(
     /^\/([a-z0-9_]+)\/(detail|watch)\/([^/]+)(?:\/(\d+))?/i
   );
   if (scopedRouteMatch && isKnownProviderRouteSlug(scopedRouteMatch[1])) {
@@ -951,7 +993,7 @@ function parseDramaRouteFromLocation(): {
   }
 
   // Legacy fallback: /movie/{slug}
-  const movieMatch = window.location.pathname.match(/^\/movie\/([^/]+)/i);
+  const movieMatch = getAppPathname().match(/^\/movie\/([^/]+)/i);
   if (movieMatch) {
     const slug = safeDecodeURIComponent(movieMatch[1]).toLowerCase();
     const queryEp = Number(params.get('ep'));
@@ -1020,7 +1062,7 @@ function parseDramaRouteFromLocation(): {
   }
 
   // Match /drama/{provider}/{bookId}/{slug} or clean /drama/{slug}
-  const legacyProvMatch = window.location.pathname.match(
+  const legacyProvMatch = getAppPathname().match(
     /^\/drama\/([a-z0-9_]+)\/([^/]+)/i
   );
   const providerMatch =
@@ -1055,7 +1097,7 @@ function parseDramaRouteFromLocation(): {
     };
   }
 
-  const slugOrIdMatch = window.location.pathname.match(/^\/drama\/([^/]+)/);
+  const slugOrIdMatch = getAppPathname().match(/^\/drama\/([^/]+)/);
   if (slugOrIdMatch) {
     const segment = safeDecodeURIComponent(slugOrIdMatch[1]);
     const normSegment = segment.toLowerCase();
@@ -1155,7 +1197,7 @@ function parseDramaRouteFromLocation(): {
   }
 
   // Telegram Mini App deep link (?startapp=<provider>_<slug-drama> or tgWebAppStartParam / initDataUnsafe.start_param)
-  const lowerPath = window.location.pathname.toLowerCase();
+  const lowerPath = getAppPathname().toLowerCase();
   const isTgTabPath =
     lowerPath === '/tg' || lowerPath.startsWith('/tg/') || lowerPath === '/telegram';
   if (!isTgTabPath) {
@@ -1234,7 +1276,7 @@ function parseSeoLandingFromPath(pathname: string): SeoLandingRouteState | null 
 function parseSeoLandingFromLocation(): SeoLandingRouteState | null {
   if (typeof window === 'undefined') return null;
   try {
-    return parseSeoLandingFromPath(window.location.pathname);
+    return parseSeoLandingFromPath(getAppPathname());
   } catch {
     return null;
   }
@@ -1442,7 +1484,7 @@ export default function App() {
       try {
         return (
           typeof window !== 'undefined' &&
-          window.location.pathname.toLowerCase() === '/search'
+          getAppPathname().toLowerCase() === '/search'
         );
       } catch {
         return false;
@@ -1602,7 +1644,7 @@ export default function App() {
       if (typeof window === 'undefined') return null;
       const ep = Number(new URLSearchParams(window.location.search).get('ep'));
       if (Number.isFinite(ep) && ep >= 1) return Math.floor(ep);
-      const watchMatch = window.location.pathname.match(
+      const watchMatch = getAppPathname().match(
         /^\/([a-z0-9_]+)\/watch\/[^/]+(?:\/(\d+))?/i
       );
       if (watchMatch && isKnownProviderRouteSlug(watchMatch[1])) {
@@ -1670,7 +1712,7 @@ export default function App() {
         handledTgStartParamRef.current = rawStart;
         captureReferralCodeFromUrl();
         const parsedStart = parseTelegramStartParam(rawStart);
-        const lowerPath = window.location.pathname.toLowerCase();
+        const lowerPath = getAppPathname().toLowerCase();
         const isTgTabPath =
           lowerPath === '/tg' || lowerPath.startsWith('/tg/') || lowerPath === '/telegram';
 
@@ -1762,7 +1804,7 @@ export default function App() {
       isTelegramMiniAppContext() ||
       isBotOrAutomatedBrowser(window.navigator?.userAgent) ||
       isCrawlerUserAgent(window.navigator?.userAgent) ||
-      /^(?:\/tg\b|.*\/watch\/)/i.test(window.location.pathname) ||
+      /^(?:\/tg\b|.*\/watch\/)/i.test(getAppPathname()) ||
       /[?&]watch=/i.test(window.location.search) ||
       hasActiveTelegramJoinSuppression()
     ) {
@@ -2761,7 +2803,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       const isSearchPath =
-        window.location.pathname.toLowerCase() === '/search';
+        getAppPathname().toLowerCase() === '/search';
       const parsed = parseDramaRouteFromLocation();
       const parsedLanding = parseSeoLandingFromLocation();
       const parsedTab = parseTabFromLocation();
@@ -2798,8 +2840,8 @@ export default function App() {
     setInvalidProviderSlug(null);
     setSelectedProvider('All');
     setActiveTab('providers');
-    if (window.location.pathname !== '/providers' || window.location.search) {
-      window.history.pushState({ tab: 'providers' }, '', '/providers');
+    if (getAppPathname() !== '/providers' || window.location.search) {
+      pushAppHistoryState({ tab: 'providers' }, '', '/providers');
     }
     syncSectionDocumentSeo('providers', language);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2819,8 +2861,8 @@ export default function App() {
       setInvalidProviderSlug(null);
       setSelectedProvider(provider);
       setActiveTab('providers');
-      if (window.location.pathname !== targetPath || window.location.search) {
-        window.history.pushState(
+      if (getAppPathname() !== targetPath || window.location.search) {
+        pushAppHistoryState(
           { tab: 'providers', provider },
           '',
           targetPath
@@ -2849,8 +2891,8 @@ export default function App() {
       setActiveTab(tab);
       setGridPage(1);
       const nextPath = getTabPath(tab);
-      if (window.location.pathname !== nextPath || window.location.search) {
-        window.history.pushState({ tab }, '', nextPath);
+      if (getAppPathname() !== nextPath || window.location.search) {
+        pushAppHistoryState({ tab }, '', nextPath);
       }
       syncSectionDocumentSeo(tab, language, 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2862,19 +2904,19 @@ export default function App() {
     setProviderHubOpen(false);
     closeAuthModal();
     setSearchModalOpen(true);
-    if (window.location.pathname.toLowerCase() !== '/search') {
-      window.history.pushState({ search: true }, '', '/search');
+    if (getAppPathname().toLowerCase() !== '/search') {
+      pushAppHistoryState({ search: true }, '', '/search');
     }
   }, [closeAuthModal]);
 
   const handleCloseSearch = useCallback(() => {
     setSearchModalOpen(false);
-    if (window.location.pathname.toLowerCase() === '/search') {
+    if (getAppPathname().toLowerCase() === '/search') {
       const targetPath =
         activeTab === 'providers' && selectedProvider !== 'All'
           ? `/provider/${getProviderRouteSlug(selectedProvider)}`
           : getTabPath(activeTab);
-      window.history.replaceState({ tab: activeTab }, '', targetPath);
+      replaceAppHistoryState({ tab: activeTab }, '', targetPath);
       if (activeTab === 'providers' && selectedProvider !== 'All') {
         syncProviderDocumentSeo(selectedProvider, language);
       } else {
@@ -2886,12 +2928,12 @@ export default function App() {
   const handleOpenProviderHub = useCallback(() => {
     setSearchModalOpen(false);
     closeAuthModal();
-    if (window.location.pathname.toLowerCase() === '/search') {
+    if (getAppPathname().toLowerCase() === '/search') {
       const targetPath =
         activeTab === 'providers' && selectedProvider !== 'All'
           ? `/provider/${getProviderRouteSlug(selectedProvider)}`
           : getTabPath(activeTab);
-      window.history.replaceState({ tab: activeTab }, '', targetPath);
+      replaceAppHistoryState({ tab: activeTab }, '', targetPath);
     }
     setProviderHubOpen(true);
   }, [activeTab, selectedProvider, closeAuthModal]);
@@ -2899,12 +2941,12 @@ export default function App() {
   const handleOpenLoginMenu = useCallback(() => {
     setSearchModalOpen(false);
     setProviderHubOpen(false);
-    if (window.location.pathname.toLowerCase() === '/search') {
+    if (getAppPathname().toLowerCase() === '/search') {
       const targetPath =
         activeTab === 'providers' && selectedProvider !== 'All'
           ? `/provider/${getProviderRouteSlug(selectedProvider)}`
           : getTabPath(activeTab);
-      window.history.replaceState({ tab: activeTab }, '', targetPath);
+      replaceAppHistoryState({ tab: activeTab }, '', targetPath);
     }
     openAuthModal();
   }, [activeTab, selectedProvider, openAuthModal]);
@@ -2913,9 +2955,9 @@ export default function App() {
     const normalized = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
     const parsed = parseSeoLandingFromPath(normalized);
     if (!parsed) return;
-    const currentFull = `${window.location.pathname}${window.location.search}`;
+    const currentFull = `${getAppPathname()}${window.location.search}`;
     if (currentFull !== normalized) {
-      window.history.pushState({ seoLanding: parsed }, '', normalized);
+      pushAppHistoryState({ seoLanding: parsed }, '', normalized);
     }
     setSearchModalOpen(false);
     setProviderHubOpen(false);
@@ -2973,7 +3015,7 @@ export default function App() {
           setActiveTab('providers');
           setSelectedProvider('All');
           setInvalidProviderSlug(rawSlug);
-          window.history.pushState({}, '', normalized);
+          pushAppHistoryState({}, '', normalized);
         }
         return;
       }
@@ -3015,8 +3057,8 @@ export default function App() {
           setActiveTab('providers');
           setSelectedProvider(matched);
           setGridPage(requestedPage);
-          if (`${window.location.pathname}${window.location.search}` !== targetProvPath) {
-            window.history.pushState({ tab: 'providers', provider: matched, page: requestedPage }, '', targetProvPath);
+          if (`${getAppPathname()}${window.location.search}` !== targetProvPath) {
+            pushAppHistoryState({ tab: 'providers', provider: matched, page: requestedPage }, '', targetProvPath);
           }
           syncProviderDocumentSeo(matched, language, requestedPage);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3037,8 +3079,8 @@ export default function App() {
           setActiveTab('explore');
           setGridPage(requestedPage);
           const nextFull = `/explore?${queryString}`;
-          if (`${window.location.pathname}${window.location.search}` !== nextFull) {
-            window.history.pushState({ tab: 'explore' }, '', nextFull);
+          if (`${getAppPathname()}${window.location.search}` !== nextFull) {
+            pushAppHistoryState({ tab: 'explore' }, '', nextFull);
           }
           syncSectionDocumentSeo('explore', language, requestedPage);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3061,8 +3103,8 @@ export default function App() {
           setActiveTab('movies');
           setGridPage(requestedPage);
           const nextUrl = `/movies?page=${requestedPage}`;
-          if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-            window.history.pushState({ tab: 'movies', page: requestedPage }, '', nextUrl);
+          if (`${getAppPathname()}${window.location.search}` !== nextUrl) {
+            pushAppHistoryState({ tab: 'movies', page: requestedPage }, '', nextUrl);
           }
           syncSectionDocumentSeo('movies', language, requestedPage);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3091,8 +3133,8 @@ export default function App() {
           setActiveTab(targetTab);
           setGridPage(requestedPage);
           const nextUrl = `${lowerPathOnly}?page=${requestedPage}`;
-          if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-            window.history.pushState({ tab: targetTab, page: requestedPage }, '', nextUrl);
+          if (`${getAppPathname()}${window.location.search}` !== nextUrl) {
+            pushAppHistoryState({ tab: targetTab, page: requestedPage }, '', nextUrl);
           }
           syncSectionDocumentSeo(targetTab, language, requestedPage);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3137,8 +3179,8 @@ export default function App() {
       drama.provider,
       resolvedSlug
     );
-    if (window.location.pathname !== path || window.location.search) {
-      window.history.pushState(
+    if (getAppPathname() !== path || window.location.search) {
+      pushAppHistoryState(
         {
           bookId: drama.bookId,
           provider: drama.provider,
@@ -3148,7 +3190,7 @@ export default function App() {
         path
       );
     } else {
-      window.history.replaceState(
+      replaceAppHistoryState(
         {
           bookId: drama.bookId,
           provider: drama.provider,
@@ -3177,8 +3219,8 @@ export default function App() {
       activeTab === 'providers' && selectedProvider !== 'All'
         ? `/provider/${getProviderRouteSlug(selectedProvider)}`
         : getTabPath(activeTab);
-    if (window.location.pathname !== targetPath || window.location.search) {
-      window.history.pushState({}, '', targetPath);
+    if (getAppPathname() !== targetPath || window.location.search) {
+      pushAppHistoryState({}, '', targetPath);
     }
     setActiveDramaRoute(null);
     setActiveSeoLanding(null);
@@ -3201,13 +3243,13 @@ export default function App() {
 
   const closeSeoLandingRoute = useCallback(() => {
     setActiveSeoLanding(null);
-    const curPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    const curPath = getAppPathname().replace(/\/+$/, '').toLowerCase();
     const curSlug = curPath.replace(/^\//, '');
     if (
-      /^\/(genre|category|tag|sub-menu)\//i.test(window.location.pathname) ||
+      /^\/(genre|category|tag|sub-menu)\//i.test(getAppPathname()) ||
       KEYWORD_SUBMENU_SLUG_SET.has(curSlug)
     ) {
-      window.history.pushState({}, '', '/');
+      pushAppHistoryState({}, '', '/');
     }
     syncHomeDocumentSeo(language);
   }, [language]);
@@ -3218,6 +3260,15 @@ export default function App() {
       pref?: LanguagePreference,
       options?: { silent?: boolean }
     ) => {
+      if (pref !== 'auto' && (nextLang === 'en' || nextLang === 'id')) {
+        const target =
+          withLanguageUrlPrefix(window.location.pathname, nextLang) +
+          window.location.search;
+        if (target !== `${window.location.pathname}${window.location.search}`) {
+          window.location.assign(target);
+          return;
+        }
+      }
       if (pref !== 'auto') {
         setLanguageState(nextLang);
       }
@@ -3308,8 +3359,8 @@ export default function App() {
           window.history.state && typeof window.history.state === 'object'
             ? (window.history.state as Record<string, unknown>)
             : {};
-        if (`${window.location.pathname}${window.location.search}` !== watchPath) {
-          window.history.pushState(
+        if (`${getAppPathname()}${window.location.search}` !== watchPath) {
+          pushAppHistoryState(
             {
               ...prevState,
               bookId: drama.bookId,
@@ -6058,7 +6109,7 @@ export default function App() {
                         const goToSectionPage = (nextP: number) => {
                           const safeP = Math.max(1, Math.floor(nextP));
                           const nextPath = pageUrlFor(safeP);
-                          window.history.pushState({ tab: activeTab, page: safeP }, '', nextPath);
+                          pushAppHistoryState({ tab: activeTab, page: safeP }, '', nextPath);
                           setGridPage(safeP);
                           syncSectionDocumentSeo(activeTab, language, safeP, activeGridInfo.hasMore);
                           if (safeP > 1 && activeGridInfo.hasMore && activeGridInfo.onLoadMore) {
@@ -6336,8 +6387,8 @@ export default function App() {
                     activeDramaRoute.drama.provider,
                     activeDramaRoute.drama.slug
                   );
-                  if (`${window.location.pathname}${window.location.search}` !== detailPath) {
-                    window.history.replaceState(window.history.state, '', detailPath);
+                  if (`${getAppPathname()}${window.location.search}` !== detailPath) {
+                    replaceAppHistoryState(window.history.state, '', detailPath);
                   }
                   syncDramaDocumentSeo(
                     activeDramaRoute.drama,
@@ -6347,7 +6398,7 @@ export default function App() {
                 } else if (
                   activeDrama &&
                   /^\/(?:[a-z0-9_]+\/(?:detail|watch)\/|drama\/|movie\/)/i.test(
-                    window.location.pathname
+                    getAppPathname()
                   )
                 ) {
                   const fallbackTarget = searchModalOpen
@@ -6355,7 +6406,7 @@ export default function App() {
                     : activeTab === 'providers' && selectedProvider !== 'All'
                     ? `/provider/${getProviderRouteSlug(selectedProvider)}`
                     : getTabPath(activeTab);
-                  window.history.replaceState({ tab: activeTab }, '', fallbackTarget);
+                  replaceAppHistoryState({ tab: activeTab }, '', fallbackTarget);
                   if (activeTab === 'providers' && selectedProvider !== 'All') {
                     syncProviderDocumentSeo(selectedProvider, language);
                   } else {
@@ -6366,10 +6417,10 @@ export default function App() {
                     window.location.search.includes('drama=') ||
                     window.location.search.includes('ep=')
                   ) {
-                    window.history.replaceState(
+                    replaceAppHistoryState(
                       window.history.state,
                       '',
-                      window.location.pathname || '/'
+                      getAppPathname() || '/'
                     );
                   }
                   if (activeTab === 'providers' && selectedProvider !== 'All') {
@@ -6435,8 +6486,8 @@ export default function App() {
                     activeDramaRoute.drama.provider,
                     activeDramaRoute.drama.slug
                   );
-                  if (`${window.location.pathname}${window.location.search}` !== detailPath) {
-                    window.history.replaceState(window.history.state, '', detailPath);
+                  if (`${getAppPathname()}${window.location.search}` !== detailPath) {
+                    replaceAppHistoryState(window.history.state, '', detailPath);
                   }
                   syncDramaDocumentSeo(
                     activeDramaRoute.drama,
@@ -6446,7 +6497,7 @@ export default function App() {
                 } else if (
                   activeDrama &&
                   /^\/(?:[a-z0-9_]+\/(?:detail|watch)\/|drama\/|movie\/)/i.test(
-                    window.location.pathname
+                    getAppPathname()
                   )
                 ) {
                   const fallbackTarget = searchModalOpen
@@ -6454,7 +6505,7 @@ export default function App() {
                     : activeTab === 'providers' && selectedProvider !== 'All'
                     ? `/provider/${getProviderRouteSlug(selectedProvider)}`
                     : getTabPath(activeTab);
-                  window.history.replaceState({ tab: activeTab }, '', fallbackTarget);
+                  replaceAppHistoryState({ tab: activeTab }, '', fallbackTarget);
                   if (activeTab === 'providers' && selectedProvider !== 'All') {
                     syncProviderDocumentSeo(selectedProvider, language);
                   } else {
@@ -6465,10 +6516,10 @@ export default function App() {
                     window.location.search.includes('drama=') ||
                     window.location.search.includes('ep=')
                   ) {
-                    window.history.replaceState(
+                    replaceAppHistoryState(
                       window.history.state,
                       '',
-                      window.location.pathname || '/'
+                      getAppPathname() || '/'
                     );
                   }
                   if (activeTab === 'providers' && selectedProvider !== 'All') {

@@ -200,11 +200,13 @@ import {
   formatProviderDisplayName,
   generateMetadata,
   getDictionary,
+  buildLanguageAlternateUrls,
   getHtmlLangTag,
   getLocalizedSubMenuLabel,
   getOgLocaleTag,
   normalizeLanguageCode,
   parseCookieHeaderLanguage,
+  stripLanguageUrlPrefix,
   stripLeadingWatchPrefix,
 } from './src/i18n/helpers.ts';
 import {
@@ -2643,8 +2645,50 @@ function applyHtmlLangTag(html: string, lang: LanguageCode): string {
   return html.replace(/<html\b/i, `<html lang="${escapeHtmlAttr(htmlLang)}"`);
 }
 
-function buildHreflangLinksHtml(_canonicalUrl: string): string {
-  return '';
+function buildHreflangLinksHtml(canonicalUrl: string): string {
+  if (!canonicalUrl) return '';
+  try {
+    const alternates = buildLanguageAlternateUrls(canonicalUrl);
+    return [
+      `<link rel="alternate" hreflang="id" href="${escapeHtmlAttr(alternates.id)}" />`,
+      `<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(alternates.en)}" />`,
+      `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(alternates['x-default'])}" />`,
+    ].join('\n    ');
+  } catch {
+    return '';
+  }
+}
+
+// Phase 1 i18n: rewrite same-origin <a href> links on English pages to their
+// /en/ equivalents so visitors stay in the English version while browsing.
+function localizeEnglishAnchorHrefs(html: string): string {
+  const blockedFirstSegments = new Set([
+    'api', 'watch', 'tg', 'telegram', 'spin', 'referral', 'search', 'login',
+    'auth', 'admin', 'account', 'dashboard', 'watchlist', 'embed',
+    '_serverFn', 'sitemaps', 'en',
+  ]);
+  return html.replace(
+    /(<a\b[^>]*?\bhref=")([^"]+)("[^>]*>)/gi,
+    (whole, pre: string, href: string, post: string) => {
+      if (!href.startsWith('/') && !href.startsWith('https://layar-drama.xyz')) {
+        return whole;
+      }
+      let url: URL;
+      try {
+        url = new URL(href, DEFAULT_SITE_ORIGIN);
+      } catch {
+        return whole;
+      }
+      if (url.origin !== DEFAULT_SITE_ORIGIN) return whole;
+      const path = url.pathname;
+      if (!path || path === '/') return `${pre}/en/${url.search}${url.hash}${post}`;
+      const first = path.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
+      if (blockedFirstSegments.has(first)) return whole;
+      const last = path.split('/').filter(Boolean).pop() ?? '';
+      if (/\.[a-z0-9]+$/i.test(last)) return whole;
+      return `${pre}/en${path}${url.search}${url.hash}${post}`;
+    }
+  );
 }
 
 function stripStaticSeoHeadTags(html: string): string {
@@ -2900,7 +2944,8 @@ function injectDramaSeoIntoHtml(
         });
   const encodedSlug = encodeURIComponent(slug);
   const provSlug = getProviderRouteSlug(drama.provider);
-  const canonicalPath = `/${provSlug}/detail/${encodedSlug}`;
+  const effectiveLangEarly = explicitQueryLang ?? _ssrLang;
+  const canonicalPath = `${effectiveLangEarly === 'en' ? '/en' : ''}/${provSlug}/detail/${encodedSlug}`;
   const canonicalUrlHint = `${brandOrigin}${canonicalPath}`;
   const watchPath = `/${provSlug}/watch/${encodedSlug}${safeEp > 1 ? `?ep=${safeEp}` : ''}`;
   const verifiedEpCount =
@@ -3064,6 +3109,7 @@ function injectDramaSeoIntoHtml(
     <meta name="keywords" content="${escapeHtmlAttr(keywords)}" />
     <meta name="robots" content="${isWatchRoute ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}" />
     <link rel="canonical" href="${escapeHtmlAttr(pageCanonicalUrl)}" />
+${isWatchRoute ? '' : buildHreflangLinksHtml(pageCanonicalUrl)}
     <meta property="og:type" content="${ogType}" />
     <meta property="og:site_name" content="LayarDrama" />
     <meta property="og:locale" content="${escapeHtmlAttr(meta.ogLocale)}" />
@@ -3619,7 +3665,8 @@ function injectMovieSeoIntoHtml(
     .trim()
     .toLowerCase();
   const encodedMovieSlug = encodeURIComponent(movieSlug);
-  const canonicalPath = `/movie/detail/${encodedMovieSlug}`;
+  const effectiveLangEarly = explicitQueryLang ?? _ssrLang;
+  const canonicalPath = `${effectiveLangEarly === 'en' ? '/en' : ''}/movie/detail/${encodedMovieSlug}`;
   const canonicalUrlHint = `${brandOrigin}${canonicalPath}`;
   const isSeries = movie.type === 'series' && episodes.length > 1;
   const isSingleFilm = movie.type !== 'series' && episodes.length <= 1;
@@ -3800,6 +3847,7 @@ function injectMovieSeoIntoHtml(
     <meta name="keywords" content="${escapeHtmlAttr(keywords)}" />
     <meta name="robots" content="${isWatchRoute ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}" />
     <link rel="canonical" href="${escapeHtmlAttr(pageCanonicalUrl)}" />
+${isWatchRoute ? '' : buildHreflangLinksHtml(pageCanonicalUrl)}
     <meta property="og:type" content="${ogType}" />
     <meta property="og:site_name" content="LayarDrama" />
     <meta property="og:locale" content="${escapeHtmlAttr(meta.ogLocale)}" />
@@ -4932,7 +4980,7 @@ function injectPageMetadataIntoHtml(
     }
     <meta name="robots" content="${isPrivatePage ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}" />
     <link rel="canonical" href="${escapeHtmlAttr(meta.canonicalUrl)}" />
-${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonicalUrl)}
+${prevNextHead ? `${prevNextHead}\n` : ''}${isPrivatePage ? '' : buildHreflangLinksHtml(meta.canonicalUrl)}
     <meta property="og:site_name" content="LayarDrama" />
     <meta property="og:locale" content="${escapeHtmlAttr(meta.ogLocale)}" />
     <meta property="og:type" content="${meta.openGraph.type}" />
@@ -5796,6 +5844,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Disallow: /*?q=*',
           'Disallow: /*&q=*',
           '',
+          `Sitemap: ${siteOrigin}/sitemaps/en.xml`,
           `Sitemap: ${siteOrigin}/sitemap.xml`,
           '',
         ].join('\n')
@@ -11613,20 +11662,38 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     try {
       if (res.headersSent || res.writableEnded) return;
       const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
-      const cleanPath =
+      // Phase 1 i18n: /en/* renders the English version of the same route.
+      // publicCleanPath keeps the prefix (canonical/hreflang); cleanPath is
+      // stripped so all existing routing works unchanged. Indonesian URLs
+      // are untouched.
+      const publicCleanPath =
         collapsedReqPath.length > 1
           ? collapsedReqPath.replace(/\/+$/, '') || '/'
           : collapsedReqPath;
-      const lowerCleanPath = cleanPath.toLowerCase();
+      const isEnglishRoute = /^\/en(\/|$)/i.test(publicCleanPath);
+      let cleanPath = isEnglishRoute
+        ? stripLanguageUrlPrefix(publicCleanPath).path
+        : publicCleanPath;
+      let lowerCleanPath = cleanPath.toLowerCase();
 
       const origin = resolveOrigin(req);
-      const {
+      let {
         lang: ssrLang,
         pref: ssrLangPref,
         queryLang: ssrQueryLang,
         countryCode: ssrGeoCountry,
         geoSource: ssrGeoSource,
       } = await resolveRequestLanguageWithGeo(req);
+      if (isEnglishRoute) {
+        // /en/* always renders English, regardless of cookie/geo/query.
+        ssrLang = 'en';
+        ssrLangPref = 'en';
+        ssrQueryLang = 'en';
+        res.setHeader('Set-Cookie', [
+          'ld_lang=en; Path=/; Max-Age=31536000; SameSite=Lax',
+          'ld_lang_pref=en; Path=/; Max-Age=31536000; SameSite=Lax',
+        ]);
+      }
       if (res.headersSent || res.writableEnded) return;
 
       const ssrCacheEligible =
@@ -12099,7 +12166,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               routeProvSlug !== canonicalProvSlug ||
               segment.trim().toLowerCase() !== finalSlug
             ) {
-              const targetPath = `/${canonicalProvSlug}/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
+              const targetPath = `${isEnglishRoute ? '/en' : ''}/${canonicalProvSlug}/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
               return {
                 redirect: {
                   status: 301,
@@ -12660,7 +12727,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           html = injectProgrammaticSeoIntoHtml(
             html,
             origin,
-            landing,
+            isEnglishRoute
+              ? { ...landing, canonicalPath: `/en${landing.canonicalPath}` }
+              : landing,
             filtered.items,
             ssrLang,
             pageParam,
@@ -12737,7 +12806,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             html,
             origin,
             matchedProv,
-            `/provider/${canonicalSlug}`,
+            `${isEnglishRoute ? '/en' : ''}/provider/${canonicalSlug}`,
             ssrLang,
             filtered.items,
             pageParam,
@@ -13125,7 +13194,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
                 page: pageParam,
                 total: Math.max(sectionTotal, sectionItems.length),
                 pageSize: SSR_CATALOG_PAGE_SIZE,
-                basePath: cleanPath,
+                basePath: publicCleanPath,
               }
             : undefined;
 
@@ -13133,7 +13202,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           html,
           origin,
           sectionPage,
-          cleanPath,
+          publicCleanPath,
           ssrLang,
           undefined,
           sectionItems,
@@ -13348,7 +13417,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           html,
           origin,
           'home',
-          '/',
+          isEnglishRoute ? '/en' : '/',
           ssrLang,
           homeFeatured,
           undefined,
@@ -13476,6 +13545,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const gscVerificationToken = getGoogleSiteVerificationToken();
       if (gscVerificationToken) {
         html = injectGoogleSiteVerificationMeta(html, gscVerificationToken);
+      }
+
+      if (isEnglishRoute && ssrHttpStatus === 200 && !isNotFoundResponse && !isPrivateResponse && !isWatchSsrResponse) {
+        html = localizeEnglishAnchorHrefs(html);
       }
 
       const isNoindexResponse = isNotFoundResponse || isPrivateResponse || isWatchSsrResponse;

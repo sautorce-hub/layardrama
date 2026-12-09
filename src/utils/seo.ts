@@ -1721,7 +1721,17 @@ export function buildDramaMetaTags(
         bookId: drama.bookId || drama.id,
         provider: normalizedProvider,
       });
-  const canonicalUrl = `${DEFAULT_SITE_ORIGIN}/${providerSlug}/detail/${encodeURIComponent(canonicalSlug)}`;
+  // Phase 1 i18n: when the request URL carries the /en/ prefix, the
+  // canonical (server hint or client window.location.href) is the /en/ URL.
+  const requestLangPrefix = (() => {
+    try {
+      const parsedReq = new URL(requestUrl, DEFAULT_SITE_ORIGIN);
+      return /^\/en(?=\/|$)/i.test(parsedReq.pathname) ? '/en' : '';
+    } catch {
+      return '';
+    }
+  })();
+  const canonicalUrl = `${DEFAULT_SITE_ORIGIN}${requestLangPrefix}/${providerSlug}/detail/${encodeURIComponent(canonicalSlug)}`;
 
   const imageUrl = validateDramaPosterUrl(
     drama.poster || drama.cover || drama.coverHz || ''
