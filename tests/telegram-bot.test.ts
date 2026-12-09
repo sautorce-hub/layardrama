@@ -180,21 +180,35 @@ test('2. buildBotStartCaption & buildBotStartReplyMarkup produce premium HTML ca
       [
         {
           text: '🔥 Trending',
-          url: 'https://t.me/layardramaapp_bot/app?startapp=trending',
+          web_app: {
+            url: 'https://layar-drama.xyz/?startapp=trending',
+          },
         },
         {
           text: '🆕 Drama Baru',
-          url: 'https://t.me/layardramaapp_bot/app?startapp=new',
+          web_app: {
+            url: 'https://layar-drama.xyz/?startapp=new',
+          },
         },
       ],
       [
         {
           text: '🎁 Spin GRAM',
-          url: 'https://t.me/layardramaapp_bot/app?startapp=spin',
+          web_app: {
+            url: 'https://layar-drama.xyz/?startapp=spin',
+          },
         },
       ],
     ],
   });
+
+  // Ensure zero `url`-type buttons remain in the private /start reply markup
+  for (const row of withParam.reply_markup.inline_keyboard) {
+    for (const btn of row) {
+      assert.equal('web_app' in btn, true);
+      assert.equal('url' in btn, false);
+    }
+  }
 
   // Without firstName and without trending drama -> clean output with no broken placeholders
   const minimalCaption = buildBotStartCaption({});
@@ -207,6 +221,22 @@ test('2. buildBotStartCaption & buildBotStartReplyMarkup produce premium HTML ca
     {
       text: '▶️ Buka & Tonton',
       web_app: { url: 'https://layar-drama.xyz/' },
+    },
+  ]);
+  assert.deepEqual(withoutParamMarkup.inline_keyboard[1], [
+    {
+      text: '🔥 Trending',
+      web_app: { url: 'https://layar-drama.xyz/?startapp=trending' },
+    },
+    {
+      text: '🆕 Drama Baru',
+      web_app: { url: 'https://layar-drama.xyz/?startapp=new' },
+    },
+  ]);
+  assert.deepEqual(withoutParamMarkup.inline_keyboard[2], [
+    {
+      text: '🎁 Spin GRAM',
+      web_app: { url: 'https://layar-drama.xyz/?startapp=spin' },
     },
   ]);
   assert.equal(withoutParamMarkup.inline_keyboard.length, 3);

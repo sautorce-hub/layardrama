@@ -12,7 +12,6 @@ import {
 import { peekCachedHomeDataForSsr, type CachedDramaItem } from './homeCache.ts';
 import {
   buildDigestCollageBuffer,
-  resolveDigestMiniAppHomeUrl,
   resolveDigestPhotoUrl,
 } from './telegramDigest.ts';
 import { DEFAULT_SITE_ORIGIN } from '../src/i18n/helpers.ts';
@@ -271,7 +270,6 @@ export function buildBotStartReplyMarkup(
 ): BotInlineKeyboardMarkup {
   const cleanParam = (startParam || '').trim();
   const webAppUrl = buildBotStartWebAppUrl(cleanParam, webOrigin);
-  const miniAppBase = resolveDigestMiniAppHomeUrl().replace(/\/+$/, '');
 
   return {
     inline_keyboard: [
@@ -284,17 +282,17 @@ export function buildBotStartReplyMarkup(
       [
         {
           text: '🔥 Trending',
-          url: `${miniAppBase}?startapp=trending`,
+          web_app: { url: buildBotStartWebAppUrl('trending', webOrigin) },
         },
         {
           text: '🆕 Drama Baru',
-          url: `${miniAppBase}?startapp=new`,
+          web_app: { url: buildBotStartWebAppUrl('new', webOrigin) },
         },
       ],
       [
         {
           text: '🎁 Spin GRAM',
-          url: `${miniAppBase}?startapp=spin`,
+          web_app: { url: buildBotStartWebAppUrl('spin', webOrigin) },
         },
       ],
     ],

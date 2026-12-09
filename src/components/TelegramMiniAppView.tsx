@@ -71,6 +71,7 @@ import { getDramaPath, resolveCanonicalDramaSlug } from '../utils/seo';
 import type {
   DramaItem,
   LanguageCode,
+  NavTab,
   SpinSegmentItem,
   TgLeaderboardPeriod,
   TgLeaderboardResponse,
@@ -106,6 +107,7 @@ declare global {
 
 interface TelegramMiniAppViewProps {
   onBackToHome: () => void;
+  onNavigateTab?: (tab: NavTab) => void;
   onWatchDrama?: (
     drama: DramaItem,
     episode?: number,
@@ -239,6 +241,7 @@ function readInitialMiniAppTab(): MiniAppTabId {
 
 export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   onBackToHome,
+  onNavigateTab,
   onWatchDrama,
   onOpenDramaDetail,
   catalogItems = [],
@@ -327,6 +330,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const autoLaunchedDeepLinkRef = useRef(false);
   const deepLinkCapturedRef = useRef(false);
   const resolvedDeepLinkKeyRef = useRef<string | null>(null);
+  const onNavigateTabRef = useRef(onNavigateTab);
+  onNavigateTabRef.current = onNavigateTab;
   const onWatchDramaRef = useRef(onWatchDrama);
   onWatchDramaRef.current = onWatchDrama;
   const catalogItemsRef = useRef(catalogItems);
@@ -442,9 +447,19 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       );
     }
     const rawStart = readRawTelegramStartParam();
-    if (rawStart && parseTelegramStartParam(rawStart).isSpin) {
-      setActiveMiniTab('spin');
-      return;
+    if (rawStart) {
+      const parsedStart = parseTelegramStartParam(rawStart);
+      if (parsedStart.isSpin) {
+        setActiveMiniTab('spin');
+        return;
+      }
+      if (
+        (parsedStart.targetTab === 'ranking' || parsedStart.targetTab === 'terbaru') &&
+        onNavigateTabRef.current
+      ) {
+        onNavigateTabRef.current(parsedStart.targetTab);
+        return;
+      }
     }
 
     const target = readTelegramDramaLaunchTarget();

@@ -1142,9 +1142,23 @@ test('7. Mini App deep link formatting and startapp/start_param parsing (<provid
   assert.equal(serverEpParsed.episodeNumber, 7);
 
   assert.equal(parseClientStartParam('spin').isSpin, true);
+  assert.equal(parseClientStartParam('spin').targetTab, 'tg');
   assert.equal(parseServerStartParam('spin').isSpin, true);
+  assert.equal(parseServerStartParam('spin').targetTab, 'tg');
   assert.equal(parseClientStartParam('spin_ref_LDA1B2C3D4').isSpin, true);
   assert.equal(parseClientStartParam('spin_ref_LDA1B2C3D4').referralCode, 'LDA1B2C3D4');
+
+  assert.equal(parseClientStartParam('trending').targetTab, 'ranking');
+  assert.equal(parseServerStartParam('trending').targetTab, 'ranking');
+  assert.equal(parseClientStartParam('trending_ref_LDA1B2C3D4').targetTab, 'ranking');
+  assert.equal(parseClientStartParam('trending_ref_LDA1B2C3D4').referralCode, 'LDA1B2C3D4');
+
+  assert.equal(parseClientStartParam('new').targetTab, 'terbaru');
+  assert.equal(parseServerStartParam('new').targetTab, 'terbaru');
+  assert.equal(parseClientStartParam('latest').targetTab, 'terbaru');
+  assert.equal(parseClientStartParam('new_ref_LDA1B2C3D4').targetTab, 'terbaru');
+  assert.equal(parseClientStartParam('new_ref_LDA1B2C3D4').referralCode, 'LDA1B2C3D4');
+  assert.equal(parseClientStartParam('').targetTab, undefined);
 
   // Existing patterns still work
   assert.equal(parseClientStartParam('ref_LDC27CA3F6').referralCode, 'LDC27CA3F6');

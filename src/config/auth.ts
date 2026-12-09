@@ -120,6 +120,7 @@ export interface ParsedTelegramStartParam {
   episodeNumber?: number;
   referralCode?: string;
   isSpin?: boolean;
+  targetTab?: 'ranking' | 'terbaru' | 'tg';
 }
 
 export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
@@ -134,7 +135,24 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
     return {
       raw: trimmed,
       isSpin: true,
+      targetTab: 'tg',
       referralCode: spinMatch[1] ? spinMatch[1].toUpperCase() : undefined,
+    };
+  }
+  const trendingMatch = /^trending(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
+  if (trendingMatch) {
+    return {
+      raw: trimmed,
+      targetTab: 'ranking',
+      referralCode: trendingMatch[1] ? trendingMatch[1].toUpperCase() : undefined,
+    };
+  }
+  const newMatch = /^(?:new|latest|terbaru)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
+  if (newMatch) {
+    return {
+      raw: trimmed,
+      targetTab: 'terbaru',
+      referralCode: newMatch[1] ? newMatch[1].toUpperCase() : undefined,
     };
   }
   const dramaMatch =
