@@ -35,23 +35,22 @@ const { _setDbPoolForTest, _clearTelegramDigestLogFallbackForTest } = await impo
 const {
   buildDigestCollageBuffer,
   buildDramaMiniAppUrl,
-  buildDramaWebAppUrl,
   _getInFlightDigestCountForTest,
   normalizeDigestSlot,
   resolveCurrentWibDigestSlot,
   resolveDigestMiniAppHomeUrl,
   resolveDigestPhotoUrl,
   resolveDigestSpinMiniAppUrl,
-  resolveDigestSpinWebAppUrl,
-  resolveDigestWebAppHomeUrl,
   runTelegramDailyDigest,
   truncateAtWordBoundary,
 } = await import('../server/telegramDigest');
 const { getTelegramDigestChannel } = await import('../server/config');
 const { isDirectEntryModule } = await import('../scripts/post-telegram-digest');
-const { parseTelegramStartParam: parseClientStartParam } = await import(
-  '../src/config/auth'
-);
+const {
+  parseTelegramStartParam: parseClientStartParam,
+  readRawTelegramStartParam,
+  readTelegramDramaLaunchTarget,
+} = await import('../src/config/auth');
 const { parseTelegramStartParam: parseServerStartParam } = await import(
   '../server/tgMiniApp'
 );
@@ -573,13 +572,11 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.match(res09.text || '', /CEO &amp; Istri Rahasia &lt;Season 1&gt;/);
   assert.deepEqual(res09.replyMarkup?.inline_keyboard[0][0], {
     text: '▶️ Watch EP.1',
-    web_app: {
-      url: 'https://layar-drama.xyz/?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
-    },
+    url: 'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
   });
   assert.deepEqual(res09.replyMarkup?.inline_keyboard[1][0], {
     text: '🎬 Lihat Semua Drama',
-    web_app: { url: 'https://layar-drama.xyz/' },
+    url: 'https://t.me/layardramaapp_bot/app',
   });
 
   assert.equal(sentRequests[0].isMultipart, true);
@@ -622,13 +619,11 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.match(res13.text || '', /👁 410 ditonton hari ini/);
   assert.deepEqual(res13.replyMarkup?.inline_keyboard[0][0], {
     text: '▶️ Watch EP.1',
-    web_app: {
-      url: 'https://layar-drama.xyz/?startapp=melolov2_balas-dendam-putri-mahkota',
-    },
+    url: 'https://t.me/layardramaapp_bot/app?startapp=melolov2_balas-dendam-putri-mahkota',
   });
   assert.deepEqual(res13.replyMarkup?.inline_keyboard[1][0], {
     text: '🎬 Lihat Semua Drama',
-    web_app: { url: 'https://layar-drama.xyz/' },
+    url: 'https://t.me/layardramaapp_bot/app',
   });
 
   // SLOT 17: Daily Digest -> 1200x630 collage + New today + Most watched this week
@@ -649,6 +644,14 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.match(res17.text || '', /🆕 <b>New today<\/b>/);
   assert.match(res17.text || '', /🔥 <b>Most watched this week<\/b>/);
   assert.match(res17.text || '', /👁 3\.100/);
+  assert.deepEqual(res17.replyMarkup?.inline_keyboard[0][0], {
+    text: '▶️ Watch EP.1',
+    url: 'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
+  });
+  assert.deepEqual(res17.replyMarkup?.inline_keyboard[1][0], {
+    text: '🎬 Lihat Semua Drama',
+    url: 'https://t.me/layardramaapp_bot/app',
+  });
 
   assert.equal(sentRequests[2].isMultipart, true);
   const meta17 = await sharp(sentRequests[2].uploadedPhotoBuffer!).metadata();
@@ -683,20 +686,18 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.match(res21.text || '', /#LayarDrama #DramaPendek #DramaAsia/);
   assert.deepEqual(res21.replyMarkup?.inline_keyboard[0][0], {
     text: '▶️ Watch EP.1',
-    web_app: {
-      url: 'https://layar-drama.xyz/?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
-    },
+    url: 'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
   });
   assert.deepEqual(res21.replyMarkup?.inline_keyboard[1][0], {
     text: '🎬 Lihat Semua Drama',
-    web_app: { url: 'https://layar-drama.xyz/' },
+    url: 'https://t.me/layardramaapp_bot/app',
   });
   assert.deepEqual(res21.replyMarkup?.inline_keyboard[1][1], {
     text: '🎁 Spin GRAM Gratis',
-    web_app: { url: 'https://layar-drama.xyz/?startapp=spin' },
+    url: 'https://t.me/layardramaapp_bot/app?startapp=spin',
   });
 
-  // Verify caption links stay on t.me/layardramaapp_bot/app and all inline buttons use web_app on https://layar-drama.xyz
+  // Verify ALL caption links and inline buttons stay on t.me/layardramaapp_bot/app with url type and NO web_app
   for (const resItem of [res09, res13, res17, res21]) {
     assert.equal((resItem.text || '').includes('layar-drama.xyz'), false);
     const captionUrls = extractTextUrls(resItem.text);
@@ -712,10 +713,11 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
     const buttons = extractButtonsFromMarkup(resItem.replyMarkup);
     assert.ok(buttons.length >= 2);
     for (const btn of buttons) {
-      assert.equal(btn.url, undefined, `Unexpected url button on ${btn.text}`);
+      assert.equal('web_app' in btn, false, `Unexpected web_app button on ${btn.text}`);
+      assert.equal(btn.web_app, undefined, `Unexpected web_app button on ${btn.text}`);
       assert.ok(
-        btn.web_app?.url?.startsWith('https://layar-drama.xyz/'),
-        `Expected web_app URL on https://layar-drama.xyz/, got: ${JSON.stringify(btn)}`
+        btn.url?.startsWith('https://t.me/layardramaapp_bot/app'),
+        `Expected url button on https://t.me/layardramaapp_bot/app, got: ${JSON.stringify(btn)}`
       );
     }
   }
@@ -896,10 +898,11 @@ test('4. HTTP /api/cron/telegram-digest enforces auth and dryRun for 09, 13, 17,
       const buttons = extractButtonsFromMarkup(body.replyMarkup);
       assert.ok(buttons.length >= 2);
       for (const btn of buttons) {
-        assert.equal(btn.url, undefined);
+        assert.equal('web_app' in btn, false);
+        assert.equal(btn.web_app, undefined);
         assert.ok(
-          btn.web_app?.url?.startsWith('https://layar-drama.xyz/'),
-          `Expected web_app button on https://layar-drama.xyz/, got: ${JSON.stringify(btn)}`
+          btn.url?.startsWith('https://t.me/layardramaapp_bot/app'),
+          `Expected url button on https://t.me/layardramaapp_bot/app, got: ${JSON.stringify(btn)}`
         );
       }
     }
@@ -1059,14 +1062,12 @@ test('6. Lock inFlightDigestKeys is always released in finally and anti-duplicat
   assert.equal(_getInFlightDigestCountForTest(), 0);
 });
 
-test('7. Mini App & WebApp deep link formatting and startapp parsing (<provider>_<slug-drama>, spin)', () => {
+test('7. Mini App deep link formatting and startapp/start_param parsing (<provider>_<slug-drama>, spin)', () => {
   assert.equal(resolveDigestMiniAppHomeUrl(), 'https://t.me/layardramaapp_bot/app');
   assert.equal(
     resolveDigestSpinMiniAppUrl(),
     'https://t.me/layardramaapp_bot/app?startapp=spin'
   );
-  assert.equal(resolveDigestWebAppHomeUrl(), 'https://layar-drama.xyz/');
-  assert.equal(resolveDigestSpinWebAppUrl(), 'https://layar-drama.xyz/?startapp=spin');
 
   const deepUrl = buildDramaMiniAppUrl({
     dramaId: 'd1',
@@ -1079,21 +1080,48 @@ test('7. Mini App & WebApp deep link formatting and startapp parsing (<provider>
     'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-nikah-kilat'
   );
 
-  const webAppUrl = buildDramaWebAppUrl({
-    dramaId: 'd1',
-    provider: 'DramaBoxV2',
-    slug: 'ceo-nikah-kilat',
-    title: 'CEO Nikah Kilat',
-  });
-  assert.equal(
-    webAppUrl,
-    'https://layar-drama.xyz/?startapp=dramaboxv2_ceo-nikah-kilat'
-  );
-
   const clientParsed = parseClientStartParam('dramaboxv2_ceo-nikah-kilat');
   assert.equal(clientParsed.providerSlug, 'dramaboxv2');
   assert.equal(clientParsed.dramaSlug, 'ceo-nikah-kilat');
   assert.equal(clientParsed.episodeNumber, 1);
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  try {
+    (globalThis as { window?: unknown }).window = {
+      location: { search: '?tgWebAppStartParam=dramaboxv2_ceo-nikah-kilat', hash: '' },
+      Telegram: { WebApp: { initDataUnsafe: {} } },
+    };
+    assert.equal(readRawTelegramStartParam(), 'dramaboxv2_ceo-nikah-kilat');
+    assert.deepEqual(readTelegramDramaLaunchTarget(), {
+      providerSlug: 'dramaboxv2',
+      dramaSlug: 'ceo-nikah-kilat',
+      episodeNumber: 1,
+      referralCode: undefined,
+    });
+
+    (globalThis as { window?: unknown }).window = {
+      location: { search: '', hash: '' },
+      Telegram: {
+        WebApp: {
+          initData: 'query_id=1&start_param=melolov2_balas-dendam-putri',
+          initDataUnsafe: { start_param: 'melolov2_balas-dendam-putri' },
+        },
+      },
+    };
+    assert.equal(readRawTelegramStartParam(), 'melolov2_balas-dendam-putri');
+    assert.deepEqual(readTelegramDramaLaunchTarget(), {
+      providerSlug: 'melolov2',
+      dramaSlug: 'balas-dendam-putri',
+      episodeNumber: 1,
+      referralCode: undefined,
+    });
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
 
   const serverParsed = parseServerStartParam('melolov2_balas-dendam-putri');
   assert.equal(serverParsed.providerSlug, 'melolov2');

@@ -3400,6 +3400,9 @@ export default function App() {
     extraFeeds,
   ]);
 
+  const allLoadedDramasRef = useRef<DramaItem[]>(allLoadedDramas);
+  allLoadedDramasRef.current = allLoadedDramas;
+
   // Resolve clean /drama/{slug} and /movie/{slug} client-side if not hydrated via SSR
   useEffect(() => {
     const slugHint = activeDramaRoute?.slugHint;
@@ -3472,7 +3475,7 @@ export default function App() {
     const hintCandidates = new Set(
       extractLegacySlugLookupCandidates(slugHint, activeDramaRoute?.providerHint)
     );
-    const localMatch = allLoadedDramas.find((d) => {
+    const localMatch = allLoadedDramasRef.current.find((d) => {
       const dSlug = resolveCanonicalDramaSlug({
         title: d.title,
         slug: d.slug,
@@ -3562,7 +3565,6 @@ export default function App() {
     activeDramaRoute?.slugHint,
     activeDramaRoute?.drama,
     activeDramaRoute?.providerHint,
-    allLoadedDramas,
   ]);
 
   const trendingOnLayarItems = useMemo(() => {

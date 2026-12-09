@@ -326,6 +326,14 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const telegramAuthInFlightRef = useRef(false);
   const autoLaunchedDeepLinkRef = useRef(false);
   const deepLinkCapturedRef = useRef(false);
+  const resolvedDeepLinkKeyRef = useRef<string | null>(null);
+  const onWatchDramaRef = useRef(onWatchDrama);
+  onWatchDramaRef.current = onWatchDrama;
+  const catalogItemsRef = useRef(catalogItems);
+  catalogItemsRef.current = catalogItems;
+  const watchHistoryRef = useRef(watchHistory);
+  watchHistoryRef.current = watchHistory;
+  const [tgStartParamSyncTick, setTgStartParamSyncTick] = useState(0);
   const referralNoticeHandledRef = useRef<Set<string>>(new Set());
   const walletRef = useRef<TgWalletSummary | null>(null);
   walletRef.current = wallet;
@@ -401,6 +409,29 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const milestoneAvailableCount = Math.max(0, wallet?.referralMilestoneAvailableCount ?? 0);
   const milestoneClaimedCount = Math.max(0, wallet?.referralMilestoneClaimedCount ?? 0);
 
+  // Ensure delayed Telegram.WebApp script initialization still surfaces start_param
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (readRawTelegramStartParam()) return;
+
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (readRawTelegramStartParam()) {
+        setTgStartParamSyncTick((n) => n + 1);
+        window.clearInterval(timer);
+        return;
+      }
+      if (attempts >= 25) {
+        window.clearInterval(timer);
+      }
+    }, 120);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+
   // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep>, <provider>_<slug>, or spin)
   useEffect(() => {
     if (!deepLinkCapturedRef.current) {
@@ -421,7 +452,14 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     const hasSlugTarget = Boolean(target?.providerSlug && target?.dramaSlug);
     if (!hasIdTarget && !hasSlugTarget) return;
 
+    const targetKey = hasIdTarget
+      ? `id:${target!.dramaId}:${target!.episodeNumber}`
+      : `slug:${target!.providerSlug}:${target!.dramaSlug}:${target!.episodeNumber}`;
+
     setActiveMiniTab('drama');
+    if (resolvedDeepLinkKeyRef.current === targetKey) {
+      return;
+    }
     setDeepLinkError(null);
 
     const expectedProvider =
@@ -454,24 +492,27 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       return itemProvRoute === normTargetProv || itemProvClean === normTargetProv;
     };
 
+    const currentCatalog = catalogItemsRef.current;
+    const currentHistory = watchHistoryRef.current;
     const localMatch = hasIdTarget
-      ? catalogItems.find((d) => d.bookId === target!.dramaId) ||
-        watchHistory.find((h) => h.bookId === target!.dramaId)?.drama ||
+      ? currentCatalog.find((d) => d.bookId === target!.dramaId) ||
+        currentHistory.find((h) => h.bookId === target!.dramaId)?.drama ||
         null
-      : catalogItems.find(matchesSlugAndProvider) ||
-        watchHistory.map((h) => h.drama).find(matchesSlugAndProvider) ||
+      : currentCatalog.find(matchesSlugAndProvider) ||
+        currentHistory.map((h) => h.drama).find(matchesSlugAndProvider) ||
         null;
 
     if (localMatch) {
+      resolvedDeepLinkKeyRef.current = targetKey;
       setResolvingDeepLink(false);
       setDeepLinkSpotlight({
         drama: localMatch,
         episode: target!.episodeNumber,
         referralCode: target!.referralCode,
       });
-      if (!autoLaunchedDeepLinkRef.current && onWatchDrama) {
+      if (!autoLaunchedDeepLinkRef.current && onWatchDramaRef.current) {
         autoLaunchedDeepLinkRef.current = true;
-        onWatchDrama(localMatch, target!.episodeNumber);
+        onWatchDramaRef.current(localMatch, target!.episodeNumber);
       }
       return;
     }
@@ -497,14 +538,15 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
           return;
         }
         const resolved = data.drama;
+        resolvedDeepLinkKeyRef.current = targetKey;
         setDeepLinkSpotlight({
           drama: resolved,
           episode: target!.episodeNumber,
           referralCode: target!.referralCode,
         });
-        if (!autoLaunchedDeepLinkRef.current && onWatchDrama) {
+        if (!autoLaunchedDeepLinkRef.current && onWatchDramaRef.current) {
           autoLaunchedDeepLinkRef.current = true;
-          onWatchDrama(resolved, target!.episodeNumber);
+          onWatchDramaRef.current(resolved, target!.episodeNumber);
         }
       })
       .catch(() => {
@@ -524,10 +566,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       cancelled = true;
     };
   }, [
-    catalogItems,
-    watchHistory,
-    onWatchDrama,
     tgWebApp?.initDataUnsafe?.start_param,
+    tgStartParamSyncTick,
     isId,
   ]);
 
