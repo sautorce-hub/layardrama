@@ -281,6 +281,13 @@ import {
 } from './server/telegramNotify.ts';
 import { runTelegramDailyDigest } from './server/telegramDigest.ts';
 import {
+  ensureTelegramBotWebhook,
+  getTelegramBotWebhookInfo,
+  handleTelegramBotUpdate,
+  startTelegramBotRuntime,
+  verifyTelegramWebhookSecretHeader,
+} from './server/telegramBot.ts';
+import {
   buildFallbackInitialHomePayload,
   buildSsrHomeShellProps,
   injectHomePreloadsIntoHtml,
@@ -10385,6 +10392,118 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
   });
 
+  // --- Telegram Bot Webhook (/start -> web_app Mini App deep link) ---
+
+  const handleTelegramBotWebhookRequest = async (req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const token = getTelegramBotToken();
+      if (!token) {
+        res.status(503).json({
+          ok: false,
+          error: 'TELEGRAM_BOT_TOKEN not configured',
+        });
+        return;
+      }
+
+      const secretHeader = req.get('x-telegram-bot-api-secret-token');
+      if (!verifyTelegramWebhookSecretHeader(secretHeader, token)) {
+        res.status(401).json({
+          ok: false,
+          error: 'Invalid Telegram webhook secret token',
+        });
+        return;
+      }
+
+      const { ipHash } = extractClientSecurityHashes(req);
+      if (isEndpointRateLimited(`tg_bot_wh:${ipHash || 'tg'}`, 240, 60_000)) {
+        res.status(429).json({ ok: false, error: 'Too many webhook requests' });
+        return;
+      }
+
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        res.status(400).json({ ok: false, error: 'Invalid Telegram update body' });
+        return;
+      }
+
+      const result = await handleTelegramBotUpdate(req.body, { token });
+      if (res.headersSent) return;
+      if (!result.ok) {
+        res.status(502).json({
+          ok: false,
+          handled: false,
+          reason: result.reason || 'telegram_bot_reply_failed',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        handled: result.handled,
+        ...(result.reason ? { reason: result.reason } : {}),
+        ...(result.messageId !== undefined ? { messageId: result.messageId } : {}),
+      });
+    } catch (err) {
+      if (res.headersSent) return;
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Telegram webhook handler error',
+      });
+    }
+  };
+
+  app.post('/api/telegram/webhook', handleTelegramBotWebhookRequest);
+  app.post('/api/tg/webhook', handleTelegramBotWebhookRequest);
+
+  app.get('/api/telegram/webhook/info', async (req: Request, res: Response) => {
+    if (!verifyCronOrAdminAuth(req, res)) return;
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const info = await getTelegramBotWebhookInfo();
+      if (res.headersSent) return;
+      if (!info.ok) {
+        res.status(info.error === 'missing_telegram_bot_token' ? 503 : 502).json(info);
+        return;
+      }
+      res.json(info);
+    } catch (err) {
+      if (res.headersSent) return;
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to inspect Telegram webhook',
+      });
+    }
+  });
+
+  app.post('/api/telegram/webhook/setup', async (req: Request, res: Response) => {
+    if (!verifyCronOrAdminAuth(req, res)) return;
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const explicitUrl =
+        typeof req.body?.webhookUrl === 'string' ? req.body.webhookUrl.trim() : undefined;
+      const setup = await ensureTelegramBotWebhook({ webhookUrl: explicitUrl });
+      if (res.headersSent) return;
+      if (!setup.ok) {
+        const status =
+          setup.error === 'missing_telegram_bot_token'
+            ? 503
+            : setup.error === 'missing_public_webhook_url' ||
+                setup.error === 'invalid_public_https_webhook_url'
+              ? 400
+              : 502;
+        res.status(status).json(setup);
+        return;
+      }
+      res.json(setup);
+    } catch (err) {
+      if (res.headersSent) return;
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to configure Telegram webhook',
+      });
+    }
+  });
+
   // --- Clean SEO Slug Resolver ---
 
   app.get('/api/drama/resolve', async (req: Request, res: Response) => {
@@ -13500,6 +13619,7 @@ async function startServer() {
     }, 60_000).unref();
     startHomeCacheWorker(getMolaToken);
     startLk21Prewarm(getMolaToken);
+    startTelegramBotRuntime();
     setImmediate(() => {
       const warm = app.locals.warmSitemapCache as (() => Promise<unknown>) | undefined;
       if (typeof warm === 'function') {
