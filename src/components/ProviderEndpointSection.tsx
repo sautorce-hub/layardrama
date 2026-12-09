@@ -577,7 +577,7 @@ export const ProviderEndpointSection: React.FC<ProviderEndpointSectionProps> = (
     const safePage = Math.max(1, Math.floor(targetPage));
     const nextPath = buildProviderPageHref(safePage);
     if (typeof window !== 'undefined') {
-      const curr = `${window.location.pathname.replace(/^\/en(?=\/|$)/i, '')}${window.location.search}`;
+      const curr = `${window.location.pathname.replace(/^\/(en|es)(?=\/|$)/i, '')}${window.location.search}`;
       if (curr !== nextPath) {
         window.history.pushState({ provider, page: safePage }, '', nextPath);
       }

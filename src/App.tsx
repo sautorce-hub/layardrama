@@ -622,29 +622,31 @@ function safeDecodeURIComponent(value: string): string {
   }
 }
 
-// Phase 1 i18n: English pages live under /en/..., but the SPA router is
-// language-agnostic, so routing always reads the path with the prefix
-// stripped. History navigation re-adds the prefix when on an /en/ page.
+// Phase 1 i18n: English pages live under /en/..., Spanish under /es/...,
+// but the SPA router is language-agnostic, so routing always reads the path
+// with the prefix stripped. History navigation re-adds the prefix when on a
+// prefixed-language page.
 function getAppPathname(): string {
   if (typeof window === 'undefined') return '/';
   const raw = window.location.pathname || '/';
-  return raw.replace(/^\/en(?=\/|$)/i, '') || '/';
+  return raw.replace(/^\/(en|es)(?=\/|$)/i, '') || '/';
 }
 
 function getAppLangPrefix(): string {
   if (typeof window === 'undefined') return '';
-  return /^\/en(?=\/|$)/i.test(window.location.pathname || '') ? '/en' : '';
+  const match = (window.location.pathname || '').match(/^\/(en|es)(?=\/|$)/i);
+  return match ? `/${match[1].toLowerCase()}` : '';
 }
 
 function withAppLangPrefix(path: string): string {
   const prefix = getAppLangPrefix();
   if (!prefix) return path;
-  if (!path || path === '/') return '/en/';
+  if (!path || path === '/') return `${prefix}/`;
   const queryIndex = path.search(/[?#]/);
   const pathOnly = queryIndex === -1 ? path : path.slice(0, queryIndex);
   const suffix = queryIndex === -1 ? '' : path.slice(queryIndex);
   const clean = pathOnly.startsWith('/') ? pathOnly : `/${pathOnly}`;
-  return `/en${clean}${suffix}`;
+  return `${prefix}${clean}${suffix}`;
 }
 
 function pushAppHistoryState(data: unknown, _unused: string, url?: string | null): void {
@@ -3260,7 +3262,7 @@ export default function App() {
       pref?: LanguagePreference,
       options?: { silent?: boolean }
     ) => {
-      if (pref !== 'auto' && (nextLang === 'en' || nextLang === 'id')) {
+      if (pref !== 'auto' && (nextLang === 'en' || nextLang === 'es' || nextLang === 'id')) {
         const target =
           withLanguageUrlPrefix(window.location.pathname, nextLang) +
           window.location.search;

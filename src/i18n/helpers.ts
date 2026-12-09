@@ -221,17 +221,18 @@ export function getOgLocaleTag(lang: LanguageCode): string {
   return getLanguageMeta(lang).ogLocale;
 }
 
-// Phase 1 i18n: English lives under its own URL prefix (/en/...) so Google
-// can index it separately from the Indonesian pages. Indonesian URLs never
-// change: they have no prefix.
+// Phase 1 i18n: English and Spanish live under their own URL prefixes
+// (/en/... and /es/...) so Google can index them separately from the
+// Indonesian pages. Indonesian URLs never change: they have no prefix.
 export function stripLanguageUrlPrefix(
   rawPathname?: string | null
-): { lang: 'en' | null; path: string } {
+): { lang: 'en' | 'es' | null; path: string } {
   const raw = String(rawPathname || '/');
-  const match = raw.match(/^\/en(?=\/|$)/i);
+  const match = raw.match(/^\/(en|es)(?=\/|$)/i);
   if (!match) return { lang: null, path: raw || '/' };
+  const lang = match[1].toLowerCase() as 'en' | 'es';
   const stripped = raw.slice(match[0].length) || '/';
-  return { lang: 'en', path: stripped.startsWith('/') ? stripped : `/${stripped}` };
+  return { lang, path: stripped.startsWith('/') ? stripped : `/${stripped}` };
 }
 
 export function withLanguageUrlPrefix(
@@ -240,12 +241,13 @@ export function withLanguageUrlPrefix(
 ): string {
   const raw = String(rawPathname || '/');
   const { path } = stripLanguageUrlPrefix(raw);
-  if (lang === 'en') {
-    // EN homepage canonical is '/en' (no trailing slash): the site's
-    // canonical-redirect middleware 301s '/en/' -> '/en', and
-    // generateMetadata strips trailing slashes the same way.
-    if (path === '/') return '/en';
-    return `/en${path.startsWith('/') ? path : `/${path}`}`;
+  if (lang === 'en' || lang === 'es') {
+    // Prefixed homepage canonical is '/en' / '/es' (no trailing slash): the
+    // site's canonical-redirect middleware 301s '/en/' -> '/en' (and the
+    // same for '/es/'), and generateMetadata strips trailing slashes the
+    // same way.
+    if (path === '/') return `/${lang}`;
+    return `/${lang}${path.startsWith('/') ? path : `/${path}`}`;
   }
   return path;
 }
@@ -253,21 +255,26 @@ export function withLanguageUrlPrefix(
 export function buildLanguageAlternateUrls(canonicalUrl: string): {
   id: string;
   en: string;
+  es: string;
   'x-default': string;
 } {
   let idUrl = canonicalUrl;
   let enUrl = canonicalUrl;
+  let esUrl = canonicalUrl;
   try {
     const parsed = new URL(canonicalUrl, DEFAULT_SITE_ORIGIN);
     const idPath = withLanguageUrlPrefix(parsed.pathname, 'id');
     const enPath = withLanguageUrlPrefix(parsed.pathname, 'en');
+    const esPath = withLanguageUrlPrefix(parsed.pathname, 'es');
     idUrl = `${parsed.origin}${idPath}${parsed.search}`;
     enUrl = `${parsed.origin}${enPath}${parsed.search}`;
+    esUrl = `${parsed.origin}${esPath}${parsed.search}`;
   } catch {
     idUrl = withLanguageUrlPrefix(canonicalUrl, 'id');
     enUrl = withLanguageUrlPrefix(canonicalUrl, 'en');
+    esUrl = withLanguageUrlPrefix(canonicalUrl, 'es');
   }
-  return { id: idUrl, en: enUrl, 'x-default': idUrl };
+  return { id: idUrl, en: enUrl, es: esUrl, 'x-default': idUrl };
 }
 
 export function getLanguageIntlLocale(lang: LanguageCode = 'id'): string {
@@ -2083,6 +2090,41 @@ function composeRichMetaDescription(
 }
 
 /**
+ * Derives the SEO section key from a URL path when generateMetadata is
+ * called without an explicit `page` (e.g. direct calls / tests). The
+ * language prefix is stripped first so /es/trending maps to 'trending'
+ * just like /trending does. Falls back to 'home' for unknown paths.
+ */
+function sectionKeyFromPathname(
+  rawPath: string
+): keyof (typeof SECTION_SEO_COPY)['en'] {
+  const { path } = stripLanguageUrlPrefix(rawPath);
+  const first = path.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
+  switch (first) {
+    case 'trending':
+      return 'trending';
+    case 'latest':
+      return 'latest';
+    case 'movies':
+      return 'movies';
+    case 'explore':
+      return 'explore';
+    case 'providers':
+      return 'providers';
+    case 'vip':
+      return 'vip';
+    case 'account':
+      return 'dashboard';
+    case 'anime':
+      return 'anime';
+    case 'dubbing':
+      return 'dubbing';
+    default:
+      return 'home';
+  }
+}
+
+/**
  * Unified multi-language metadata generator (`generateMetadata`) for client SEO sync and SSR.
  */
 export function generateMetadata(
@@ -2389,7 +2431,10 @@ export function generateMetadata(
       watchSuffixMap[lang]
     );
   } else {
-    const sectionKey = input.page === 'account' ? 'dashboard' : input.page;
+    const sectionKey =
+      input.page === 'account'
+        ? 'dashboard'
+        : input.page ?? sectionKeyFromPathname(path);
     const sectionCopy = SECTION_SEO_COPY[lang][sectionKey] ?? SECTION_SEO_COPY.en.home;
     title = sanitizeMetaText(input.title) || sectionCopy.title;
     description = truncateMetaDescription(
@@ -2439,7 +2484,7 @@ export function generateMetadata(
     id: langAlternates.id,
     'zh-CN': canonicalUrl,
     vi: canonicalUrl,
-    es: canonicalUrl,
+    es: langAlternates.es,
     ko: canonicalUrl,
     ja: canonicalUrl,
     th: canonicalUrl,

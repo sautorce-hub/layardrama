@@ -2652,6 +2652,7 @@ function buildHreflangLinksHtml(canonicalUrl: string): string {
     return [
       `<link rel="alternate" hreflang="id" href="${escapeHtmlAttr(alternates.id)}" />`,
       `<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(alternates.en)}" />`,
+      `<link rel="alternate" hreflang="es" href="${escapeHtmlAttr(alternates.es)}" />`,
       `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(alternates['x-default'])}" />`,
     ].join('\n    ');
   } catch {
@@ -2659,13 +2660,14 @@ function buildHreflangLinksHtml(canonicalUrl: string): string {
   }
 }
 
-// Phase 1 i18n: rewrite same-origin <a href> links on English pages to their
-// /en/ equivalents so visitors stay in the English version while browsing.
-function localizeEnglishAnchorHrefs(html: string): string {
+// Phase 1 i18n: rewrite same-origin <a href> links on prefixed-language
+// pages to their /en/ or /es/ equivalents so visitors stay in that language
+// version while browsing.
+function localizeLanguageAnchorHrefs(html: string, lang: 'en' | 'es'): string {
   const blockedFirstSegments = new Set([
     'api', 'watch', 'tg', 'telegram', 'spin', 'referral', 'search', 'login',
     'auth', 'admin', 'account', 'dashboard', 'watchlist', 'embed',
-    '_serverFn', 'sitemaps', 'en',
+    '_serverFn', 'sitemaps', 'en', 'es',
   ]);
   return html.replace(
     /(<a\b[^>]*?\bhref=")([^"]+)("[^>]*>)/gi,
@@ -2681,12 +2683,12 @@ function localizeEnglishAnchorHrefs(html: string): string {
       }
       if (url.origin !== DEFAULT_SITE_ORIGIN) return whole;
       const path = url.pathname;
-      if (!path || path === '/') return `${pre}/en/${url.search}${url.hash}${post}`;
+      if (!path || path === '/') return `${pre}/${lang}/${url.search}${url.hash}${post}`;
       const first = path.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
       if (blockedFirstSegments.has(first)) return whole;
       const last = path.split('/').filter(Boolean).pop() ?? '';
       if (/\.[a-z0-9]+$/i.test(last)) return whole;
-      return `${pre}/en${path}${url.search}${url.hash}${post}`;
+      return `${pre}/${lang}${path}${url.search}${url.hash}${post}`;
     }
   );
 }
@@ -2945,7 +2947,7 @@ function injectDramaSeoIntoHtml(
   const encodedSlug = encodeURIComponent(slug);
   const provSlug = getProviderRouteSlug(drama.provider);
   const effectiveLangEarly = explicitQueryLang ?? _ssrLang;
-  const canonicalPath = `${effectiveLangEarly === 'en' ? '/en' : ''}/${provSlug}/detail/${encodedSlug}`;
+  const canonicalPath = `${effectiveLangEarly === 'id' ? '' : `/${effectiveLangEarly}`}/${provSlug}/detail/${encodedSlug}`;
   const canonicalUrlHint = `${brandOrigin}${canonicalPath}`;
   const watchPath = `/${provSlug}/watch/${encodedSlug}${safeEp > 1 ? `?ep=${safeEp}` : ''}`;
   const verifiedEpCount =
@@ -3666,7 +3668,7 @@ function injectMovieSeoIntoHtml(
     .toLowerCase();
   const encodedMovieSlug = encodeURIComponent(movieSlug);
   const effectiveLangEarly = explicitQueryLang ?? _ssrLang;
-  const canonicalPath = `${effectiveLangEarly === 'en' ? '/en' : ''}/movie/detail/${encodedMovieSlug}`;
+  const canonicalPath = `${effectiveLangEarly === 'id' ? '' : `/${effectiveLangEarly}`}/movie/detail/${encodedMovieSlug}`;
   const canonicalUrlHint = `${brandOrigin}${canonicalPath}`;
   const isSeries = movie.type === 'series' && episodes.length > 1;
   const isSingleFilm = movie.type !== 'series' && episodes.length <= 1;
@@ -5845,6 +5847,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           'Disallow: /*&q=*',
           '',
           `Sitemap: ${siteOrigin}/sitemaps/en.xml`,
+          `Sitemap: ${siteOrigin}/sitemaps/es.xml`,
           `Sitemap: ${siteOrigin}/sitemap.xml`,
           '',
         ].join('\n')
@@ -11662,16 +11665,17 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     try {
       if (res.headersSent || res.writableEnded) return;
       const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
-      // Phase 1 i18n: /en/* renders the English version of the same route.
-      // publicCleanPath keeps the prefix (canonical/hreflang); cleanPath is
-      // stripped so all existing routing works unchanged. Indonesian URLs
-      // are untouched.
+      // Phase 1 i18n: /en/* and /es/* render that language's version of
+      // the same route. publicCleanPath keeps the prefix
+      // (canonical/hreflang); cleanPath is stripped so all existing routing
+      // works unchanged. Indonesian URLs are untouched.
       const publicCleanPath =
         collapsedReqPath.length > 1
           ? collapsedReqPath.replace(/\/+$/, '') || '/'
           : collapsedReqPath;
-      const isEnglishRoute = /^\/en(\/|$)/i.test(publicCleanPath);
-      let cleanPath = isEnglishRoute
+      const routeLang = stripLanguageUrlPrefix(publicCleanPath).lang;
+      const routeLangPrefix = routeLang ? `/${routeLang}` : '';
+      let cleanPath = routeLang
         ? stripLanguageUrlPrefix(publicCleanPath).path
         : publicCleanPath;
       let lowerCleanPath = cleanPath.toLowerCase();
@@ -11684,14 +11688,15 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         countryCode: ssrGeoCountry,
         geoSource: ssrGeoSource,
       } = await resolveRequestLanguageWithGeo(req);
-      if (isEnglishRoute) {
-        // /en/* always renders English, regardless of cookie/geo/query.
-        ssrLang = 'en';
-        ssrLangPref = 'en';
-        ssrQueryLang = 'en';
+      if (routeLang) {
+        // /en/* and /es/* always render that language, regardless of
+        // cookie/geo/query.
+        ssrLang = routeLang;
+        ssrLangPref = routeLang;
+        ssrQueryLang = routeLang;
         res.setHeader('Set-Cookie', [
-          'ld_lang=en; Path=/; Max-Age=31536000; SameSite=Lax',
-          'ld_lang_pref=en; Path=/; Max-Age=31536000; SameSite=Lax',
+          `ld_lang=${routeLang}; Path=/; Max-Age=31536000; SameSite=Lax`,
+          `ld_lang_pref=${routeLang}; Path=/; Max-Age=31536000; SameSite=Lax`,
         ]);
       }
       if (res.headersSent || res.writableEnded) return;
@@ -12166,7 +12171,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
               routeProvSlug !== canonicalProvSlug ||
               segment.trim().toLowerCase() !== finalSlug
             ) {
-              const targetPath = `${isEnglishRoute ? '/en' : ''}/${canonicalProvSlug}/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
+              const targetPath = `${routeLangPrefix}/${canonicalProvSlug}/${isWatchRoute ? 'watch' : 'detail'}/${encodeURIComponent(finalSlug)}${epParam > 1 ? `?ep=${epParam}` : ''}`;
               return {
                 redirect: {
                   status: 301,
@@ -12727,8 +12732,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           html = injectProgrammaticSeoIntoHtml(
             html,
             origin,
-            isEnglishRoute
-              ? { ...landing, canonicalPath: `/en${landing.canonicalPath}` }
+            routeLang
+              ? { ...landing, canonicalPath: `${routeLangPrefix}${landing.canonicalPath}` }
               : landing,
             filtered.items,
             ssrLang,
@@ -12806,7 +12811,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             html,
             origin,
             matchedProv,
-            `${isEnglishRoute ? '/en' : ''}/provider/${canonicalSlug}`,
+            `${routeLangPrefix}/provider/${canonicalSlug}`,
             ssrLang,
             filtered.items,
             pageParam,
@@ -13417,7 +13422,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           html,
           origin,
           'home',
-          isEnglishRoute ? '/en' : '/',
+          routeLangPrefix || '/',
           ssrLang,
           homeFeatured,
           undefined,
@@ -13547,8 +13552,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         html = injectGoogleSiteVerificationMeta(html, gscVerificationToken);
       }
 
-      if (isEnglishRoute && ssrHttpStatus === 200 && !isNotFoundResponse && !isPrivateResponse && !isWatchSsrResponse) {
-        html = localizeEnglishAnchorHrefs(html);
+      if (routeLang && ssrHttpStatus === 200 && !isNotFoundResponse && !isPrivateResponse && !isWatchSsrResponse) {
+        html = localizeLanguageAnchorHrefs(html, routeLang);
       }
 
       const isNoindexResponse = isNotFoundResponse || isPrivateResponse || isWatchSsrResponse;

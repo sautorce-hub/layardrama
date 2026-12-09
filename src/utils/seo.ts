@@ -1721,12 +1721,14 @@ export function buildDramaMetaTags(
         bookId: drama.bookId || drama.id,
         provider: normalizedProvider,
       });
-  // Phase 1 i18n: when the request URL carries the /en/ prefix, the
-  // canonical (server hint or client window.location.href) is the /en/ URL.
+  // Phase 1 i18n: when the request URL carries a language prefix
+  // (/en/ or /es/), the canonical (server hint or client
+  // window.location.href) is the prefixed URL.
   const requestLangPrefix = (() => {
     try {
       const parsedReq = new URL(requestUrl, DEFAULT_SITE_ORIGIN);
-      return /^\/en(?=\/|$)/i.test(parsedReq.pathname) ? '/en' : '';
+      const m = parsedReq.pathname.match(/^\/(en|es)(?=\/|$)/i);
+      return m ? `/${m[1].toLowerCase()}` : '';
     } catch {
       return '';
     }
