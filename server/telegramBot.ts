@@ -4,6 +4,17 @@ import {
   getTelegramBotToken,
   getTelegramBotUsername,
 } from './config.ts';
+import {
+  getJakartaDateKey,
+  queryHotTodayCandidatesFromDb,
+  type DigestDramaCandidate,
+} from './db.ts';
+import { peekCachedHomeDataForSsr, type CachedDramaItem } from './homeCache.ts';
+import {
+  buildDigestCollageBuffer,
+  resolveDigestMiniAppHomeUrl,
+  resolveDigestPhotoUrl,
+} from './telegramDigest.ts';
 import { DEFAULT_SITE_ORIGIN } from '../src/i18n/helpers.ts';
 
 export interface TelegramUpdateUser {
@@ -36,21 +47,36 @@ export interface TelegramWebhookUpdate {
   message?: TelegramUpdateMessage;
 }
 
-export interface BotWebAppReplyMarkup {
-  inline_keyboard: Array<
-    Array<{
+export type BotInlineKeyboardButton =
+  | {
       text: string;
       web_app: { url: string };
-    }>
-  >;
+    }
+  | {
+      text: string;
+      url: string;
+    };
+
+export interface BotInlineKeyboardMarkup {
+  inline_keyboard: Array<Array<BotInlineKeyboardButton>>;
 }
+
+export type BotWebAppReplyMarkup = BotInlineKeyboardMarkup;
 
 export interface BotStartReplyPayload {
   chat_id: number | string;
   text: string;
   parse_mode: 'HTML';
   disable_web_page_preview: boolean;
-  reply_markup: BotWebAppReplyMarkup;
+  reply_markup: BotInlineKeyboardMarkup;
+}
+
+export interface BotStartPhotoPayload {
+  chat_id: number | string;
+  photo?: string;
+  caption: string;
+  parse_mode: 'HTML';
+  reply_markup: BotInlineKeyboardMarkup;
 }
 
 export interface HandleTelegramBotUpdateResult {
@@ -60,6 +86,7 @@ export interface HandleTelegramBotUpdateResult {
   chatId?: number | string;
   startParam?: string;
   webAppUrl?: string;
+  deliveryMethod?: 'sendPhoto' | 'sendMessage';
   messageId?: number | null;
 }
 
@@ -67,10 +94,29 @@ const DEFAULT_PUBLIC_BOT_USERNAME = 'layardramaapp_bot';
 const TELEGRAM_BOT_TIMEOUT_MS = 10_000;
 const MAX_TELEGRAM_BOT_RETRIES = 2;
 const MAX_PROCESSED_UPDATE_IDS = 2000;
+const MAX_BOT_START_CAPTION_CHARS = 950;
+const START_BANNER_CACHE_TTL_MS = 5 * 60 * 1000;
+const START_BANNER_EMPTY_CACHE_TTL_MS = 60 * 1000;
 const processedUpdateIds = new Set<number>();
+
+interface CachedStartBannerAssets {
+  siteOrigin: string;
+  candidates: DigestDramaCandidate[];
+  primaryDrama: DigestDramaCandidate | null;
+  photoBuffer: Buffer | null;
+  photoFilename: string;
+  photoUrl: string | null;
+  expiresAt: number;
+}
+
+let cachedStartBanner: CachedStartBannerAssets | null = null;
 
 export function _clearProcessedBotUpdatesForTest(): void {
   processedUpdateIds.clear();
+}
+
+export function _clearStartBannerCacheForTest(): void {
+  cachedStartBanner = null;
 }
 
 function escapeBotHtml(raw: unknown): string {
@@ -219,53 +265,297 @@ export function buildBotStartWebAppUrl(
   return `${origin}/?startapp=${encodeURIComponent(cleanParam)}`;
 }
 
+export function buildBotStartReplyMarkup(
+  startParam: string,
+  webOrigin?: string
+): BotInlineKeyboardMarkup {
+  const cleanParam = (startParam || '').trim();
+  const webAppUrl = buildBotStartWebAppUrl(cleanParam, webOrigin);
+  const miniAppBase = resolveDigestMiniAppHomeUrl().replace(/\/+$/, '');
+
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: '▶️ Buka & Tonton',
+          web_app: { url: webAppUrl },
+        },
+      ],
+      [
+        {
+          text: '🔥 Trending',
+          url: `${miniAppBase}?startapp=trending`,
+        },
+        {
+          text: '🆕 Drama Baru',
+          url: `${miniAppBase}?startapp=new`,
+        },
+      ],
+      [
+        {
+          text: '🎁 Spin GRAM',
+          url: `${miniAppBase}?startapp=spin`,
+        },
+      ],
+    ],
+  };
+}
+
+function cleanSingleLineBotText(raw: unknown, maxLen: number): string {
+  const normalized = String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return '';
+  if (normalized.length <= maxLen) return normalized;
+  return `${normalized.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+function formatBotTrendingLine(
+  drama: Pick<DigestDramaCandidate, 'title' | 'genres' | 'chapterCount'> | null | undefined,
+  maxTitleChars = 72
+): string {
+  if (!drama) return '';
+  const cleanTitle = cleanSingleLineBotText(drama.title, maxTitleChars);
+  if (!cleanTitle) return '';
+
+  const genreParts = Array.isArray(drama.genres)
+    ? drama.genres
+        .map((g) => cleanSingleLineBotText(g, 24))
+        .filter(Boolean)
+        .slice(0, 2)
+    : [];
+  const genreText = genreParts.length > 0 ? escapeBotHtml(genreParts.join(', ')) : '';
+  const epCount =
+    typeof drama.chapterCount === 'number' && Number.isFinite(drama.chapterCount) && drama.chapterCount > 0
+      ? Math.round(drama.chapterCount)
+      : 0;
+  const episodeText = epCount > 0 ? `${epCount} episode` : '';
+
+  let line = `🔥 Trending hari ini: <b>${escapeBotHtml(cleanTitle)}</b>`;
+  if (genreText && episodeText) {
+    line += ` — ${genreText} · ${episodeText}`;
+  } else if (genreText) {
+    line += ` — ${genreText}`;
+  } else if (episodeText) {
+    line += ` · ${episodeText}`;
+  }
+  return line;
+}
+
+export function buildBotStartCaption(params: {
+  firstName?: string;
+  trendingDrama?: Pick<DigestDramaCandidate, 'title' | 'genres' | 'chapterCount'> | null;
+}): string {
+  const cleanFirstName = cleanSingleLineBotText(params.firstName, 48);
+  const greetingLine = cleanFirstName
+    ? `👋 Selamat datang, <b>${escapeBotHtml(cleanFirstName)}</b>!`
+    : '👋 Selamat datang!';
+
+  const assemble = (titleCap: number): string => {
+    const lines = [
+      '✨ <b>LAYARDRAMA</b> ✨',
+      greetingLine,
+      '🎬 Nonton drama pendek sub Indo gratis, update episode terbaru setiap hari.',
+    ];
+    const trendingLine = formatBotTrendingLine(params.trendingDrama, titleCap);
+    if (trendingLine) {
+      lines.push(trendingLine);
+    }
+    lines.push(
+      '🎁 Spin GRAM gratis setiap hari &amp; undang teman dapat spin tambahan.',
+      '👇 Klik tombol di bawah untuk mulai nonton.'
+    );
+    return lines.join('\n');
+  };
+
+  let caption = assemble(72);
+  if (caption.length > MAX_BOT_START_CAPTION_CHARS) {
+    caption = assemble(36);
+  }
+  if (caption.length > MAX_BOT_START_CAPTION_CHARS) {
+    const linesWithoutTrending = [
+      '✨ <b>LAYARDRAMA</b> ✨',
+      greetingLine,
+      '🎬 Nonton drama pendek sub Indo gratis, update episode terbaru setiap hari.',
+      '🎁 Spin GRAM gratis setiap hari &amp; undang teman dapat spin tambahan.',
+      '👇 Klik tombol di bawah untuk mulai nonton.',
+    ];
+    caption = linesWithoutTrending.join('\n');
+  }
+  return caption;
+}
+
 export function buildBotStartReplyPayload(params: {
   chatId: number | string;
   firstName?: string;
   startParam: string;
   webOrigin?: string;
+  trendingDrama?: Pick<DigestDramaCandidate, 'title' | 'genres' | 'chapterCount'> | null;
 }): BotStartReplyPayload {
-  const cleanParam = (params.startParam || '').trim();
-  const webAppUrl = buildBotStartWebAppUrl(cleanParam, params.webOrigin);
-  const safeName =
-    typeof params.firstName === 'string' && params.firstName.trim()
-      ? `, ${escapeBotHtml(params.firstName.trim().slice(0, 48))}`
-      : '';
-
-  const text =
-    cleanParam.toLowerCase() === 'spin'
-      ? [
-          `👋 <b>Selamat datang${safeName} di LayarDrama!</b>`,
-          '',
-          '🎁 Putar roda keberuntungan di Mini App dan menangkan hadiah GRAM gratis. Klik tombol di bawah untuk langsung buka 👇',
-        ].join('\n')
-      : cleanParam
-        ? [
-            `👋 <b>Selamat datang${safeName} di LayarDrama!</b>`,
-            '',
-            '🎬 Drama pilihanmu sudah siap ditonton gratis sub Indo. Klik tombol di bawah untuk langsung membuka & menonton di Mini App 👇',
-          ].join('\n')
-        : [
-            `👋 <b>Selamat datang${safeName} di LayarDrama!</b>`,
-            '',
-            '🎬 Nonton drama pendek sub Indo gratis & update episode terbaru setiap hari. Klik tombol di bawah untuk membuka Mini App 👇',
-          ].join('\n');
-
   return {
     chat_id: params.chatId,
-    text,
+    text: buildBotStartCaption({
+      firstName: params.firstName,
+      trendingDrama: params.trendingDrama,
+    }),
     parse_mode: 'HTML',
     disable_web_page_preview: true,
-    reply_markup: {
-      inline_keyboard: [
-        [
-          {
-            text: '▶️ Buka & Tonton',
-            web_app: { url: webAppUrl },
-          },
-        ],
-      ],
-    },
+    reply_markup: buildBotStartReplyMarkup(params.startParam, params.webOrigin),
+  };
+}
+
+function mapCachedDramaItemToCandidate(item: CachedDramaItem): DigestDramaCandidate | null {
+  const dramaId = String(item.bookId || item.id || '').trim();
+  const provider = String(item.provider || '').trim();
+  const title = String(item.title || '').trim();
+  if (!dramaId || !provider || !title) return null;
+
+  return {
+    dramaId,
+    provider,
+    slug: String(item.slug || '').trim(),
+    title,
+    description: String(item.description || '').trim(),
+    cover: String(item.cover || '').trim(),
+    rating: typeof item.rating === 'number' && Number.isFinite(item.rating) ? item.rating : null,
+    chapterCount: Number(item.chapterCount || item.episodes || 0) || 0,
+    genres: Array.isArray(item.tags) ? item.tags.map((t) => String(t || '').trim()).filter(Boolean) : [],
+    popularityScore: 0,
+    dailyViews: Number(item.dailyViews || 0) || 0,
+    weeklyViews: 0,
+    totalViews: Number(item.totalViews || 0) || 0,
+    updatedAtMs: 0,
+    createdAtMs: 0,
+  };
+}
+
+async function resolveHotStartCandidates(limit = 5): Promise<DigestDramaCandidate[]> {
+  try {
+    const dbRes = await queryHotTodayCandidatesFromDb(getJakartaDateKey(), limit);
+    if (dbRes.ok && dbRes.items.length > 0) {
+      return dbRes.items.slice(0, limit);
+    }
+  } catch {
+    // Fall back to cached home data when DB is unavailable
+  }
+
+  try {
+    const cachedHome = await peekCachedHomeDataForSsr('id', 'all');
+    if (cachedHome) {
+      const merged = [
+        ...(cachedHome.trendingTop || []),
+        ...(cachedHome.hotReleases || []),
+        ...(cachedHome.heroSpotlights || []),
+        ...(cachedHome.catalogGrid || []),
+      ];
+      const deduped: DigestDramaCandidate[] = [];
+      const seen = new Set<string>();
+      for (const rawItem of merged) {
+        const mapped = mapCachedDramaItemToCandidate(rawItem);
+        if (!mapped) continue;
+        const key = `${mapped.provider.toLowerCase()}:${mapped.dramaId.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        deduped.push(mapped);
+        if (deduped.length >= limit) break;
+      }
+      if (deduped.length > 0) {
+        return deduped;
+      }
+    }
+  } catch {
+    // Ignore cache read failures so /start never stalls
+  }
+
+  return [];
+}
+
+async function resolveBotStartBannerAssets(options?: {
+  siteOrigin?: string;
+  fetchImpl?: typeof fetch;
+  candidates?: DigestDramaCandidate[];
+  bypassBannerCache?: boolean;
+}): Promise<{
+  primaryDrama: DigestDramaCandidate | null;
+  photoBuffer: Buffer | null;
+  photoFilename: string;
+  photoUrl: string | null;
+}> {
+  const siteOrigin = (options?.siteOrigin || resolveBotWebAppOrigin()).replace(/\/+$/, '');
+  const hasExplicitOverrides =
+    Array.isArray(options?.candidates) ||
+    typeof options?.fetchImpl === 'function' ||
+    options?.bypassBannerCache === true;
+
+  if (
+    !hasExplicitOverrides &&
+    cachedStartBanner &&
+    cachedStartBanner.siteOrigin === siteOrigin &&
+    cachedStartBanner.expiresAt > Date.now()
+  ) {
+    return {
+      primaryDrama: cachedStartBanner.primaryDrama,
+      photoBuffer: cachedStartBanner.photoBuffer,
+      photoFilename: cachedStartBanner.photoFilename,
+      photoUrl: cachedStartBanner.photoUrl,
+    };
+  }
+
+  const candidates = Array.isArray(options?.candidates)
+    ? options.candidates.slice(0, 5)
+    : await resolveHotStartCandidates(5);
+  const primaryDrama = candidates[0] ?? null;
+
+  let photoBuffer: Buffer | null = null;
+  let photoFilename = 'layardrama-banner.jpg';
+
+  if (candidates.length > 0) {
+    try {
+      const collageRes = await buildDigestCollageBuffer(candidates, {
+        siteOrigin,
+        fetchImpl: options?.fetchImpl,
+      });
+      if (collageRes.ok && collageRes.buffer) {
+        photoBuffer = collageRes.buffer;
+        photoFilename = 'layardrama-collage.jpg';
+      } else if (collageRes.firstPosterBuffer) {
+        photoBuffer = collageRes.firstPosterBuffer;
+        photoFilename = 'layardrama-poster.jpg';
+      }
+    } catch {
+      photoBuffer = null;
+    }
+  }
+
+  let photoUrl: string | null = null;
+  if (primaryDrama) {
+    try {
+      photoUrl = resolveDigestPhotoUrl(primaryDrama, siteOrigin);
+    } catch {
+      photoUrl = null;
+    }
+  }
+
+  if (!hasExplicitOverrides) {
+    const hasBannerMedia = Boolean(photoBuffer || photoUrl);
+    cachedStartBanner = {
+      siteOrigin,
+      candidates,
+      primaryDrama,
+      photoBuffer,
+      photoFilename,
+      photoUrl,
+      expiresAt:
+        Date.now() +
+        (hasBannerMedia ? START_BANNER_CACHE_TTL_MS : START_BANNER_EMPTY_CACHE_TTL_MS),
+    };
+  }
+
+  return {
+    primaryDrama,
+    photoBuffer,
+    photoFilename,
+    photoUrl,
   };
 }
 
@@ -273,6 +563,8 @@ async function callTelegramBotApi<T = unknown>(params: {
   token: string;
   method: string;
   body?: Record<string, unknown>;
+  photoBuffer?: Buffer;
+  photoFilename?: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ ok: boolean; result?: T; error?: string }> {
   const fetchFn = params.fetchImpl ?? globalThis.fetch;
@@ -283,14 +575,35 @@ async function callTelegramBotApi<T = unknown>(params: {
   const endpoint = `https://api.telegram.org/bot${encodeURIComponent(params.token)}/${params.method}`;
   let lastError = `Telegram ${params.method} failed`;
 
+  const buildRequestInit = (): RequestInit => {
+    if (params.method === 'sendPhoto' && params.photoBuffer) {
+      const form = new FormData();
+      for (const [key, val] of Object.entries(params.body ?? {})) {
+        if (val === undefined || val === null || key === 'photo') continue;
+        form.append(key, typeof val === 'object' ? JSON.stringify(val) : String(val));
+      }
+      const blob = new Blob([new Uint8Array(params.photoBuffer)], {
+        type: 'image/jpeg',
+      });
+      form.append('photo', blob, params.photoFilename || 'layardrama-banner.jpg');
+      return {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(TELEGRAM_BOT_TIMEOUT_MS),
+      };
+    }
+
+    return {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params.body ?? {}),
+      signal: AbortSignal.timeout(TELEGRAM_BOT_TIMEOUT_MS),
+    };
+  };
+
   for (let attempt = 0; attempt <= MAX_TELEGRAM_BOT_RETRIES; attempt += 1) {
     try {
-      const res = await fetchFn(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params.body ?? {}),
-        signal: AbortSignal.timeout(TELEGRAM_BOT_TIMEOUT_MS),
-      });
+      const res = await fetchFn(endpoint, buildRequestInit());
 
       const rawText = await res.text().catch(() => '');
       let parsed: {
@@ -376,6 +689,8 @@ export async function handleTelegramBotUpdate(
     fetchImpl?: typeof fetch;
     webOrigin?: string;
     deduplicateUpdateId?: boolean;
+    candidates?: DigestDramaCandidate[];
+    bypassBannerCache?: boolean;
   }
 ): Promise<HandleTelegramBotUpdateResult> {
   if (!update || typeof update !== 'object') {
@@ -427,26 +742,107 @@ export async function handleTelegramBotUpdate(
     };
   }
 
+  const siteOrigin = (options?.webOrigin || resolveBotWebAppOrigin()).replace(/\/+$/, '');
+  const banner = await resolveBotStartBannerAssets({
+    siteOrigin,
+    fetchImpl: options?.fetchImpl,
+    candidates: options?.candidates,
+    bypassBannerCache: options?.bypassBannerCache,
+  });
+
   const payload = buildBotStartReplyPayload({
     chatId,
     firstName: msg.from?.first_name,
     startParam: parsedCommand.startParam,
-    webOrigin: options?.webOrigin,
+    webOrigin: siteOrigin,
+    trendingDrama: banner.primaryDrama,
   });
 
-  const webAppUrl = payload.reply_markup.inline_keyboard[0][0].web_app.url;
-  const apiRes = await callTelegramBotApi<{ message_id?: number }>({
+  const firstButton = payload.reply_markup.inline_keyboard[0]?.[0];
+  const webAppUrl =
+    firstButton && 'web_app' in firstButton ? firstButton.web_app.url : '';
+
+  if (banner.photoBuffer) {
+    const bufferPhotoRes = await callTelegramBotApi<{ message_id?: number }>({
+      token,
+      method: 'sendPhoto',
+      body: {
+        chat_id: payload.chat_id,
+        caption: payload.text,
+        parse_mode: payload.parse_mode,
+        reply_markup: payload.reply_markup,
+      },
+      photoBuffer: banner.photoBuffer,
+      photoFilename: banner.photoFilename,
+      fetchImpl: options?.fetchImpl,
+    });
+
+    if (bufferPhotoRes.ok) {
+      return {
+        ok: true,
+        handled: true,
+        chatId,
+        startParam: parsedCommand.startParam,
+        webAppUrl,
+        deliveryMethod: 'sendPhoto',
+        messageId:
+          typeof bufferPhotoRes.result?.message_id === 'number'
+            ? bufferPhotoRes.result.message_id
+            : null,
+      };
+    }
+
+    console.warn(
+      `[TelegramBot] /start sendPhoto (buffer) failed, trying fallback: ${sanitizeBotLogText(bufferPhotoRes.error)}`
+    );
+  }
+
+  if (banner.photoUrl) {
+    const urlPhotoRes = await callTelegramBotApi<{ message_id?: number }>({
+      token,
+      method: 'sendPhoto',
+      body: {
+        chat_id: payload.chat_id,
+        photo: banner.photoUrl,
+        caption: payload.text,
+        parse_mode: payload.parse_mode,
+        reply_markup: payload.reply_markup,
+      } satisfies BotStartPhotoPayload as unknown as Record<string, unknown>,
+      fetchImpl: options?.fetchImpl,
+    });
+
+    if (urlPhotoRes.ok) {
+      return {
+        ok: true,
+        handled: true,
+        chatId,
+        startParam: parsedCommand.startParam,
+        webAppUrl,
+        deliveryMethod: 'sendPhoto',
+        messageId:
+          typeof urlPhotoRes.result?.message_id === 'number'
+            ? urlPhotoRes.result.message_id
+            : null,
+      };
+    }
+
+    console.warn(
+      `[TelegramBot] /start sendPhoto (url) failed, falling back to sendMessage: ${sanitizeBotLogText(urlPhotoRes.error)}`
+    );
+  }
+
+  const fallbackMsgRes = await callTelegramBotApi<{ message_id?: number }>({
     token,
     method: 'sendMessage',
     body: payload as unknown as Record<string, unknown>,
     fetchImpl: options?.fetchImpl,
   });
 
-  if (!apiRes.ok) {
+  if (!fallbackMsgRes.ok) {
     return {
       ok: false,
       handled: false,
-      reason: apiRes.error || 'sendMessage_failed',
+      reason: fallbackMsgRes.error || 'sendMessage_failed',
       chatId,
       startParam: parsedCommand.startParam,
       webAppUrl,
@@ -459,9 +855,10 @@ export async function handleTelegramBotUpdate(
     chatId,
     startParam: parsedCommand.startParam,
     webAppUrl,
+    deliveryMethod: 'sendMessage',
     messageId:
-      typeof apiRes.result?.message_id === 'number'
-        ? apiRes.result.message_id
+      typeof fallbackMsgRes.result?.message_id === 'number'
+        ? fallbackMsgRes.result.message_id
         : null,
   };
 }
