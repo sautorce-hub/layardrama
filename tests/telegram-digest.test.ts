@@ -35,12 +35,15 @@ const { _setDbPoolForTest, _clearTelegramDigestLogFallbackForTest } = await impo
 const {
   buildDigestCollageBuffer,
   buildDramaMiniAppUrl,
+  buildDramaWebAppUrl,
   _getInFlightDigestCountForTest,
   normalizeDigestSlot,
   resolveCurrentWibDigestSlot,
   resolveDigestMiniAppHomeUrl,
   resolveDigestPhotoUrl,
   resolveDigestSpinMiniAppUrl,
+  resolveDigestSpinWebAppUrl,
+  resolveDigestWebAppHomeUrl,
   runTelegramDailyDigest,
   truncateAtWordBoundary,
 } = await import('../server/telegramDigest');
@@ -382,25 +385,29 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
   ];
 }
 
-function extractAllUrlsFromTextAndMarkup(
-  text: string | undefined,
-  replyMarkup:
-    | { inline_keyboard: Array<Array<{ text: string; url: string }>> }
-    | undefined
-): string[] {
-  const urls: string[] = [];
-  if (text) {
-    const matches = text.match(/https?:\/\/[^\s"'<>]+/gi) || [];
-    urls.push(...matches);
-  }
+type InlineKeyboardBtn = {
+  text: string;
+  url?: string;
+  web_app?: { url: string };
+};
+
+function extractTextUrls(text: string | undefined): string[] {
+  if (!text) return [];
+  return text.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+}
+
+function extractButtonsFromMarkup(
+  replyMarkup: { inline_keyboard: Array<Array<InlineKeyboardBtn>> } | undefined
+): InlineKeyboardBtn[] {
+  const buttons: InlineKeyboardBtn[] = [];
   if (replyMarkup?.inline_keyboard) {
     for (const row of replyMarkup.inline_keyboard) {
       for (const btn of row) {
-        if (btn.url) urls.push(btn.url);
+        buttons.push(btn);
       }
     }
   }
-  return urls;
+  return buttons;
 }
 
 async function createSamplePosterImageBuffers(): Promise<Record<string, Buffer>> {
@@ -496,7 +503,7 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
     parseMode: string;
     photoUrl?: string;
     uploadedPhotoBuffer?: Buffer;
-    replyMarkup?: { inline_keyboard: Array<Array<{ text: string; url: string }>> };
+    replyMarkup?: { inline_keyboard: Array<Array<InlineKeyboardBtn>> };
   }
   const sentRequests: SentTelegramCall[] = [];
 
@@ -564,14 +571,16 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.ok((res09.text || '').length <= 900);
   assert.match(res09.text || '', /^🆕 <b>New today · /);
   assert.match(res09.text || '', /CEO &amp; Istri Rahasia &lt;Season 1&gt;/);
-  assert.equal(
-    res09.replyMarkup?.inline_keyboard[0][0].url,
-    'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1'
-  );
-  assert.equal(
-    res09.replyMarkup?.inline_keyboard[1][0].url,
-    'https://t.me/layardramaapp_bot/app'
-  );
+  assert.deepEqual(res09.replyMarkup?.inline_keyboard[0][0], {
+    text: '▶️ Watch EP.1',
+    web_app: {
+      url: 'https://layar-drama.xyz/?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
+    },
+  });
+  assert.deepEqual(res09.replyMarkup?.inline_keyboard[1][0], {
+    text: '🎬 Lihat Semua Drama',
+    web_app: { url: 'https://layar-drama.xyz/' },
+  });
 
   assert.equal(sentRequests[0].isMultipart, true);
   assert.ok(sentRequests[0].uploadedPhotoBuffer);
@@ -611,14 +620,16 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   );
   assert.match(res13.text || '', /🎬 Revenge, Historical · 54 episodes · ⭐ 4\.8/);
   assert.match(res13.text || '', /👁 410 ditonton hari ini/);
-  assert.equal(
-    res13.replyMarkup?.inline_keyboard[0][0].url,
-    'https://t.me/layardramaapp_bot/app?startapp=melolov2_balas-dendam-putri-mahkota'
-  );
-  assert.equal(
-    res13.replyMarkup?.inline_keyboard[1][0].url,
-    'https://t.me/layardramaapp_bot/app'
-  );
+  assert.deepEqual(res13.replyMarkup?.inline_keyboard[0][0], {
+    text: '▶️ Watch EP.1',
+    web_app: {
+      url: 'https://layar-drama.xyz/?startapp=melolov2_balas-dendam-putri-mahkota',
+    },
+  });
+  assert.deepEqual(res13.replyMarkup?.inline_keyboard[1][0], {
+    text: '🎬 Lihat Semua Drama',
+    web_app: { url: 'https://layar-drama.xyz/' },
+  });
 
   // SLOT 17: Daily Digest -> 1200x630 collage + New today + Most watched this week
   const res17 = await runTelegramDailyDigest({
@@ -670,30 +681,42 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
     /🎁 Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM!/
   );
   assert.match(res21.text || '', /#LayarDrama #DramaPendek #DramaAsia/);
-  assert.equal(
-    res21.replyMarkup?.inline_keyboard[0][0].url,
-    'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1'
-  );
-  assert.equal(
-    res21.replyMarkup?.inline_keyboard[1][0].url,
-    'https://t.me/layardramaapp_bot/app'
-  );
-  assert.equal(
-    res21.replyMarkup?.inline_keyboard[1][1].url,
-    'https://t.me/layardramaapp_bot/app?startapp=spin'
-  );
+  assert.deepEqual(res21.replyMarkup?.inline_keyboard[0][0], {
+    text: '▶️ Watch EP.1',
+    web_app: {
+      url: 'https://layar-drama.xyz/?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
+    },
+  });
+  assert.deepEqual(res21.replyMarkup?.inline_keyboard[1][0], {
+    text: '🎬 Lihat Semua Drama',
+    web_app: { url: 'https://layar-drama.xyz/' },
+  });
+  assert.deepEqual(res21.replyMarkup?.inline_keyboard[1][1], {
+    text: '🎁 Spin GRAM Gratis',
+    web_app: { url: 'https://layar-drama.xyz/?startapp=spin' },
+  });
 
-  // Verify ALL links in ALL slots go strictly to t.me/layardramaapp_bot/app and NEVER layar-drama.xyz
+  // Verify caption links stay on t.me/layardramaapp_bot/app and all inline buttons use web_app on https://layar-drama.xyz
   for (const resItem of [res09, res13, res17, res21]) {
     assert.equal((resItem.text || '').includes('layar-drama.xyz'), false);
-    const allUrls = extractAllUrlsFromTextAndMarkup(resItem.text, resItem.replyMarkup);
-    assert.ok(allUrls.length >= 2);
-    for (const u of allUrls) {
+    const captionUrls = extractTextUrls(resItem.text);
+    assert.ok(captionUrls.length >= 1);
+    for (const u of captionUrls) {
       assert.ok(
         u.startsWith('https://t.me/layardramaapp_bot/app'),
-        `Expected Mini App URL, got: ${u}`
+        `Expected Mini App caption URL, got: ${u}`
       );
       assert.equal(u.includes('layar-drama.xyz'), false);
+    }
+
+    const buttons = extractButtonsFromMarkup(resItem.replyMarkup);
+    assert.ok(buttons.length >= 2);
+    for (const btn of buttons) {
+      assert.equal(btn.url, undefined, `Unexpected url button on ${btn.text}`);
+      assert.ok(
+        btn.web_app?.url?.startsWith('https://layar-drama.xyz/'),
+        `Expected web_app URL on https://layar-drama.xyz/, got: ${JSON.stringify(btn)}`
+      );
     }
   }
 
@@ -855,7 +878,7 @@ test('4. HTTP /api/cron/telegram-digest enforces auth and dryRun for 09, 13, 17,
         itemsCount: number;
         text?: string;
         replyMarkup?: {
-          inline_keyboard: Array<Array<{ text: string; url: string }>>;
+          inline_keyboard: Array<Array<InlineKeyboardBtn>>;
         };
       };
       assert.equal(body.ok, true);
@@ -865,10 +888,19 @@ test('4. HTTP /api/cron/telegram-digest enforces auth and dryRun for 09, 13, 17,
       assert.equal(body.sendMethod, 'sendPhoto');
       assert.equal(body.itemsCount, expectedCounts[slot]);
       assert.equal((body.text || '').includes('layar-drama.xyz'), false);
-      const urls = extractAllUrlsFromTextAndMarkup(body.text, body.replyMarkup);
-      assert.ok(urls.length >= 2);
-      for (const u of urls) {
+      const captionUrls = extractTextUrls(body.text);
+      assert.ok(captionUrls.length >= 1);
+      for (const u of captionUrls) {
         assert.ok(u.startsWith('https://t.me/layardramaapp_bot/app'));
+      }
+      const buttons = extractButtonsFromMarkup(body.replyMarkup);
+      assert.ok(buttons.length >= 2);
+      for (const btn of buttons) {
+        assert.equal(btn.url, undefined);
+        assert.ok(
+          btn.web_app?.url?.startsWith('https://layar-drama.xyz/'),
+          `Expected web_app button on https://layar-drama.xyz/, got: ${JSON.stringify(btn)}`
+        );
       }
     }
 
@@ -1027,12 +1059,14 @@ test('6. Lock inFlightDigestKeys is always released in finally and anti-duplicat
   assert.equal(_getInFlightDigestCountForTest(), 0);
 });
 
-test('7. Mini App deep link formatting and startapp parsing (<provider>_<slug-drama>)', () => {
+test('7. Mini App & WebApp deep link formatting and startapp parsing (<provider>_<slug-drama>, spin)', () => {
   assert.equal(resolveDigestMiniAppHomeUrl(), 'https://t.me/layardramaapp_bot/app');
   assert.equal(
     resolveDigestSpinMiniAppUrl(),
     'https://t.me/layardramaapp_bot/app?startapp=spin'
   );
+  assert.equal(resolveDigestWebAppHomeUrl(), 'https://layar-drama.xyz/');
+  assert.equal(resolveDigestSpinWebAppUrl(), 'https://layar-drama.xyz/?startapp=spin');
 
   const deepUrl = buildDramaMiniAppUrl({
     dramaId: 'd1',
@@ -1045,6 +1079,17 @@ test('7. Mini App deep link formatting and startapp parsing (<provider>_<slug-dr
     'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-nikah-kilat'
   );
 
+  const webAppUrl = buildDramaWebAppUrl({
+    dramaId: 'd1',
+    provider: 'DramaBoxV2',
+    slug: 'ceo-nikah-kilat',
+    title: 'CEO Nikah Kilat',
+  });
+  assert.equal(
+    webAppUrl,
+    'https://layar-drama.xyz/?startapp=dramaboxv2_ceo-nikah-kilat'
+  );
+
   const clientParsed = parseClientStartParam('dramaboxv2_ceo-nikah-kilat');
   assert.equal(clientParsed.providerSlug, 'dramaboxv2');
   assert.equal(clientParsed.dramaSlug, 'ceo-nikah-kilat');
@@ -1054,6 +1099,24 @@ test('7. Mini App deep link formatting and startapp parsing (<provider>_<slug-dr
   assert.equal(serverParsed.providerSlug, 'melolov2');
   assert.equal(serverParsed.dramaSlug, 'balas-dendam-putri');
   assert.equal(serverParsed.episodeNumber, 1);
+
+  const clientEpParsed = parseClientStartParam(
+    'dramaboxv2_ceo-nikah-kilat_ep_4_ref_LDA1B2C3D4'
+  );
+  assert.equal(clientEpParsed.providerSlug, 'dramaboxv2');
+  assert.equal(clientEpParsed.dramaSlug, 'ceo-nikah-kilat');
+  assert.equal(clientEpParsed.episodeNumber, 4);
+  assert.equal(clientEpParsed.referralCode, 'LDA1B2C3D4');
+
+  const serverEpParsed = parseServerStartParam('melolov2_balas-dendam-putri_ep_7');
+  assert.equal(serverEpParsed.providerSlug, 'melolov2');
+  assert.equal(serverEpParsed.dramaSlug, 'balas-dendam-putri');
+  assert.equal(serverEpParsed.episodeNumber, 7);
+
+  assert.equal(parseClientStartParam('spin').isSpin, true);
+  assert.equal(parseServerStartParam('spin').isSpin, true);
+  assert.equal(parseClientStartParam('spin_ref_LDA1B2C3D4').isSpin, true);
+  assert.equal(parseClientStartParam('spin_ref_LDA1B2C3D4').referralCode, 'LDA1B2C3D4');
 
   // Existing patterns still work
   assert.equal(parseClientStartParam('ref_LDC27CA3F6').referralCode, 'LDC27CA3F6');

@@ -5382,6 +5382,10 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         next();
         return;
       }
+      if (res.headersSent || res.writableEnded) {
+        next(err);
+        return;
+      }
       const errObj = err as {
         type?: string;
         status?: number;
@@ -5825,7 +5829,12 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     app.get('/@vite/client', async (_req: Request, res: Response, next) => {
       try {
         const result = await vite!.transformRequest('/@vite/client');
-        if (!result?.code) return next();
+        if (!result?.code) {
+          if (!res.headersSent && !res.writableEnded) {
+            next();
+          }
+          return;
+        }
         const patched = result.code
           .replace(
             'transport.connect(createHMRHandler(handleMessage));',
@@ -5839,12 +5848,16 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             'else throw new SendBeforeConnectError("invoke was called before connect");',
             'else return undefined;'
           );
+        if (res.headersSent || res.writableEnded) return;
         res
           .type('application/javascript')
           .set('Cache-Control', 'no-cache')
           .send(patched);
+        return;
       } catch {
-        next();
+        if (!res.headersSent && !res.writableEnded) {
+          next();
+        }
       }
     });
     app.use(vite.middlewares);
@@ -6186,6 +6199,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   // Mandatory server-side gateway for all https://api.molatv.id/api/* requests.
   // Injects MOLA_API_TOKEN exclusively on the server and strips embedded tokens from responses.
   app.use('/api/mola', async (req: Request, res: Response) => {
+    if (res.headersSent || res.writableEnded) return;
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     const rawPath = req.url || '/';
     if (rawPath === '/' || rawPath.startsWith('/?')) {
@@ -6251,11 +6265,6 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     if (isCacheableGet) {
       const cached = await getCachedMolaApiResponse(molaCacheKey);
       if (cached) {
-        res.status(cached.statusCode);
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('X-Mola-Cache', cached.stale ? 'STALE' : 'HIT');
-        res.send(cached.payloadJson);
-
         if (cached.stale) {
           markApiRevalidating(molaCacheKey, async () => {
             try {
@@ -6280,6 +6289,11 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             }
           });
         }
+        if (res.headersSent || res.writableEnded) return;
+        res.status(cached.statusCode);
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('X-Mola-Cache', cached.stale ? 'STALE' : 'HIT');
+        res.send(cached.payloadJson);
         return;
       }
     }
@@ -6547,11 +6561,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           res,
           'Upstream API gateway stream interrupted'
         );
+        return;
       } else {
         const buf = Buffer.from(await upstream.arrayBuffer());
-        if (!clientClosed && !res.destroyed && !res.writableEnded) {
+        if (!clientClosed && !res.destroyed && !res.headersSent && !res.writableEnded) {
           res.send(buf);
         }
+        return;
       }
     } catch (err) {
       if (clientClosed || res.destroyed || res.writableEnded) {
@@ -6658,11 +6674,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     buf: Buffer,
     contentType: string
   ) => {
+    if (res.headersSent || res.writableEnded) return;
     res.status(200);
     res.setHeader('Content-Type', contentType);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(buf);
+    return;
   };
 
   const storeProxyHeicCache = (
@@ -6683,6 +6701,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   };
 
   app.get('/api/proxy', async (req: Request, res: Response) => {
+    if (res.headersSent || res.writableEnded) return;
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!rawUrl) {
@@ -6904,6 +6923,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         }
       }
 
+      if (res.headersSent || res.writableEnded) return;
       res.status(upstream.status);
       res.setHeader('Content-Type', contentType);
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -6926,9 +6946,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           res,
           'Upstream proxy stream interrupted'
         );
+        return;
       } else {
         const buf = Buffer.from(await upstream.arrayBuffer());
-        res.send(buf);
+        if (!res.headersSent && !res.writableEnded) {
+          res.send(buf);
+        }
+        return;
       }
     } catch (err) {
       if (!res.headersSent) {
@@ -6985,6 +7009,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   // Dedicated OpenGraph 1200x630 JPEG Endpoint (/api/og) for WhatsApp, Facebook & X link previews
   app.get('/api/og', async (req: Request, res: Response) => {
     const sendOgImage = (buf: Buffer, contentType: string) => {
+      if (res.headersSent || res.writableEnded) return;
       const actualMime = detectImageMimeType(buf) || contentType || 'image/jpeg';
       res.status(200);
       res.setHeader('Content-Type', actualMime);
@@ -7000,6 +7025,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         return;
       }
       res.send(buf);
+      return;
     };
 
     const unwrapOgTargetUrl = (rawInput: string): string => {
@@ -7201,6 +7227,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       // Fall through cleanly to default brand OG JPEG
     }
 
+    if (res.headersSent || res.writableEnded) return;
+
     const isStrictPosterOnly =
       req.query.strict === '1' || req.query.strict === 'true';
 
@@ -7210,11 +7238,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
     }
 
     const fallback = await getDefaultOgBuffer();
+    if (res.headersSent || res.writableEnded) return;
     if (fallback.buf.length > 0) {
       sendOgImage(fallback.buf, fallback.contentType);
       return;
     }
     res.status(404).end();
+    return;
   });
 
   // --- HMAC-SHA256 Signed Video Stream Security ---
@@ -7525,6 +7555,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   });
 
   app.get('/api/stream', async (req: Request, res: Response) => {
+    if (res.headersSent || res.writableEnded) return;
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader(
       'Access-Control-Expose-Headers',
@@ -7585,6 +7616,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       const contentType =
         upstream.headers.get('content-type') || 'application/octet-stream';
 
+      if (res.headersSent || res.writableEnded || res.destroyed) return;
       res.setHeader('Cache-Control', 'private, no-store, max-age=0');
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader(
@@ -7630,6 +7662,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         }
       }
 
+      if (res.headersSent || res.writableEnded || res.destroyed) return;
       res.status(upstream.status);
       res.setHeader('Content-Type', contentType);
       const contentRange = upstream.headers.get('content-range');
@@ -7646,9 +7679,13 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           res,
           'Signed stream connection interrupted'
         );
+        return;
       } else {
         const buf = Buffer.from(await upstream.arrayBuffer());
-        res.send(buf);
+        if (!res.headersSent && !res.writableEnded) {
+          res.send(buf);
+        }
+        return;
       }
     } catch (err) {
       if (!res.headersSent) {
@@ -11453,7 +11490,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
   const ssrInFlightRenders = new Map<string, Promise<SsrRenderResult>>();
 
   app.use(async (req: Request, res: Response) => {
+    let responseSent = false;
     try {
+      if (res.headersSent || res.writableEnded) return;
       const collapsedReqPath = req.path.replace(/\/{2,}/g, '/') || '/';
       const cleanPath =
         collapsedReqPath.length > 1
@@ -11469,6 +11508,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         countryCode: ssrGeoCountry,
         geoSource: ssrGeoSource,
       } = await resolveRequestLanguageWithGeo(req);
+      if (res.headersSent || res.writableEnded) return;
 
       const ssrCacheEligible =
         (!IS_TEST_RUNTIME || process.env.KD_ENABLE_SSR_CACHE_IN_TEST === '1') &&
@@ -13366,12 +13406,22 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       if (ssrPageCacheKey) {
         const cachedPage = getCachedPublicSsrPage(ssrPageCacheKey);
         if (cachedPage) {
-          if (res.headersSent || res.writableEnded) return;
+          if (responseSent || res.headersSent || res.writableEnded) return;
           const gscTokenHit = getGoogleSiteVerificationToken();
           const responseHtml =
             gscTokenHit && !cachedPage.html.includes(`content="${gscTokenHit}"`)
               ? injectGoogleSiteVerificationMeta(cachedPage.html, gscTokenHit)
               : cachedPage.html;
+          if (cachedPage.isStale && !ssrRevalidatingKeys.has(ssrPageCacheKey)) {
+            ssrRevalidatingKeys.add(ssrPageCacheKey);
+            void executeSingleFlightRender()
+              .catch(() => {})
+              .finally(() => {
+                ssrRevalidatingKeys.delete(ssrPageCacheKey);
+              });
+          }
+          if (responseSent || res.headersSent || res.writableEnded) return;
+          responseSent = true;
           res.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
           res.setHeader('X-SSR-Cache', cachedPage.isStale ? 'STALE' : 'HIT');
           if (cachedPage.xRobotsTag) {
@@ -13382,26 +13432,21 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
             .status(cachedPage.status)
             .set({ 'Content-Type': 'text/html; charset=utf-8' })
             .end(req.method === 'HEAD' ? undefined : responseHtml);
-          if (cachedPage.isStale && !ssrRevalidatingKeys.has(ssrPageCacheKey)) {
-            ssrRevalidatingKeys.add(ssrPageCacheKey);
-            void executeSingleFlightRender()
-              .catch(() => {})
-              .finally(() => {
-                ssrRevalidatingKeys.delete(ssrPageCacheKey);
-              });
-          }
           return;
         }
       }
 
       const rendered = await executeSingleFlightRender();
-      if (res.headersSent || res.writableEnded) return;
+      if (responseSent || res.headersSent || res.writableEnded) return;
       if ('redirect' in rendered) {
+        responseSent = true;
         res.setHeader('Cache-Control', rendered.redirect.cacheControl);
         res.redirect(rendered.redirect.status, rendered.redirect.location);
         return;
       }
 
+      if (responseSent || res.headersSent || res.writableEnded) return;
+      responseSent = true;
       if (rendered.xRobotsTag) {
         res.setHeader('X-Robots-Tag', rendered.xRobotsTag);
         res.setHeader('Cache-Control', 'no-store, max-age=0');
@@ -13415,15 +13460,19 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         .status(rendered.status)
         .set({ 'Content-Type': 'text/html; charset=utf-8' })
         .end(req.method === 'HEAD' ? undefined : rendered.html);
+      return;
     } catch (err) {
       if (vite && err instanceof Error) {
         vite.ssrFixStacktrace(err);
       }
-      if (!res.headersSent) {
-        res.status(500).send('Server rendering error');
-      } else if (!res.writableEnded) {
-        res.end();
+      if (responseSent || res.headersSent || res.writableEnded) {
+        if (res.headersSent && !res.writableEnded) {
+          res.end();
+        }
+        return;
       }
+      res.status(500).send('Server rendering error');
+      return;
     }
   });
 

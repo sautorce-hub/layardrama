@@ -82,8 +82,12 @@ import {
 } from './services/movieService';
 import { DramaContext, useDramaContext } from './context/DramaContext';
 import {
+  captureReferralCodeFromUrl,
   extractReferralCodeFromCurrentUrl,
   isTelegramMiniAppContext,
+  parseTelegramStartParam,
+  readRawTelegramStartParam,
+  readTelegramDramaLaunchTarget,
 } from './config/auth';
 import {
   hasActiveTelegramJoinSuppression,
@@ -1150,6 +1154,54 @@ function parseDramaRouteFromLocation(): {
     };
   }
 
+  // Telegram Mini App deep link (?startapp=<provider>_<slug-drama> or tgWebAppStartParam / initDataUnsafe.start_param)
+  const lowerPath = window.location.pathname.toLowerCase();
+  const isTgTabPath =
+    lowerPath === '/tg' || lowerPath.startsWith('/tg/') || lowerPath === '/telegram';
+  if (!isTgTabPath) {
+    const tgLaunch = readTelegramDramaLaunchTarget();
+    if (tgLaunch?.dramaId) {
+      const cached = findDramaInLookupCache(tgLaunch.dramaId, pHint);
+      return {
+        bookId: tgLaunch.dramaId,
+        providerHint: cached?.provider ?? pHint ?? 'DramaBoxV2',
+        drama: cached,
+        episodes: [],
+        mode: 'detail',
+        watchEpisode: tgLaunch.episodeNumber,
+      };
+    }
+    if (tgLaunch?.providerSlug && tgLaunch?.dramaSlug) {
+      const mappedProvider = parseProviderFromRouteSlug(
+        tgLaunch.providerSlug,
+        tgLaunch.dramaSlug
+      );
+      const cachedBySlug = findDramaInLookupCache(
+        tgLaunch.dramaSlug,
+        mappedProvider ?? pHint
+      );
+      if (cachedBySlug) {
+        return {
+          bookId: cachedBySlug.bookId,
+          providerHint: cachedBySlug.provider ?? mappedProvider ?? pHint,
+          drama: cachedBySlug,
+          episodes: [],
+          mode: 'detail',
+          watchEpisode: tgLaunch.episodeNumber,
+        };
+      }
+      return {
+        bookId: tgLaunch.dramaSlug,
+        slugHint: tgLaunch.dramaSlug,
+        providerHint: mappedProvider ?? pHint,
+        drama: null,
+        episodes: [],
+        mode: 'detail',
+        watchEpisode: tgLaunch.episodeNumber,
+      };
+    }
+  }
+
   return null;
 }
 
@@ -1335,10 +1387,15 @@ export default function App() {
       if (
         parsed === 'home' &&
         typeof window !== 'undefined' &&
-        (window.location.pathname === '/' || window.location.pathname === '') &&
-        Boolean(window.Telegram?.WebApp?.initData)
+        (window.location.pathname === '/' || window.location.pathname === '')
       ) {
-        return 'tg';
+        const rawStartParam = readRawTelegramStartParam();
+        const parsedStart = rawStartParam
+          ? parseTelegramStartParam(rawStartParam)
+          : null;
+        if (parsedStart?.isSpin || Boolean(window.Telegram?.WebApp?.initData)) {
+          return 'tg';
+        }
       }
       return parsed;
     } catch {
@@ -1572,6 +1629,124 @@ export default function App() {
     Boolean(urlReferralPopupCode) ||
       (typeof window !== 'undefined' && Boolean(extractReferralCodeFromCurrentUrl()))
   );
+  const handledTgStartParamRef = useRef<string>(
+    typeof window !== 'undefined' ? readRawTelegramStartParam() : ''
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let tgConfigured = false;
+    let cancelled = false;
+
+    const syncTelegramWebAppReadyAndStartParam = (): boolean => {
+      const tg = (
+        window as Window & {
+          Telegram?: {
+            WebApp?: {
+              initData?: string;
+              initDataUnsafe?: { start_param?: string };
+              ready?: () => void;
+              expand?: () => void;
+              setHeaderColor?: (color: string) => void;
+              setBackgroundColor?: (color: string) => void;
+            };
+          };
+        }
+      ).Telegram?.WebApp;
+
+      if (tg && !tgConfigured) {
+        tgConfigured = true;
+        try {
+          tg.ready?.();
+          tg.expand?.();
+          tg.setHeaderColor?.('#080412');
+          tg.setBackgroundColor?.('#080412');
+        } catch {
+          // Ignore WebView wrapper errors
+        }
+      }
+
+      const rawStart = readRawTelegramStartParam();
+      if (rawStart && rawStart !== handledTgStartParamRef.current) {
+        handledTgStartParamRef.current = rawStart;
+        captureReferralCodeFromUrl();
+        const parsedStart = parseTelegramStartParam(rawStart);
+        const lowerPath = window.location.pathname.toLowerCase();
+        const isTgTabPath =
+          lowerPath === '/tg' || lowerPath.startsWith('/tg/') || lowerPath === '/telegram';
+
+        if (!isTgTabPath) {
+          if (parsedStart.isSpin) {
+            setActiveTab('tg');
+          } else {
+            const tgLaunch = readTelegramDramaLaunchTarget();
+            if (tgLaunch?.dramaId) {
+              const cached = findDramaInLookupCache(tgLaunch.dramaId);
+              setActiveSeoLanding(null);
+              setActiveDramaRoute({
+                bookId: tgLaunch.dramaId,
+                providerHint: cached?.provider ?? 'DramaBoxV2',
+                drama: cached,
+                episodes: [],
+                mode: 'detail',
+                watchEpisode: tgLaunch.episodeNumber,
+              });
+            } else if (tgLaunch?.providerSlug && tgLaunch?.dramaSlug) {
+              const mappedProvider = parseProviderFromRouteSlug(
+                tgLaunch.providerSlug,
+                tgLaunch.dramaSlug
+              );
+              const cachedBySlug = findDramaInLookupCache(
+                tgLaunch.dramaSlug,
+                mappedProvider
+              );
+              setActiveSeoLanding(null);
+              setActiveDramaRoute(
+                cachedBySlug
+                  ? {
+                      bookId: cachedBySlug.bookId,
+                      providerHint: cachedBySlug.provider ?? mappedProvider,
+                      drama: cachedBySlug,
+                      episodes: [],
+                      mode: 'detail',
+                      watchEpisode: tgLaunch.episodeNumber,
+                    }
+                  : {
+                      bookId: tgLaunch.dramaSlug,
+                      slugHint: tgLaunch.dramaSlug,
+                      providerHint: mappedProvider,
+                      drama: null,
+                      episodes: [],
+                      mode: 'detail',
+                      watchEpisode: tgLaunch.episodeNumber,
+                    }
+              );
+            }
+          }
+        }
+      }
+
+      return Boolean(tg);
+    };
+
+    if (syncTelegramWebAppReadyAndStartParam()) {
+      return;
+    }
+
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      if (cancelled) return;
+      attempts += 1;
+      if (syncTelegramWebAppReadyAndStartParam() || attempts >= 25) {
+        window.clearInterval(timer);
+      }
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -4692,6 +4867,7 @@ export default function App() {
                   onWatchDrama={(d, ep = 1, resumeTimeSec) =>
                     handlePlayEpisode(d, ep, [], resumeTimeSec)
                   }
+                  onOpenDramaDetail={openDramaRoute}
                   catalogItems={allLoadedDramas}
                 />
               </Suspense>

@@ -103,6 +103,7 @@ export interface ParsedTelegramStartParam {
   dramaSlug?: string;
   episodeNumber?: number;
   referralCode?: string;
+  isSpin?: boolean;
 }
 
 export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
@@ -111,6 +112,14 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
   const directRef = trimmed.toUpperCase();
   if (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(directRef)) {
     return { raw: trimmed, referralCode: directRef };
+  }
+  const spinMatch = /^spin(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
+  if (spinMatch) {
+    return {
+      raw: trimmed,
+      isSpin: true,
+      referralCode: spinMatch[1] ? spinMatch[1].toUpperCase() : undefined,
+    };
   }
   const dramaMatch =
     /^drama_(.+?)_ep_(\d+)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
@@ -124,7 +133,7 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
     };
   }
   const providerSlugMatch =
-    /^([a-z0-9]+)_([a-z0-9][a-z0-9_-]*?)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(
+    /^([a-z0-9]+)_([a-z0-9][a-z0-9_-]*?)(?:_ep_(\d+))?(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(
       trimmed
     );
   if (providerSlugMatch) {
@@ -134,13 +143,16 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
       candidateProv !== 'ref' &&
       isKnownProviderRouteSlug(candidateProv)
     ) {
+      const epNum = providerSlugMatch[3]
+        ? Math.max(1, Math.floor(Number(providerSlugMatch[3]) || 1))
+        : 1;
       return {
         raw: trimmed,
         providerSlug: candidateProv,
         dramaSlug: providerSlugMatch[2].toLowerCase(),
-        episodeNumber: 1,
-        referralCode: providerSlugMatch[3]
-          ? providerSlugMatch[3].toUpperCase()
+        episodeNumber: epNum,
+        referralCode: providerSlugMatch[4]
+          ? providerSlugMatch[4].toUpperCase()
           : undefined,
       };
     }

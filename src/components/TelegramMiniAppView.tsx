@@ -53,6 +53,7 @@ import {
   normalizeReferralCodeValue,
   parseTelegramStartParam,
   PRODUCTION_SITE_ORIGIN,
+  readRawTelegramStartParam,
   readTelegramDramaLaunchTarget,
   rememberOwnReferralCode,
   shouldClearPendingReferralReason,
@@ -60,9 +61,13 @@ import {
   verifyTelegramChannelApi,
   type WebReferralSummaryPayload,
 } from '../config/auth';
+import {
+  getProviderRouteSlug,
+  parseProviderFromRouteSlug,
+} from '../constants/providerLogos';
 import { formatCanonicalTime } from '../i18n/helpers';
 import { toBrowserPosterUrl } from '../utils/posterUrl';
-import { getDramaPath } from '../utils/seo';
+import { getDramaPath, resolveCanonicalDramaSlug } from '../utils/seo';
 import type {
   DramaItem,
   LanguageCode,
@@ -106,6 +111,7 @@ interface TelegramMiniAppViewProps {
     episode?: number,
     resumeTimeSec?: number
   ) => void;
+  onOpenDramaDetail?: (drama: DramaItem) => void;
   catalogItems?: DramaItem[];
 }
 
@@ -216,6 +222,10 @@ function formatMiniAppTimestamp(iso: string, lang: LanguageCode): string {
 
 function readInitialMiniAppTab(): MiniAppTabId {
   if (typeof window === 'undefined') return 'spin';
+  const rawStartParam = readRawTelegramStartParam();
+  if (rawStartParam && parseTelegramStartParam(rawStartParam).isSpin) {
+    return 'spin';
+  }
   const target = readTelegramDramaLaunchTarget();
   if (target?.dramaId || (target?.providerSlug && target?.dramaSlug)) return 'drama';
   const tabParam = (new URLSearchParams(window.location.search).get('tab') || '')
@@ -230,6 +240,7 @@ function readInitialMiniAppTab(): MiniAppTabId {
 export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   onBackToHome,
   onWatchDrama,
+  onOpenDramaDetail,
   catalogItems = [],
 }) => {
   const {
@@ -304,6 +315,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     referralCode?: string;
   } | null>(null);
   const [resolvingDeepLink, setResolvingDeepLink] = useState(false);
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
 
   const spinTimeoutRef = useRef<number | null>(null);
   const gridIntervalRef = useRef<number | null>(null);
@@ -389,7 +401,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const milestoneAvailableCount = Math.max(0, wallet?.referralMilestoneAvailableCount ?? 0);
   const milestoneClaimedCount = Math.max(0, wallet?.referralMilestoneClaimedCount ?? 0);
 
-  // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep> or <provider>_<slug>)
+  // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep>, <provider>_<slug>, or spin)
   useEffect(() => {
     if (!deepLinkCapturedRef.current) {
       deepLinkCapturedRef.current = true;
@@ -398,26 +410,60 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         walletRef.current?.referralCode || userRef.current?.referralCode
       );
     }
+    const rawStart = readRawTelegramStartParam();
+    if (rawStart && parseTelegramStartParam(rawStart).isSpin) {
+      setActiveMiniTab('spin');
+      return;
+    }
+
     const target = readTelegramDramaLaunchTarget();
     const hasIdTarget = Boolean(target?.dramaId);
     const hasSlugTarget = Boolean(target?.providerSlug && target?.dramaSlug);
     if (!hasIdTarget && !hasSlugTarget) return;
 
     setActiveMiniTab('drama');
+    setDeepLinkError(null);
+
+    const expectedProvider =
+      hasSlugTarget && target?.providerSlug
+        ? parseProviderFromRouteSlug(target.providerSlug, target.dramaSlug)
+        : undefined;
+    const normTargetSlug = (target?.dramaSlug || '').toLowerCase();
+    const normTargetProv = (target?.providerSlug || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+
+    const matchesSlugAndProvider = (d: DramaItem): boolean => {
+      if (!normTargetSlug) return false;
+      const itemCanonicalSlug = resolveCanonicalDramaSlug({
+        title: d.title,
+        slug: d.slug,
+        bookId: d.bookId,
+        provider: d.provider,
+      }).toLowerCase();
+      const rawSlug = (d.slug || '').trim().toLowerCase();
+      if (itemCanonicalSlug !== normTargetSlug && rawSlug !== normTargetSlug) {
+        return false;
+      }
+      if (!normTargetProv) return true;
+      if (expectedProvider && d.provider === expectedProvider) return true;
+      const itemProvRoute = getProviderRouteSlug(d.provider)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '');
+      const itemProvClean = (d.provider || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      return itemProvRoute === normTargetProv || itemProvClean === normTargetProv;
+    };
 
     const localMatch = hasIdTarget
       ? catalogItems.find((d) => d.bookId === target!.dramaId) ||
         watchHistory.find((h) => h.bookId === target!.dramaId)?.drama ||
         null
-      : catalogItems.find(
-          (d) =>
-            d.slug &&
-            d.slug.toLowerCase() === target!.dramaSlug &&
-            (!target!.providerSlug ||
-              (d.provider || '').toLowerCase().replace(/[^a-z0-9]+/g, '') ===
-                target!.providerSlug)
-        ) || null;
+      : catalogItems.find(matchesSlugAndProvider) ||
+        watchHistory.map((h) => h.drama).find(matchesSlugAndProvider) ||
+        null;
+
     if (localMatch) {
+      setResolvingDeepLink(false);
       setDeepLinkSpotlight({
         drama: localMatch,
         episode: target!.episodeNumber,
@@ -432,14 +478,24 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
 
     const resolveUrl = hasIdTarget
       ? `/api/drama/resolve?bookId=${encodeURIComponent(target!.dramaId!)}`
-      : `/api/drama/resolve?slug=${encodeURIComponent(target!.dramaSlug!)}&provider=${encodeURIComponent(target!.providerSlug!)}`;
+      : `/api/drama/resolve?slug=${encodeURIComponent(target!.dramaSlug!)}&provider=${encodeURIComponent(
+          expectedProvider || target!.providerSlug!
+        )}`;
 
     let cancelled = false;
     setResolvingDeepLink(true);
     fetch(resolveUrl)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { ok?: boolean; drama?: DramaItem } | null) => {
-        if (cancelled || !data?.ok || !data.drama) return;
+        if (cancelled) return;
+        if (!data?.ok || !data.drama) {
+          setDeepLinkError(
+            isId
+              ? 'Drama dari tautan tidak ditemukan di katalog.'
+              : 'Drama from Telegram link could not be found.'
+          );
+          return;
+        }
         const resolved = data.drama;
         setDeepLinkSpotlight({
           drama: resolved,
@@ -452,7 +508,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
         }
       })
       .catch(() => {
-        // Ignore silent deep link fallback errors
+        if (!cancelled) {
+          setDeepLinkError(
+            isId
+              ? 'Gagal memuat drama dari tautan Telegram.'
+              : 'Failed to load drama from Telegram link.'
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setResolvingDeepLink(false);
@@ -461,7 +523,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [catalogItems, watchHistory, onWatchDrama]);
+  }, [
+    catalogItems,
+    watchHistory,
+    onWatchDrama,
+    tgWebApp?.initDataUnsafe?.start_param,
+    isId,
+  ]);
 
   const loadRuntimeAndWallet = useCallback(async () => {
     setLoading(true);
@@ -1893,6 +1961,19 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             </div>
           )}
 
+          {!resolvingDeepLink && !deepLinkSpotlight && deepLinkError && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center justify-between gap-3 text-xs text-amber-200">
+              <span>{deepLinkError}</span>
+              <button
+                type="button"
+                onClick={onBackToHome}
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-bold text-white transition-colors"
+              >
+                {isId ? 'Lihat Semua Drama' : 'Browse All Dramas'}
+              </button>
+            </div>
+          )}
+
           {deepLinkSpotlight && (
             <section className="rounded-2xl border border-violet-400/35 bg-gradient-to-r from-[#1A1033] via-[#130B24] to-[#1E103B] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
@@ -1933,6 +2014,16 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+                {onOpenDramaDetail && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDramaDetail(deepLinkSpotlight.drama)}
+                    className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-violet-400/30 text-white text-xs font-bold transition-all"
+                  >
+                    <Film className="w-4 h-4" />
+                    <span>{isId ? 'Detail Drama' : 'Drama Detail'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>

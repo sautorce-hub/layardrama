@@ -635,6 +635,7 @@
         var isTgContext =
           window.location.pathname.indexOf('/tg') === 0 ||
           window.location.search.indexOf('tgWebApp') !== -1 ||
+          window.location.search.indexOf('startapp=') !== -1 ||
           window.location.hash.indexOf('tgWebAppData') !== -1;
         function appendScript(src, asyncFlag) {
           var s = document.createElement('script');

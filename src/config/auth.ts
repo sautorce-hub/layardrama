@@ -119,6 +119,7 @@ export interface ParsedTelegramStartParam {
   dramaSlug?: string;
   episodeNumber?: number;
   referralCode?: string;
+  isSpin?: boolean;
 }
 
 export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
@@ -127,6 +128,14 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
   const upper = trimmed.toUpperCase();
   if (/^(?:LD|KD)[A-F0-9]{6,12}$/.test(upper)) {
     return { raw: trimmed, referralCode: upper };
+  }
+  const spinMatch = /^spin(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
+  if (spinMatch) {
+    return {
+      raw: trimmed,
+      isSpin: true,
+      referralCode: spinMatch[1] ? spinMatch[1].toUpperCase() : undefined,
+    };
   }
   const dramaMatch =
     /^drama_(.+?)_ep_(\d+)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(trimmed);
@@ -140,7 +149,7 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
     };
   }
   const providerSlugMatch =
-    /^([a-z0-9]+)_([a-z0-9][a-z0-9_-]*?)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(
+    /^([a-z0-9]+)_([a-z0-9][a-z0-9_-]*?)(?:_ep_(\d+))?(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(
       trimmed
     );
   if (providerSlugMatch) {
@@ -150,13 +159,16 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
       candidateProv !== 'ref' &&
       isKnownProviderRouteSlug(candidateProv)
     ) {
+      const epNum = providerSlugMatch[3]
+        ? Math.max(1, Math.floor(Number(providerSlugMatch[3]) || 1))
+        : 1;
       return {
         raw: trimmed,
         providerSlug: candidateProv,
         dramaSlug: providerSlugMatch[2].toLowerCase(),
-        episodeNumber: 1,
-        referralCode: providerSlugMatch[3]
-          ? providerSlugMatch[3].toUpperCase()
+        episodeNumber: epNum,
+        referralCode: providerSlugMatch[4]
+          ? providerSlugMatch[4].toUpperCase()
           : undefined,
       };
     }
@@ -191,6 +203,70 @@ export function buildTelegramDramaDeepLink(options: {
   return `https://t.me/${bot}?startapp=${encodeURIComponent(startPayload)}`;
 }
 
+export function readRawTelegramStartParam(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const direct = (
+      params.get('tgWebAppStartParam') ||
+      params.get('startapp') ||
+      params.get('start') ||
+      ''
+    ).trim();
+    if (direct) return direct;
+
+    const tgWebApp = (
+      window as Window & {
+        Telegram?: {
+          WebApp?: {
+            initData?: string;
+            initDataUnsafe?: { start_param?: string };
+          };
+        };
+      }
+    ).Telegram?.WebApp;
+
+    const unsafeParam = (tgWebApp?.initDataUnsafe?.start_param || '').trim();
+    if (unsafeParam) return unsafeParam;
+
+    const rawInitData = (tgWebApp?.initData || '').trim();
+    if (rawInitData) {
+      const initParam = (new URLSearchParams(rawInitData).get('start_param') || '').trim();
+      if (initParam) return initParam;
+    }
+
+    const rawHash = (window.location.hash || '').replace(/^#/, '');
+    if (rawHash) {
+      const hashQueryIdx = rawHash.indexOf('?');
+      const hashQueryStr =
+        hashQueryIdx >= 0
+          ? rawHash.slice(hashQueryIdx + 1)
+          : rawHash.includes('=')
+            ? rawHash
+            : '';
+      if (hashQueryStr) {
+        const hashParams = new URLSearchParams(hashQueryStr);
+        const hashDirect = (
+          hashParams.get('tgWebAppStartParam') ||
+          hashParams.get('startapp') ||
+          hashParams.get('start') ||
+          ''
+        ).trim();
+        if (hashDirect) return hashDirect;
+
+        const tgWebAppData = (hashParams.get('tgWebAppData') || '').trim();
+        if (tgWebAppData) {
+          const nested = (new URLSearchParams(tgWebAppData).get('start_param') || '').trim();
+          if (nested) return nested;
+        }
+      }
+    }
+  } catch {
+    // Ignore URL / hash parsing issues
+  }
+  return '';
+}
+
 export function readTelegramDramaLaunchTarget(): {
   dramaId?: string;
   providerSlug?: string;
@@ -200,17 +276,7 @@ export function readTelegramDramaLaunchTarget(): {
 } | null {
   if (typeof window === 'undefined') return null;
   try {
-    const params = new URLSearchParams(window.location.search);
-    const tgWebAppStartParam =
-      params.get('tgWebAppStartParam') ||
-      params.get('startapp') ||
-      params.get('start') ||
-      (
-        window as Window & {
-          Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string } } };
-        }
-      ).Telegram?.WebApp?.initDataUnsafe?.start_param ||
-      '';
+    const tgWebAppStartParam = readRawTelegramStartParam();
     const parsed = parseTelegramStartParam(tgWebAppStartParam);
     if (parsed.dramaId) {
       return {
@@ -270,16 +336,7 @@ export function extractReferralCodeFromCurrentUrl(): string {
     );
     if (refDirect) return refDirect;
 
-    const startRaw =
-      params.get('tgWebAppStartParam') ||
-      params.get('startapp') ||
-      params.get('start') ||
-      (
-        window as Window & {
-          Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string } } };
-        }
-      ).Telegram?.WebApp?.initDataUnsafe?.start_param ||
-      '';
+    const startRaw = readRawTelegramStartParam();
     const parsedStart = parseTelegramStartParam(startRaw);
     if (parsedStart.referralCode) return parsedStart.referralCode;
 

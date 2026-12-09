@@ -30,10 +30,17 @@ import {
 
 export type { TelegramDigestSlot };
 
-export interface TelegramInlineKeyboardButton {
-  text: string;
-  url: string;
-}
+export type TelegramInlineKeyboardButton =
+  | {
+      text: string;
+      url: string;
+      web_app?: never;
+    }
+  | {
+      text: string;
+      web_app: { url: string };
+      url?: never;
+    };
 
 export interface TelegramInlineKeyboardMarkup {
   inline_keyboard: TelegramInlineKeyboardButton[][];
@@ -242,6 +249,40 @@ export function resolveDigestSpinMiniAppUrl(): string {
   }
 
   return `${resolveDigestMiniAppHomeUrl()}?startapp=spin`;
+}
+
+export function resolveDigestWebAppHomeUrl(): string {
+  return `${DEFAULT_SITE_ORIGIN}/`;
+}
+
+export function resolveDigestSpinWebAppUrl(): string {
+  return `${DEFAULT_SITE_ORIGIN}/?startapp=spin`;
+}
+
+export function buildDramaWebAppUrl(
+  item: Pick<DigestDramaCandidate, 'dramaId' | 'provider' | 'slug' | 'title'>
+): string {
+  const homeUrl = resolveDigestWebAppHomeUrl();
+  const provSlug = getProviderRouteSlug(item.provider)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+  const canonicalSlug = resolveCanonicalDramaSlug({
+    title: item.title,
+    slug: item.slug,
+    bookId: item.dramaId,
+    provider: item.provider,
+  });
+  const safeSlug = canonicalSlug
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  if (!provSlug || !safeSlug) {
+    return homeUrl;
+  }
+
+  const startParam = `${provSlug}_${safeSlug}`.slice(0, 200);
+  return `${DEFAULT_SITE_ORIGIN}/?startapp=${encodeURIComponent(startParam)}`;
 }
 
 export function buildDramaMiniAppUrl(
@@ -906,7 +947,7 @@ function fitSingleSpotlightCaption(params: {
 function formatSlot09Message(
   items: DigestDramaCandidate[],
   dateLabel: string,
-  miniAppHomeUrl: string
+  webAppHomeUrl: string
 ): {
   text: string;
   replyMarkup: TelegramInlineKeyboardMarkup;
@@ -914,6 +955,7 @@ function formatSlot09Message(
 } {
   const primary = items[0];
   const primaryUrl = buildDramaMiniAppUrl(primary);
+  const primaryWebAppUrl = buildDramaWebAppUrl(primary);
 
   const renderLines = (
     withMeta: boolean,
@@ -958,8 +1000,8 @@ function formatSlot09Message(
     primaryUrl,
     replyMarkup: {
       inline_keyboard: [
-        [{ text: '▶️ Watch EP.1', url: primaryUrl }],
-        [{ text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl }],
+        [{ text: '▶️ Watch EP.1', web_app: { url: primaryWebAppUrl } }],
+        [{ text: '🎬 Lihat Semua Drama', web_app: { url: webAppHomeUrl } }],
       ],
     },
   };
@@ -967,9 +1009,10 @@ function formatSlot09Message(
 
 function formatSlot13Message(
   item: DigestDramaCandidate,
-  miniAppHomeUrl: string
+  webAppHomeUrl: string
 ): { text: string; replyMarkup: TelegramInlineKeyboardMarkup; url: string } {
   const url = buildDramaMiniAppUrl(item);
+  const webAppUrl = buildDramaWebAppUrl(item);
   const episodes = Math.max(1, Math.floor(Number(item.chapterCount) || 1));
 
   let viewsLine: string | null = null;
@@ -1003,8 +1046,8 @@ function formatSlot13Message(
     url,
     replyMarkup: {
       inline_keyboard: [
-        [{ text: '▶️ Watch EP.1', url }],
-        [{ text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl }],
+        [{ text: '▶️ Watch EP.1', web_app: { url: webAppUrl } }],
+        [{ text: '🎬 Lihat Semua Drama', web_app: { url: webAppHomeUrl } }],
       ],
     },
   };
@@ -1014,7 +1057,7 @@ function formatSlot17Message(
   newItems: DigestDramaCandidate[],
   mostWatchedItems: DigestDramaCandidate[],
   dateLabel: string,
-  miniAppHomeUrl: string,
+  webAppHomeUrl: string,
   bannerItem: DigestDramaCandidate | null
 ): {
   text: string;
@@ -1023,7 +1066,10 @@ function formatSlot17Message(
 } {
   const primaryUrl = bannerItem
     ? buildDramaMiniAppUrl(bannerItem)
-    : miniAppHomeUrl;
+    : webAppHomeUrl;
+  const primaryWebAppUrl = bannerItem
+    ? buildDramaWebAppUrl(bannerItem)
+    : webAppHomeUrl;
 
   const renderDigest = (
     newLimit: number,
@@ -1095,8 +1141,8 @@ function formatSlot17Message(
     primaryUrl,
     replyMarkup: {
       inline_keyboard: [
-        [{ text: '▶️ Watch EP.1', url: primaryUrl }],
-        [{ text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl }],
+        [{ text: '▶️ Watch EP.1', web_app: { url: primaryWebAppUrl } }],
+        [{ text: '🎬 Lihat Semua Drama', web_app: { url: webAppHomeUrl } }],
       ],
     },
   };
@@ -1104,10 +1150,11 @@ function formatSlot17Message(
 
 function formatSlot21Message(
   item: DigestDramaCandidate,
-  miniAppHomeUrl: string,
-  spinMiniAppUrl: string
+  webAppHomeUrl: string,
+  spinWebAppUrl: string
 ): { text: string; replyMarkup: TelegramInlineKeyboardMarkup; url: string } {
   const url = buildDramaMiniAppUrl(item);
+  const webAppUrl = buildDramaWebAppUrl(item);
   const episodes = Math.max(1, Math.floor(Number(item.chapterCount) || 1));
 
   const views = Math.max(
@@ -1143,10 +1190,10 @@ function formatSlot21Message(
     url,
     replyMarkup: {
       inline_keyboard: [
-        [{ text: '▶️ Watch EP.1', url }],
+        [{ text: '▶️ Watch EP.1', web_app: { url: webAppUrl } }],
         [
-          { text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl },
-          { text: '🎁 Spin GRAM Gratis', url: spinMiniAppUrl },
+          { text: '🎬 Lihat Semua Drama', web_app: { url: webAppHomeUrl } },
+          { text: '🎁 Spin GRAM Gratis', web_app: { url: spinWebAppUrl } },
         ],
       ],
     },
@@ -1421,8 +1468,8 @@ export async function runTelegramDailyDigest(
     }
 
     const siteOrigin = resolveDigestSiteOrigin();
-    const miniAppHomeUrl = resolveDigestMiniAppHomeUrl();
-    const spinMiniAppUrl = resolveDigestSpinMiniAppUrl();
+    const webAppHomeUrl = resolveDigestWebAppHomeUrl();
+    const spinWebAppUrl = resolveDigestSpinWebAppUrl();
 
     let text = '';
     let replyMarkup: TelegramInlineKeyboardMarkup | undefined;
@@ -1473,7 +1520,7 @@ export async function runTelegramDailyDigest(
       const formatted = formatSlot09Message(
         selected,
         dateLabel,
-        miniAppHomeUrl
+        webAppHomeUrl
       );
       text = formatted.text;
       replyMarkup = formatted.replyMarkup;
@@ -1562,7 +1609,7 @@ export async function runTelegramDailyDigest(
             context.yesterdayHotTodayKey
         );
       const chosen = distinctFromYesterday || hotRes.items[0];
-      const formatted = formatSlot13Message(chosen, miniAppHomeUrl);
+      const formatted = formatSlot13Message(chosen, webAppHomeUrl);
       text = formatted.text;
       replyMarkup = formatted.replyMarkup;
       primaryItem = chosen;
@@ -1620,7 +1667,7 @@ export async function runTelegramDailyDigest(
         newItems,
         weekItems,
         dateLabel,
-        miniAppHomeUrl,
+        webAppHomeUrl,
         bannerItem
       );
       text = formatted.text;
@@ -1755,8 +1802,8 @@ export async function runTelegramDailyDigest(
       const chosen = freshFromYesterday || eligible[0];
       const formatted = formatSlot21Message(
         chosen,
-        miniAppHomeUrl,
-        spinMiniAppUrl
+        webAppHomeUrl,
+        spinWebAppUrl
       );
       text = formatted.text;
       replyMarkup = formatted.replyMarkup;
