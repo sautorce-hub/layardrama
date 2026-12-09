@@ -31,7 +31,11 @@ const {
   buildBotStartReplyMarkup,
   buildBotStartReplyPayload,
   buildBotStartWebAppUrl,
+  buildBotHelpText,
+  buildDramaListMarkup,
+  buildDramaListText,
   handleTelegramBotUpdate,
+  parseBotCommand,
   parseBotStartCommand,
   resolveTelegramWebhookSecret,
 } = await import('../server/telegramBot');
@@ -657,3 +661,171 @@ test('5. HTTP /api/telegram/webhook validates secret token, replies to /start & 
   }
 });
 
+
+test('6. parseBotCommand extracts command + args and ignores other bots and plain text', () => {
+  assert.deepEqual(parseBotCommand('/trending'), {
+    command: 'trending',
+    args: '',
+    isCommand: true,
+  });
+  assert.deepEqual(parseBotCommand('/search serigala putih'), {
+    command: 'search',
+    args: 'serigala putih',
+    isCommand: true,
+  });
+  assert.deepEqual(parseBotCommand('/help@layardramaapp_bot'), {
+    command: 'help',
+    args: '',
+    isCommand: true,
+  });
+  assert.deepEqual(parseBotCommand('/notify off'), {
+    command: 'notify',
+    args: 'off',
+    isCommand: true,
+  });
+  assert.deepEqual(parseBotCommand('/trending@other_bot'), {
+    command: '',
+    args: '',
+    isCommand: false,
+  });
+  assert.deepEqual(parseBotCommand('serigala'), {
+    command: '',
+    args: '',
+    isCommand: false,
+  });
+  assert.deepEqual(parseBotCommand(''), {
+    command: '',
+    args: '',
+    isCommand: false,
+  });
+});
+
+function makeSendMessageMock() {
+  const telegramCalls: Array<{
+    url: string;
+    body: Record<string, unknown>;
+  }> = [];
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.startsWith('https://api.telegram.org/')) {
+      const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      telegramCalls.push({ url, body });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 555 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('Not Found', { status: 404 });
+  }) as typeof fetch;
+  return { telegramCalls, mockFetch };
+}
+
+test('7. handleTelegramBotUpdate answers /trending with a 5-drama list and web_app buttons', async () => {
+  _clearProcessedBotUpdatesForTest();
+  const { telegramCalls, mockFetch } = makeSendMessageMock();
+  const candidates = [
+    makeCandidate({ dramaId: '201', slug: 'manusia-serigala-terkuat', title: 'Manusia Serigala Terkuat', chapterCount: 37, genres: ['Fantasi'] }),
+    makeCandidate({ dramaId: '202', slug: 'akulah-yang-tentukan-kemenangan', title: 'Akulah Yang Tentukan Kemenangan', chapterCount: 63, genres: ['Romantis', 'CEO'] }),
+  ];
+
+  const res = await handleTelegramBotUpdate(
+    {
+      update_id: 4001,
+      message: {
+        message_id: 21,
+        chat: { id: 777111, type: 'private' },
+        from: { id: 777111, is_bot: false, first_name: 'Kenza' },
+        text: '/trending',
+      },
+    },
+    { fetchImpl: mockFetch, candidates }
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(res.handled, true);
+  assert.equal(res.command, 'trending');
+  assert.equal(telegramCalls.length, 1);
+  assert.match(telegramCalls[0].url, /\/sendMessage$/);
+  const text = String(telegramCalls[0].body.text || '');
+  assert.equal(text.includes('Trending Hari Ini'), true);
+  assert.equal(text.includes('Manusia Serigala Terkuat'), true);
+  assert.equal(text.includes('Akulah Yang Tentukan Kemenangan'), true);
+  const markup = telegramCalls[0].body.reply_markup as {
+    inline_keyboard: Array<Array<{ text: string; web_app?: { url: string } }>>;
+  };
+  assert.equal(markup.inline_keyboard.length, 3);
+  assert.equal(
+    markup.inline_keyboard[0][0].web_app?.url,
+    'https://layar-drama.xyz/?startapp=dramaboxv2_manusia-serigala-terkuat'
+  );
+});
+
+test('8. handleTelegramBotUpdate answers /help with the full command list', async () => {
+  _clearProcessedBotUpdatesForTest();
+  const { telegramCalls, mockFetch } = makeSendMessageMock();
+
+  const res = await handleTelegramBotUpdate(
+    {
+      update_id: 4002,
+      message: {
+        message_id: 22,
+        chat: { id: 777111, type: 'private' },
+        from: { id: 777111, is_bot: false, first_name: 'Kenza' },
+        text: '/help',
+      },
+    },
+    { fetchImpl: mockFetch }
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(res.handled, true);
+  assert.equal(res.command, 'help');
+  assert.equal(telegramCalls.length, 1);
+  const text = String(telegramCalls[0].body.text || '');
+  for (const cmd of ['/start', '/search', '/trending', '/new', '/spin', '/referral', '/mylist', '/notify', '/lang', '/help']) {
+    assert.equal(text.includes(cmd), true, `help text should mention ${cmd}`);
+  }
+});
+
+test('9. plain text is treated as a /search query and unknown commands get a help hint', async () => {
+  _clearProcessedBotUpdatesForTest();
+  const { telegramCalls, mockFetch } = makeSendMessageMock();
+
+  const searchRes = await handleTelegramBotUpdate(
+    {
+      update_id: 4003,
+      message: {
+        message_id: 23,
+        chat: { id: 777111, type: 'private' },
+        from: { id: 777111, is_bot: false, first_name: 'Kenza' },
+        text: 'serigala',
+      },
+    },
+    { fetchImpl: mockFetch }
+  );
+
+  assert.equal(searchRes.ok, true);
+  assert.equal(searchRes.handled, true);
+  assert.equal(searchRes.command, 'search');
+  assert.equal(telegramCalls.length, 1);
+  assert.equal(String(telegramCalls[0].body.text || '').includes('serigala'), true);
+
+  const unknownRes = await handleTelegramBotUpdate(
+    {
+      update_id: 4004,
+      message: {
+        message_id: 24,
+        chat: { id: 777111, type: 'private' },
+        from: { id: 777111, is_bot: false, first_name: 'Kenza' },
+        text: '/tidakada',
+      },
+    },
+    { fetchImpl: mockFetch }
+  );
+
+  assert.equal(unknownRes.ok, true);
+  assert.equal(unknownRes.handled, true);
+  assert.equal(unknownRes.command, 'tidakada');
+  assert.equal(telegramCalls.length, 2);
+  assert.equal(String(telegramCalls[1].body.text || '').includes('/trending'), true);
+});

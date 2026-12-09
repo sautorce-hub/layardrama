@@ -5,7 +5,10 @@ import {
   getTelegramBotUsername,
 } from './config.ts';
 import {
+  dbQuery,
+  filterCatalogFromDb,
   getJakartaDateKey,
+  listFavoritesFromDb,
   queryHotTodayCandidatesFromDb,
   type DigestDramaCandidate,
 } from './db.ts';
@@ -84,6 +87,7 @@ export interface HandleTelegramBotUpdateResult {
   reason?: string;
   chatId?: number | string;
   startParam?: string;
+  command?: string;
   webAppUrl?: string;
   deliveryMethod?: 'sendPhoto' | 'sendMessage';
   messageId?: number | null;
@@ -250,6 +254,732 @@ export function parseBotStartCommand(text: unknown): {
     .slice(0, 256);
 
   return { isStart: true, startParam: firstToken };
+}
+
+export interface BotCommandParseResult {
+  command: string;
+  args: string;
+  isCommand: boolean;
+}
+
+export const BOT_COMMAND_NAMES: ReadonlySet<string> = new Set([
+  'search',
+  'trending',
+  'new',
+  'spin',
+  'referral',
+  'mylist',
+  'notify',
+  'lang',
+  'help',
+]);
+
+export function parseBotCommand(text: unknown): BotCommandParseResult {
+  const empty: BotCommandParseResult = { command: '', args: '', isCommand: false };
+  if (typeof text !== 'string') return empty;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('/')) return empty;
+  const match = /^\/([A-Za-z0-9_]+)(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]+))?$/i.exec(trimmed);
+  if (!match) return empty;
+
+  const mentionedBot = (match[2] || '').trim().toLowerCase();
+  if (mentionedBot) {
+    const allowedBots = new Set(
+      [
+        DEFAULT_PUBLIC_BOT_USERNAME,
+        getTelegramBotUsername(),
+        (process.env.TELEGRAM_DIGEST_BOT_USERNAME || '').trim().replace(/^@+/, ''),
+      ]
+        .map((b) => b.toLowerCase())
+        .filter(Boolean)
+    );
+    if (!allowedBots.has(mentionedBot)) return empty;
+  }
+
+  return {
+    command: (match[1] || '').toLowerCase(),
+    args: (match[3] || '').trim().slice(0, 500),
+    isCommand: true,
+  };
+}
+
+export type BotUserLanguage = 'id' | 'en';
+
+const BOT_USER_SETTINGS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS bot_user_settings (
+  telegram_id BIGINT PRIMARY KEY,
+  language TEXT NOT NULL DEFAULT 'id',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`;
+
+const BOT_NOTIFICATION_SUBSCRIPTIONS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS bot_notification_subscriptions (
+  telegram_id BIGINT PRIMARY KEY,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`;
+
+async function resolveBotUserLanguage(telegramId: number): Promise<BotUserLanguage> {
+  try {
+    const res = await dbQuery<{ language: string }>(
+      'SELECT language FROM bot_user_settings WHERE telegram_id = $1 LIMIT 1',
+      [telegramId]
+    );
+    const lang = String(res?.rows?.[0]?.language || '')
+      .trim()
+      .toLowerCase();
+    return lang === 'en' ? 'en' : 'id';
+  } catch {
+    return 'id';
+  }
+}
+
+async function setBotUserLanguage(
+  telegramId: number,
+  lang: BotUserLanguage
+): Promise<boolean> {
+  try {
+    await dbQuery(BOT_USER_SETTINGS_TABLE_SQL);
+    const res = await dbQuery(
+      `INSERT INTO bot_user_settings (telegram_id, language, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (telegram_id) DO UPDATE SET language = EXCLUDED.language, updated_at = NOW()`,
+      [telegramId, lang]
+    );
+    return res !== null;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveBotNotificationEnabled(telegramId: number): Promise<boolean> {
+  try {
+    const res = await dbQuery<{ enabled: boolean }>(
+      'SELECT enabled FROM bot_notification_subscriptions WHERE telegram_id = $1 LIMIT 1',
+      [telegramId]
+    );
+    if (!res || res.rows.length === 0) return true;
+    return res.rows[0].enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+async function setBotNotificationEnabled(
+  telegramId: number,
+  enabled: boolean
+): Promise<boolean> {
+  try {
+    await dbQuery(BOT_NOTIFICATION_SUBSCRIPTIONS_TABLE_SQL);
+    const res = await dbQuery(
+      `INSERT INTO bot_notification_subscriptions (telegram_id, enabled, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (telegram_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = NOW()`,
+      [telegramId, enabled]
+    );
+    return res !== null;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveAppUidForTelegramId(telegramId: number): Promise<string> {
+  try {
+    const res = await dbQuery<{ uid: string }>(
+      'SELECT uid FROM users WHERE telegram_id = $1 LIMIT 1',
+      [telegramId]
+    );
+    const uid = String(res?.rows?.[0]?.uid || '').trim();
+    if (uid) return uid;
+  } catch {
+    // Fall through to the Telegram-derived uid
+  }
+  return `tg_${telegramId}`;
+}
+
+function mapCatalogJsonToCandidate(
+  json: Record<string, unknown>
+): DigestDramaCandidate | null {
+  const title = String(
+    json.title ?? json.bookName ?? json.name ?? json.dramaName ?? ''
+  ).trim();
+  const provider = String(json.provider ?? '').trim();
+  const bookId = String(json.bookId ?? json.id ?? json.dramaId ?? '').trim();
+  const slug = String(json.slug ?? '').trim();
+  if (!title || !provider || !bookId) return null;
+  const chapterCount =
+    Number(
+      json.chapterCount ??
+        json.episodeCount ??
+        json.episodes ??
+        json.chapter_count ??
+        0
+    ) || 0;
+  const rawGenres = Array.isArray(json.genres)
+    ? json.genres
+    : Array.isArray(json.tags)
+      ? json.tags
+      : [];
+  const genres = rawGenres
+    .map((g) => String(g || '').trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  const ratingNum = Number(json.rating ?? 0);
+  return {
+    dramaId: bookId,
+    provider,
+    slug,
+    title,
+    description: String(json.description ?? json.synopsis ?? '').trim(),
+    cover: String(json.cover ?? json.coverUrl ?? json.poster ?? '').trim(),
+    rating: Number.isFinite(ratingNum) && ratingNum > 0 ? ratingNum : null,
+    chapterCount:
+      Number.isFinite(chapterCount) && chapterCount > 0
+        ? Math.round(chapterCount)
+        : 0,
+    genres,
+    popularityScore: Number(json.popularityScore ?? json.popularity_score ?? 0) || 0,
+    dailyViews: 0,
+    weeklyViews: 0,
+    totalViews: Number(json.totalViews ?? 0) || 0,
+    updatedAtMs: 0,
+    createdAtMs: 0,
+  };
+}
+
+async function resolveNewCandidates(
+  limit = 5,
+  fallbackCandidates?: DigestDramaCandidate[]
+): Promise<DigestDramaCandidate[]> {
+  try {
+    const res = await filterCatalogFromDb({ sort: 'newest', limit });
+    const mapped = res.items
+      .map((item) => mapCatalogJsonToCandidate(item as Record<string, unknown>))
+      .filter((c): c is DigestDramaCandidate => c !== null);
+    if (mapped.length > 0) return mapped.slice(0, limit);
+  } catch {
+    // Fall through to injected candidates (tests) or an empty list
+  }
+  return (fallbackCandidates ?? []).slice(0, limit);
+}
+
+async function resolveSearchCandidates(
+  query: string,
+  limit = 5
+): Promise<DigestDramaCandidate[]> {
+  try {
+    const res = await filterCatalogFromDb({ q: query, limit });
+    return res.items
+      .map((item) => mapCatalogJsonToCandidate(item as Record<string, unknown>))
+      .filter((c): c is DigestDramaCandidate => c !== null)
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+async function resolveReferralInfo(uid: string): Promise<{
+  code: string;
+  qualified: number;
+  pending: number;
+}> {
+  const empty = { code: '', qualified: 0, pending: 0 };
+  try {
+    const userRes = await dbQuery<{ referral_code: string }>(
+      'SELECT referral_code FROM users WHERE uid = $1 LIMIT 1',
+      [uid]
+    );
+    const code = String(userRes?.rows?.[0]?.referral_code || '').trim();
+    if (!code) return empty;
+    let qualified = 0;
+    let pending = 0;
+    const countRes = await dbQuery<{ status: string; total: string }>(
+      'SELECT status, COUNT(*)::text AS total FROM referrals WHERE referrer_uid = $1 GROUP BY status',
+      [uid]
+    );
+    for (const row of countRes?.rows ?? []) {
+      if (row.status === 'qualified') qualified = Number(row.total) || 0;
+      if (row.status === 'pending_watch') pending = Number(row.total) || 0;
+    }
+    return { code, qualified, pending };
+  } catch {
+    return empty;
+  }
+}
+
+async function resolveMyListCandidates(
+  uid: string,
+  limit = 5
+): Promise<DigestDramaCandidate[]> {
+  try {
+    const res = await listFavoritesFromDb(uid, limit);
+    const mapped: DigestDramaCandidate[] = [];
+    for (const item of res.items) {
+      const drama = (item.drama ?? {}) as Record<string, unknown>;
+      const candidate = mapCatalogJsonToCandidate({
+        ...drama,
+        provider: drama.provider ?? item.provider,
+        bookId: drama.bookId ?? drama.id ?? item.dramaId,
+      });
+      if (candidate) mapped.push(candidate);
+    }
+    return mapped.slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function buildBotHelpText(lang: BotUserLanguage = 'id'): string {
+  if (lang === 'en') {
+    return [
+      '📖 <b>LayarDrama Bot — Help</b>',
+      '',
+      '/start — Open LayarDrama',
+      '/search &lt;title&gt; — Search dramas (or just type a title)',
+      '/trending — Today’s trending dramas',
+      '/new — Newest dramas',
+      '/spin — Daily free GRAM spin',
+      '/referral — Your referral code &amp; invite link',
+      '/mylist — Your watchlist',
+      '/notify on|off — Turn notifications on or off',
+      '/lang id|en — Change bot language',
+      '/help — Show this help',
+      '',
+      '▶️ Tap “Buka &amp; Tonton” to start watching.',
+    ].join('\n');
+  }
+  return [
+    '📖 <b>Bantuan Bot LayarDrama</b>',
+    '',
+    '/start — Buka LayarDrama',
+    '/search &lt;judul&gt; — Cari drama (atau langsung ketik judulnya)',
+    '/trending — Drama trending hari ini',
+    '/new — Drama terbaru',
+    '/spin — Spin GRAM gratis harian',
+    '/referral — Kode referral &amp; link undang teman',
+    '/mylist — Daftar tontonan kamu',
+    '/notify on|off — Nyalakan atau matikan notifikasi',
+    '/lang id|en — Ganti bahasa bot',
+    '/help — Tampilkan bantuan ini',
+    '',
+    '▶️ Ketuk “Buka &amp; Tonton” untuk mulai nonton.',
+  ].join('\n');
+}
+
+export function buildDramaListText(params: {
+  heading: string;
+  items: DigestDramaCandidate[];
+  emptyText: string;
+}): string {
+  if (params.items.length === 0) return params.emptyText;
+  const lines = [
+    params.heading,
+    '',
+    ...params.items.map((drama, index) => {
+      const title = escapeBotHtml(cleanSingleLineBotText(drama.title, 64));
+      const genreParts = (drama.genres || [])
+        .map((g) => cleanSingleLineBotText(g, 24))
+        .filter(Boolean)
+        .slice(0, 2);
+      const detailParts = [
+        ...(genreParts.length > 0
+          ? [escapeBotHtml(genreParts.join(', '))]
+          : []),
+        ...(drama.chapterCount > 0 ? [`${drama.chapterCount} episode`] : []),
+      ];
+      const provider = cleanSingleLineBotText(drama.provider, 24);
+      let line = `${index + 1}. <b>${title}</b>`;
+      if (detailParts.length > 0) line += ` — ${detailParts.join(' · ')}`;
+      if (provider) line += `\n   📺 ${escapeBotHtml(provider)}`;
+      return line;
+    }),
+    '',
+    '👇 Ketuk judul di bawah untuk langsung nonton.',
+  ];
+  return lines.join('\n');
+}
+
+export function buildDramaListMarkup(
+  items: DigestDramaCandidate[],
+  webOrigin?: string
+): BotInlineKeyboardMarkup {
+  const rows: Array<Array<BotInlineKeyboardButton>> = [];
+  for (const drama of items) {
+    if (!drama.slug) continue;
+    rows.push([
+      {
+        text: `🎬 ${cleanSingleLineBotText(drama.title, 28)}`,
+        web_app: {
+          url: buildBotStartWebAppUrl(
+            `${drama.provider.toLowerCase()}_${drama.slug}`,
+            webOrigin
+          ),
+        },
+      },
+    ]);
+    if (rows.length >= 5) break;
+  }
+  rows.push([
+    {
+      text: '▶️ Buka & Tonton',
+      web_app: { url: buildBotStartWebAppUrl('', webOrigin) },
+    },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+async function sendBotTextMessage(params: {
+  token: string;
+  chatId: number | string;
+  text: string;
+  replyMarkup?: BotInlineKeyboardMarkup;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: boolean; messageId: number | null; error?: string }> {
+  const res = await callTelegramBotApi<{ message_id?: number }>({
+    token: params.token,
+    method: 'sendMessage',
+    body: {
+      chat_id: params.chatId,
+      text: params.text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      ...(params.replyMarkup ? { reply_markup: params.replyMarkup } : {}),
+    },
+    fetchImpl: params.fetchImpl,
+  });
+  if (!res.ok) return { ok: false, messageId: null, error: res.error };
+  return {
+    ok: true,
+    messageId:
+      typeof res.result?.message_id === 'number' ? res.result.message_id : null,
+  };
+}
+
+interface BotCommandContext {
+  token: string;
+  chatId: number | string;
+  telegramId: number;
+  webOrigin: string;
+  fetchImpl?: typeof fetch;
+  candidates?: DigestDramaCandidate[];
+}
+
+async function handleBotCommand(
+  command: string,
+  args: string,
+  ctx: BotCommandContext
+): Promise<HandleTelegramBotUpdateResult> {
+  const base = { chatId: ctx.chatId, command };
+  const lang =
+    command === 'lang' ? 'id' : await resolveBotUserLanguage(ctx.telegramId);
+  const send = async (
+    text: string,
+    replyMarkup?: BotInlineKeyboardMarkup
+  ): Promise<HandleTelegramBotUpdateResult> => {
+    const res = await sendBotTextMessage({
+      token: ctx.token,
+      chatId: ctx.chatId,
+      text,
+      replyMarkup,
+      fetchImpl: ctx.fetchImpl,
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        handled: false,
+        reason: res.error || 'sendMessage_failed',
+        ...base,
+      };
+    }
+    return { ok: true, handled: true, messageId: res.messageId, ...base };
+  };
+
+  try {
+    switch (command) {
+      case 'trending': {
+        const items =
+          ctx.candidates && ctx.candidates.length > 0
+            ? ctx.candidates.slice(0, 5)
+            : await resolveHotStartCandidates(5);
+        const text = buildDramaListText({
+          heading: '🔥 <b>Trending Hari Ini</b>',
+          items,
+          emptyText:
+            '😔 Belum ada data trending saat ini. Coba lagi nanti, atau ketuk Buka &amp; Tonton untuk melihat katalog.',
+        });
+        return send(
+          text,
+          items.length > 0
+            ? buildDramaListMarkup(items, ctx.webOrigin)
+            : buildBotStartReplyMarkup('', ctx.webOrigin)
+        );
+      }
+      case 'new': {
+        const items = await resolveNewCandidates(5, ctx.candidates);
+        const text = buildDramaListText({
+          heading: '🆕 <b>Drama Baru</b>',
+          items,
+          emptyText:
+            '😔 Belum ada drama baru saat ini. Coba lagi nanti, atau ketuk Buka &amp; Tonton untuk melihat katalog.',
+        });
+        return send(
+          text,
+          items.length > 0
+            ? buildDramaListMarkup(items, ctx.webOrigin)
+            : buildBotStartReplyMarkup('', ctx.webOrigin)
+        );
+      }
+      case 'search': {
+        const query = args.trim();
+        if (!query) {
+          return send(
+            '🔍 <b>Cari Drama</b>\n\nKetik <code>/search &lt;judul drama&gt;</code>, contoh:\n<code>/search serigala</code>\n\nAtau langsung ketik judul dramanya di chat ini.'
+          );
+        }
+        const items = await resolveSearchCandidates(query, 5);
+        const text = buildDramaListText({
+          heading: `🔍 Hasil pencarian: <b>${escapeBotHtml(cleanSingleLineBotText(query, 64))}</b>`,
+          items,
+          emptyText: `😔 Tidak ditemukan drama untuk “${escapeBotHtml(cleanSingleLineBotText(query, 64))}”.\n\nCoba kata kunci lain, atau lihat /trending.`,
+        });
+        return send(
+          text,
+          items.length > 0
+            ? buildDramaListMarkup(items, ctx.webOrigin)
+            : undefined
+        );
+      }
+      case 'spin': {
+        const text = [
+          '🎁 <b>Spin GRAM</b>',
+          '',
+          'Putar roda gratis setiap hari dan menangkan hadiah GRAM!',
+          '🎰 3 GRAM · 10 GRAM · 100 GRAM',
+          '',
+          '👇 Ketuk tombol di bawah untuk buka Spin.',
+        ].join('\n');
+        return send(text, {
+          inline_keyboard: [
+            [
+              {
+                text: '🎁 Buka Spin GRAM',
+                web_app: {
+                  url: buildBotStartWebAppUrl('spin', ctx.webOrigin),
+                },
+              },
+            ],
+            [
+              {
+                text: '▶️ Buka & Tonton',
+                web_app: { url: buildBotStartWebAppUrl('', ctx.webOrigin) },
+              },
+            ],
+          ],
+        });
+      }
+      case 'referral': {
+        const uid = await resolveAppUidForTelegramId(ctx.telegramId);
+        const referral = await resolveReferralInfo(uid);
+        if (!referral.code) {
+          return send(
+            [
+              '🤝 <b>Referral</b>',
+              '',
+              'Kode referral kamu belum aktif. Buka Mini App sekali lewat tombol di bawah untuk mengaktifkan akunmu, lalu kirim /referral lagi.',
+            ].join('\n'),
+            buildBotStartReplyMarkup('', ctx.webOrigin)
+          );
+        }
+        const inviteLink = `https://t.me/layardramaapp_bot?start=ref_${referral.code}`;
+        const text = [
+          '🤝 <b>Referral Kamu</b>',
+          '',
+          `Kode: <code>${escapeBotHtml(referral.code)}</code>`,
+          `Link undang: ${escapeBotHtml(inviteLink)}`,
+          '',
+          `✅ Referral valid: <b>${referral.qualified}</b>`,
+          `⏳ Menunggu ditonton 15 menit: <b>${referral.pending}</b>`,
+          '',
+          '🎁 1 teman valid = +1 Spin GRAM. 3 teman valid = bonus milestone!',
+          'Bagikan link di atas ke temanmu.',
+        ].join('\n');
+        return send(text);
+      }
+      case 'mylist': {
+        const uid = await resolveAppUidForTelegramId(ctx.telegramId);
+        const items = await resolveMyListCandidates(uid, 5);
+        const text = buildDramaListText({
+          heading: '⭐ <b>Daftar Tontonan Kamu</b>',
+          items,
+          emptyText:
+            '⭐ Daftar tontonanmu masih kosong.\n\nBuka drama yang kamu suka lalu ketuk favorit, atau lihat /trending untuk mulai nonton.',
+        });
+        return send(
+          text,
+          items.length > 0
+            ? buildDramaListMarkup(items, ctx.webOrigin)
+            : buildBotStartReplyMarkup('trending', ctx.webOrigin)
+        );
+      }
+      case 'notify': {
+        const arg = args.trim().toLowerCase();
+        if (arg === 'on' || arg === 'off') {
+          const enabled = arg === 'on';
+          const saved = await setBotNotificationEnabled(
+            ctx.telegramId,
+            enabled
+          );
+          if (!saved) {
+            return send('⚠️ Gagal menyimpan pengaturan notifikasi. Coba lagi nanti.');
+          }
+          return send(
+            enabled
+              ? '🔔 Notifikasi <b>dinyalakan</b>. Kamu akan menerima info drama baru &amp; update dari LayarDrama.'
+              : '🔕 Notifikasi <b>dimatikan</b>. Kamu tidak akan menerima info drama baru sampai menyalakannya lagi dengan /notify on.'
+          );
+        }
+        const enabled = await resolveBotNotificationEnabled(ctx.telegramId);
+        return send(
+          `🔔 Notifikasi saat ini: <b>${enabled ? 'Aktif' : 'Nonaktif'}</b>\n\nKetik /notify on untuk menyalakan atau /notify off untuk mematikan.`
+        );
+      }
+      case 'lang': {
+        const arg = args.trim().toLowerCase();
+        const normalized =
+          arg === 'id' || arg === 'indonesia'
+            ? 'id'
+            : arg === 'en' || arg === 'english'
+              ? 'en'
+              : '';
+        if (!normalized) {
+          const current = await resolveBotUserLanguage(ctx.telegramId);
+          return send(
+            `🌐 Bahasa bot saat ini: <b>${current === 'id' ? 'Bahasa Indonesia' : 'English'}</b>\n\nKetik /lang id untuk Bahasa Indonesia atau /lang en untuk English.`
+          );
+        }
+        const saved = await setBotUserLanguage(ctx.telegramId, normalized);
+        if (!saved) {
+          return send('⚠️ Gagal menyimpan bahasa. Coba lagi nanti.');
+        }
+        return send(
+          normalized === 'id'
+            ? '✅ Bahasa bot diubah ke <b>Bahasa Indonesia</b>.'
+            : '✅ Bot language changed to <b>English</b>.'
+        );
+      }
+      case 'help': {
+        return send(buildBotHelpText(lang));
+      }
+      default: {
+        return send(buildBotHelpText(lang));
+      }
+    }
+  } catch (err) {
+    console.warn(
+      `[TelegramBot] /${command} failed: ${sanitizeBotLogText(
+        err instanceof Error ? err.message : err
+      )}`
+    );
+    const res = await sendBotTextMessage({
+      token: ctx.token,
+      chatId: ctx.chatId,
+      text: '⚠️ Maaf, terjadi kesalahan. Coba lagi nanti atau ketik /help.',
+      fetchImpl: ctx.fetchImpl,
+    });
+    return {
+      ok: false,
+      handled: false,
+      reason: 'command_failed',
+      chatId: ctx.chatId,
+      command,
+      messageId: res.messageId,
+    };
+  }
+}
+
+async function handleBotNonStartUpdate(
+  update: TelegramWebhookUpdate,
+  msg: TelegramUpdateMessage,
+  options?: {
+    token?: string;
+    fetchImpl?: typeof fetch;
+    webOrigin?: string;
+    deduplicateUpdateId?: boolean;
+    candidates?: DigestDramaCandidate[];
+  }
+): Promise<HandleTelegramBotUpdateResult> {
+  const chatId = msg.chat?.id as number | string;
+  const parsed = parseBotCommand(msg.text);
+  const rawText = typeof msg.text === 'string' ? msg.text.trim() : '';
+  const isPlainSearch =
+    !parsed.isCommand && rawText !== '' && !rawText.startsWith('/');
+  const isUnknownSlash =
+    parsed.isCommand && !BOT_COMMAND_NAMES.has(parsed.command);
+  if (!parsed.isCommand && !isPlainSearch) {
+    return { ok: true, handled: false, reason: 'not_start_command', chatId };
+  }
+
+  if (
+    options?.deduplicateUpdateId !== false &&
+    !recordProcessedUpdateId(update.update_id)
+  ) {
+    return {
+      ok: true,
+      handled: false,
+      reason: 'duplicate_update_id',
+      chatId,
+    };
+  }
+
+  const token = (options?.token ?? getTelegramBotToken()).trim();
+  if (!token) {
+    return {
+      ok: false,
+      handled: false,
+      reason: 'missing_telegram_bot_token',
+      chatId,
+    };
+  }
+
+  const siteOrigin = (options?.webOrigin || resolveBotWebAppOrigin()).replace(
+    /\/+$/,
+    ''
+  );
+  const telegramId =
+    typeof msg.from?.id === 'number'
+      ? msg.from.id
+      : Number(msg.from?.id) || 0;
+  const ctx: BotCommandContext = {
+    token,
+    chatId,
+    telegramId,
+    webOrigin: siteOrigin,
+    fetchImpl: options?.fetchImpl,
+    candidates: options?.candidates,
+  };
+
+  if (isUnknownSlash) {
+    const lang = await resolveBotUserLanguage(telegramId);
+    const res = await sendBotTextMessage({
+      token,
+      chatId,
+      text:
+        lang === 'en'
+          ? `Unknown command: <code>/${escapeBotHtml(parsed.command)}</code>\n\n${buildBotHelpText('en')}`
+          : `Perintah tidak dikenal: <code>/${escapeBotHtml(parsed.command)}</code>\n\n${buildBotHelpText('id')}`,
+      fetchImpl: options?.fetchImpl,
+    });
+    return {
+      ok: res.ok,
+      handled: res.ok,
+      reason: res.ok ? undefined : res.error,
+      chatId,
+      command: parsed.command,
+      messageId: res.messageId,
+    };
+  }
+
+  const command = parsed.isCommand ? parsed.command : 'search';
+  const args = parsed.isCommand ? parsed.args : rawText;
+  return handleBotCommand(command, args, ctx);
 }
 
 export function buildBotStartWebAppUrl(
@@ -716,7 +1446,7 @@ export async function handleTelegramBotUpdate(
 
   const parsedCommand = parseBotStartCommand(msg.text);
   if (!parsedCommand.isStart) {
-    return { ok: true, handled: false, reason: 'not_start_command' };
+    return handleBotNonStartUpdate(update, msg, options);
   }
 
   if (options?.deduplicateUpdateId !== false && !recordProcessedUpdateId(update.update_id)) {
