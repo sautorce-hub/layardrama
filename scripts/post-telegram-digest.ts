@@ -101,6 +101,8 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
           skipped: result.skipped,
           dryRun: result.dryRun,
           sendMethod: result.sendMethod ?? null,
+          photoMode: result.photoMode ?? null,
+          ...(result.collage ? { collage: result.collage } : {}),
           fallbackReason: result.fallbackReason,
           reason: result.reason,
           messageId: result.messageId,

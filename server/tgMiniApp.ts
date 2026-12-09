@@ -27,6 +27,7 @@ import {
   isDatabaseEnabled,
   sanitizeDbErrorMessage,
 } from './db.ts';
+import { isKnownProviderRouteSlug } from '../src/constants/providerLogos.ts';
 
 export interface TelegramWebAppUser {
   id: number;
@@ -98,6 +99,8 @@ export interface MiniAppReferralItem {
 export interface ParsedTelegramStartParam {
   raw: string;
   dramaId?: string;
+  providerSlug?: string;
+  dramaSlug?: string;
   episodeNumber?: number;
   referralCode?: string;
 }
@@ -119,6 +122,28 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
       episodeNumber: epNum,
       referralCode: dramaMatch[3] ? dramaMatch[3].toUpperCase() : undefined,
     };
+  }
+  const providerSlugMatch =
+    /^([a-z0-9]+)_([a-z0-9][a-z0-9_-]*?)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(
+      trimmed
+    );
+  if (providerSlugMatch) {
+    const candidateProv = providerSlugMatch[1].toLowerCase();
+    if (
+      candidateProv !== 'drama' &&
+      candidateProv !== 'ref' &&
+      isKnownProviderRouteSlug(candidateProv)
+    ) {
+      return {
+        raw: trimmed,
+        providerSlug: candidateProv,
+        dramaSlug: providerSlugMatch[2].toLowerCase(),
+        episodeNumber: 1,
+        referralCode: providerSlugMatch[3]
+          ? providerSlugMatch[3].toUpperCase()
+          : undefined,
+      };
+    }
   }
   const trailingRef = /(?:^|_)ref_((?:LD|KD)[A-F0-9]{6,12})$/i.exec(trimmed);
   return {

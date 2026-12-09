@@ -1,4 +1,5 @@
 import type { AccentThemeId, LanguageCode, SubtitleStyleConfig } from '../types/drama';
+import { isKnownProviderRouteSlug } from '../constants/providerLogos';
 
 export interface AuthRuntimeConfig {
   googleClientId: string;
@@ -114,6 +115,8 @@ export function getTelegramBotUsername(): string {
 export interface ParsedTelegramStartParam {
   raw: string;
   dramaId?: string;
+  providerSlug?: string;
+  dramaSlug?: string;
   episodeNumber?: number;
   referralCode?: string;
 }
@@ -135,6 +138,28 @@ export function parseTelegramStartParam(raw: string): ParsedTelegramStartParam {
       episodeNumber: epNum,
       referralCode: dramaMatch[3] ? dramaMatch[3].toUpperCase() : undefined,
     };
+  }
+  const providerSlugMatch =
+    /^([a-z0-9]+)_([a-z0-9][a-z0-9_-]*?)(?:_ref_((?:LD|KD)[A-F0-9]{6,12}))?$/i.exec(
+      trimmed
+    );
+  if (providerSlugMatch) {
+    const candidateProv = providerSlugMatch[1].toLowerCase();
+    if (
+      candidateProv !== 'drama' &&
+      candidateProv !== 'ref' &&
+      isKnownProviderRouteSlug(candidateProv)
+    ) {
+      return {
+        raw: trimmed,
+        providerSlug: candidateProv,
+        dramaSlug: providerSlugMatch[2].toLowerCase(),
+        episodeNumber: 1,
+        referralCode: providerSlugMatch[3]
+          ? providerSlugMatch[3].toUpperCase()
+          : undefined,
+      };
+    }
   }
   const trailingRef = /(?:^|_)ref_((?:LD|KD)[A-F0-9]{6,12})$/i.exec(trimmed);
   return {
@@ -167,7 +192,9 @@ export function buildTelegramDramaDeepLink(options: {
 }
 
 export function readTelegramDramaLaunchTarget(): {
-  dramaId: string;
+  dramaId?: string;
+  providerSlug?: string;
+  dramaSlug?: string;
   episodeNumber: number;
   referralCode?: string;
 } | null {
@@ -188,6 +215,14 @@ export function readTelegramDramaLaunchTarget(): {
     if (parsed.dramaId) {
       return {
         dramaId: parsed.dramaId,
+        episodeNumber: Math.max(1, parsed.episodeNumber || 1),
+        referralCode: parsed.referralCode,
+      };
+    }
+    if (parsed.providerSlug && parsed.dramaSlug) {
+      return {
+        providerSlug: parsed.providerSlug,
+        dramaSlug: parsed.dramaSlug,
         episodeNumber: Math.max(1, parsed.episodeNumber || 1),
         referralCode: parsed.referralCode,
       };

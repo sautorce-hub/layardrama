@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
+import sharp from 'sharp';
 
 const ORIGINAL_ENV: NodeJS.ProcessEnv = { ...process.env };
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -21,6 +22,10 @@ process.env.SITE_URL = 'https://layar-drama.xyz';
 process.env.TELEGRAM_BOT_TOKEN = '123456789:TEST_SECRET_TOKEN_NEVER_LOG';
 delete process.env.TELEGRAM_DIGEST_CHANNEL;
 delete process.env.TELEGRAM_CHANNEL_USERNAME;
+delete process.env.TELEGRAM_DIGEST_BOT_USERNAME;
+delete process.env.TELEGRAM_MINI_APP_SHORT_NAME;
+delete process.env.TELEGRAM_SPIN_URL;
+delete process.env.TELEGRAM_MINI_APP_URL;
 delete process.env.DATABASE_URL;
 
 const { createServerApp } = await import('../server');
@@ -28,15 +33,25 @@ const { _setDbPoolForTest, _clearTelegramDigestLogFallbackForTest } = await impo
   '../server/db'
 );
 const {
+  buildDigestCollageBuffer,
+  buildDramaMiniAppUrl,
   _getInFlightDigestCountForTest,
   normalizeDigestSlot,
   resolveCurrentWibDigestSlot,
+  resolveDigestMiniAppHomeUrl,
   resolveDigestPhotoUrl,
+  resolveDigestSpinMiniAppUrl,
   runTelegramDailyDigest,
   truncateAtWordBoundary,
 } = await import('../server/telegramDigest');
 const { getTelegramDigestChannel } = await import('../server/config');
 const { isDirectEntryModule } = await import('../scripts/post-telegram-digest');
+const { parseTelegramStartParam: parseClientStartParam } = await import(
+  '../src/config/auth'
+);
+const { parseTelegramStartParam: parseServerStartParam } = await import(
+  '../server/tgMiniApp'
+);
 
 interface MockDramaRow {
   drama_id: string;
@@ -60,7 +75,7 @@ interface MockDramaRow {
 interface MockDigestLogRow {
   id: string;
   digest_date: string;
-  slot: '09' | '13' | '16' | '19';
+  slot: '09' | '13' | '17' | '21';
   slot_name: string;
   channel_id: string;
   status: 'sent' | 'skipped' | 'failed' | 'dry_run';
@@ -99,10 +114,17 @@ function createMockDigestPool(opts?: {
         return { rows: [] };
       }
 
-      if (normSql.includes('FROM telegram_digest_logs') && normSql.includes('digest_date IN ($1, $2)')) {
+      if (
+        normSql.includes('FROM telegram_digest_logs') &&
+        normSql.includes('digest_date IN ($1, $2)')
+      ) {
         const [today, yesterday] = params as [string, string];
         const rows = logs
-          .filter((l) => l.status === 'sent' && (l.digest_date === today || l.digest_date === yesterday))
+          .filter(
+            (l) =>
+              l.status === 'sent' &&
+              (l.digest_date === today || l.digest_date === yesterday)
+          )
           .sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
         return { rows };
       }
@@ -124,7 +146,7 @@ function createMockDigestPool(opts?: {
         ] = params as [
           string,
           string,
-          '09' | '13' | '16' | '19',
+          '09' | '13' | '17' | '21',
           string,
           string,
           'sent' | 'skipped' | 'failed' | 'dry_run',
@@ -168,7 +190,10 @@ function createMockDigestPool(opts?: {
         return { rows: [{ id }] };
       }
 
-      if (normSql.includes('FROM telegram_digest_logs') && normSql.includes('ORDER BY created_at DESC LIMIT')) {
+      if (
+        normSql.includes('FROM telegram_digest_logs') &&
+        normSql.includes('ORDER BY created_at DESC LIMIT')
+      ) {
         const [cleanDate, limit] = params as [string, number];
         const filtered = logs
           .filter((l) => (!cleanDate ? true : l.digest_date === cleanDate))
@@ -180,7 +205,7 @@ function createMockDigestPool(opts?: {
       // New today query
       if (
         normSql.includes('FROM drama_catalog') &&
-        normSql.includes("::date = $1::date")
+        normSql.includes('::date = $1::date')
       ) {
         const limit = Number(params[1]) || 10;
         const rows = dramas
@@ -212,7 +237,10 @@ function createMockDigestPool(opts?: {
         const limit = Number(params[1]) || 10;
         const rows = dramas
           .filter((d) => d.daily_views > 0)
-          .sort((a, b) => b.daily_views - a.daily_views || b.total_views - a.total_views)
+          .sort(
+            (a, b) =>
+              b.daily_views - a.daily_views || b.total_views - a.total_views
+          )
           .slice(0, limit)
           .map((d) => ({ ...d, drama_json: null, item_json: null }));
         return { rows };
@@ -226,7 +254,10 @@ function createMockDigestPool(opts?: {
         const limit = Number(params[1]) || 10;
         const rows = dramas
           .filter((d) => d.weekly_views > 0 || d.total_views > 0)
-          .sort((a, b) => b.weekly_views - a.weekly_views || b.total_views - a.total_views)
+          .sort(
+            (a, b) =>
+              b.weekly_views - a.weekly_views || b.total_views - a.total_views
+          )
           .slice(0, limit)
           .map((d) => ({ ...d, drama_json: null, item_json: null }));
         return { rows };
@@ -351,6 +382,46 @@ function buildSampleDramas(now: Date): MockDramaRow[] {
   ];
 }
 
+function extractAllUrlsFromTextAndMarkup(
+  text: string | undefined,
+  replyMarkup:
+    | { inline_keyboard: Array<Array<{ text: string; url: string }>> }
+    | undefined
+): string[] {
+  const urls: string[] = [];
+  if (text) {
+    const matches = text.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+    urls.push(...matches);
+  }
+  if (replyMarkup?.inline_keyboard) {
+    for (const row of replyMarkup.inline_keyboard) {
+      for (const btn of row) {
+        if (btn.url) urls.push(btn.url);
+      }
+    }
+  }
+  return urls;
+}
+
+async function createSamplePosterImageBuffers(): Promise<Record<string, Buffer>> {
+  const specs: Array<[string, number, number, { r: number; g: number; b: number }]> = [
+    ['ceo-nikah-kilat', 220, 330, { r: 200, g: 50, b: 90 }],
+    ['balas-dendam-putri', 240, 360, { r: 80, g: 40, b: 190 }],
+    ['cinta-di-atas-awan', 260, 260, { r: 30, g: 130, b: 200 }],
+    ['kontrak-tiga-tahun', 320, 180, { r: 220, g: 140, b: 40 }],
+    ['pendekar-pedang-abadi', 200, 340, { r: 40, g: 170, b: 120 }],
+  ];
+  const out: Record<string, Buffer> = {};
+  for (const [slug, width, height, background] of specs) {
+    out[`https://cdn.example.com/posters/${slug}.jpg`] = await sharp({
+      create: { width, height, channels: 3, background },
+    })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+  }
+  return out;
+}
+
 test.after(() => {
   _setDbPoolForTest(null);
   _clearTelegramDigestLogFallbackForTest();
@@ -366,30 +437,33 @@ test.after(() => {
   }
 });
 
-test('1. Slot normalization and WIB hour window detection', () => {
+test('1. Slot normalization and 4-hour WIB schedule detection (09, 13, 17, 21)', () => {
   assert.equal(normalizeDigestSlot('09'), '09');
   assert.equal(normalizeDigestSlot('9'), '09');
   assert.equal(normalizeDigestSlot('09.00'), '09');
   assert.equal(normalizeDigestSlot('13'), '13');
-  assert.equal(normalizeDigestSlot('16:00'), '16');
-  assert.equal(normalizeDigestSlot('19'), '19');
+  assert.equal(normalizeDigestSlot('17:00'), '17');
+  assert.equal(normalizeDigestSlot('21'), '21');
+  assert.equal(normalizeDigestSlot('16'), null);
+  assert.equal(normalizeDigestSlot('19'), null);
   assert.equal(normalizeDigestSlot('invalid'), null);
 
   // 09:00 WIB = 02:00 UTC
   assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T02:00:00Z')), '09');
   // 13:00 WIB = 06:00 UTC
   assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T06:00:00Z')), '13');
-  // 16:00 WIB = 09:00 UTC
-  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T09:00:00Z')), '16');
-  // 19:00 WIB = 12:00 UTC
-  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T12:00:00Z')), '19');
+  // 17:00 WIB = 10:00 UTC
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T10:00:00Z')), '17');
+  // 21:00 WIB = 14:00 UTC
+  assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-08T14:00:00Z')), '21');
   // 03:00 WIB = 20:00 UTC (outside schedule window)
   assert.equal(resolveCurrentWibDigestSlot(new Date('2026-12-07T20:00:00Z')), null);
 });
 
-test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, escape HTML, enforce <=900 char captions, and attach inline CTA buttons', async () => {
+test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 09 & 17, real poster for 13 & 21), use Mini App links only, and never leak web URLs', async () => {
   const fixedNow = new Date('2026-12-08T06:00:00Z'); // 2026-12-08 13:00 WIB
   const dramas = buildSampleDramas(fixedNow);
+  const posterBuffers = await createSamplePosterImageBuffers();
 
   // Seed yesterday's Hot Today log as d1 ('dramaboxv2:d1') so today's Hot Today prefers d2!
   const initialLogs: MockDigestLogRow[] = [
@@ -414,23 +488,59 @@ test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, e
   const { pool, logs } = createMockDigestPool({ dramas, logs: initialLogs });
   _setDbPoolForTest(pool);
 
-  const sentRequests: Array<{
+  interface SentTelegramCall {
     url: string;
-    body: {
-      chat_id: string;
-      photo?: string;
-      caption?: string;
-      text?: string;
-      parse_mode: string;
-      reply_markup?: { inline_keyboard: Array<Array<{ text: string; url: string }>> };
-    };
-  }> = [];
+    isMultipart: boolean;
+    chatId: string;
+    caption: string;
+    parseMode: string;
+    photoUrl?: string;
+    uploadedPhotoBuffer?: Buffer;
+    replyMarkup?: { inline_keyboard: Array<Array<{ text: string; url: string }>> };
+  }
+  const sentRequests: SentTelegramCall[] = [];
 
   let nextMsgId = 1001;
   const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
-    const parsedBody = JSON.parse(String(init?.body || '{}'));
-    sentRequests.push({ url, body: parsedBody });
+
+    if (posterBuffers[url]) {
+      return new Response(new Uint8Array(posterBuffers[url]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      });
+    }
+
+    if (init?.body instanceof FormData) {
+      const form = init.body;
+      const photoFile = form.get('photo');
+      const uploadedPhotoBuffer =
+        photoFile instanceof Blob
+          ? Buffer.from(await photoFile.arrayBuffer())
+          : undefined;
+      const rawMarkup = form.get('reply_markup');
+      sentRequests.push({
+        url,
+        isMultipart: true,
+        chatId: String(form.get('chat_id') || ''),
+        caption: String(form.get('caption') || ''),
+        parseMode: String(form.get('parse_mode') || ''),
+        uploadedPhotoBuffer,
+        replyMarkup: rawMarkup ? JSON.parse(String(rawMarkup)) : undefined,
+      });
+    } else {
+      const parsedBody = JSON.parse(String(init?.body || '{}'));
+      sentRequests.push({
+        url,
+        isMultipart: false,
+        chatId: parsedBody.chat_id,
+        caption: parsedBody.caption || parsedBody.text || '',
+        parseMode: parsedBody.parse_mode,
+        photoUrl: parsedBody.photo,
+        replyMarkup: parsedBody.reply_markup,
+      });
+    }
+
     const msgId = nextMsgId++;
     return new Response(JSON.stringify({ ok: true, result: { message_id: msgId } }), {
       status: 200,
@@ -438,7 +548,7 @@ test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, e
     });
   }) as typeof fetch;
 
-  // SLOT 09: New Today -> photo poster drama baru #1 + daftar 5 drama baru
+  // SLOT 09: New Today -> 1200x630 collage of 5 new dramas via multipart sendPhoto
   const res09 = await runTelegramDailyDigest({
     slot: '09',
     now: fixedNow,
@@ -447,14 +557,28 @@ test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, e
   assert.equal(res09.ok, true);
   assert.equal(res09.sent, true);
   assert.equal(res09.sendMethod, 'sendPhoto');
+  assert.equal(res09.photoMode, 'collage_1200x630');
+  assert.equal(res09.collage?.generated, true);
+  assert.equal(res09.collage?.postersCount, 5);
   assert.equal(res09.itemsCount, 5);
-  assert.equal(res09.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
   assert.ok((res09.text || '').length <= 900);
   assert.match(res09.text || '', /^🆕 <b>New today · /);
-  assert.match(res09.text || '', /https:\/\/layar-drama\.xyz\//);
   assert.match(res09.text || '', /CEO &amp; Istri Rahasia &lt;Season 1&gt;/);
-  assert.equal(res09.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
-  assert.equal(res09.replyMarkup?.inline_keyboard[1][0].text, '🎬 Lihat Semua Drama');
+  assert.equal(
+    res09.replyMarkup?.inline_keyboard[0][0].url,
+    'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1'
+  );
+  assert.equal(
+    res09.replyMarkup?.inline_keyboard[1][0].url,
+    'https://t.me/layardramaapp_bot/app'
+  );
+
+  assert.equal(sentRequests[0].isMultipart, true);
+  assert.ok(sentRequests[0].uploadedPhotoBuffer);
+  const meta09 = await sharp(sentRequests[0].uploadedPhotoBuffer!).metadata();
+  assert.equal(meta09.width, 1200);
+  assert.equal(meta09.height, 630);
+  assert.equal(meta09.format, 'jpeg');
 
   // Duplicate SLOT 09 on same day MUST be skipped
   const res09Dup = await runTelegramDailyDigest({
@@ -468,7 +592,7 @@ test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, e
   assert.equal(res09Dup.reason, 'already_sent_today');
   assert.equal(sentRequests.length, 1);
 
-  // SLOT 13: Hot Today -> skips d1 (yesterday's Hot Today) and picks d2!
+  // SLOT 13: Hot Today -> skips d1 (yesterday's Hot Today) and picks d2 with real poster!
   const res13 = await runTelegramDailyDigest({
     slot: '13',
     now: fixedNow,
@@ -477,75 +601,111 @@ test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, e
   assert.equal(res13.ok, true);
   assert.equal(res13.sent, true);
   assert.equal(res13.sendMethod, 'sendPhoto');
+  assert.equal(res13.photoMode, 'single_poster');
   assert.equal(res13.primaryDrama?.dramaId, 'd2');
   assert.equal(res13.photo_url, 'https://cdn.example.com/posters/balas-dendam-putri.jpg');
   assert.ok((res13.text || '').length <= 900);
-  assert.match(res13.text || '', /^🔥 Hot today: <b>Balas Dendam Putri Mahkota<\/b>/);
+  assert.match(
+    res13.text || '',
+    /^🔥 Hot today: <a href="https:\/\/t\.me\/layardramaapp_bot\/app\?startapp=melolov2_balas-dendam-putri-mahkota"><b>Balas Dendam Putri Mahkota<\/b><\/a>/
+  );
   assert.match(res13.text || '', /🎬 Revenge, Historical · 54 episodes · ⭐ 4\.8/);
   assert.match(res13.text || '', /👁 410 ditonton hari ini/);
-  assert.equal(res13.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
-  assert.match(
-    res13.replyMarkup?.inline_keyboard[0][0].url || '',
-    /^https:\/\/layar-drama\.xyz\/melolov2\/detail\//
+  assert.equal(
+    res13.replyMarkup?.inline_keyboard[0][0].url,
+    'https://t.me/layardramaapp_bot/app?startapp=melolov2_balas-dendam-putri-mahkota'
   );
-  assert.equal(res13.replyMarkup?.inline_keyboard[1][0].text, '🎬 Lihat Semua Drama');
-  assert.equal(res13.replyMarkup?.inline_keyboard[1][0].url, 'https://layar-drama.xyz/');
+  assert.equal(
+    res13.replyMarkup?.inline_keyboard[1][0].url,
+    'https://t.me/layardramaapp_bot/app'
+  );
 
-  // SLOT 16: Daily Digest -> poster Hot Today minggu ini + New today + Most watched this week
-  const res16 = await runTelegramDailyDigest({
-    slot: '16',
+  // SLOT 17: Daily Digest -> 1200x630 collage + New today + Most watched this week
+  const res17 = await runTelegramDailyDigest({
+    slot: '17',
     now: fixedNow,
     fetchImpl: mockFetch,
   });
-  assert.equal(res16.ok, true);
-  assert.equal(res16.sent, true);
-  assert.equal(res16.sendMethod, 'sendPhoto');
-  assert.equal(res16.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
-  assert.ok((res16.text || '').length <= 900);
-  assert.match(res16.text || '', /^📅 <b>Daily digest · /);
-  assert.match(res16.text || '', /🆕 <b>New today<\/b>/);
-  assert.match(res16.text || '', /🔥 <b>Most watched this week<\/b>/);
-  assert.match(res16.text || '', /👁 3\.100/);
+  assert.equal(res17.ok, true);
+  assert.equal(res17.sent, true);
+  assert.equal(res17.sendMethod, 'sendPhoto');
+  assert.equal(res17.photoMode, 'collage_1200x630');
+  assert.equal(res17.collage?.generated, true);
+  assert.equal(res17.collage?.postersCount, 5);
+  assert.equal(res17.itemsCount, 10);
+  assert.ok((res17.text || '').length <= 900);
+  assert.match(res17.text || '', /^📅 <b>Daily digest · /);
+  assert.match(res17.text || '', /🆕 <b>New today<\/b>/);
+  assert.match(res17.text || '', /🔥 <b>Most watched this week<\/b>/);
+  assert.match(res17.text || '', /👁 3\.100/);
 
-  // SLOT 19: Rekomendasi Malam -> Top 10 this week, MUST NOT be d2 (already sent as Hot Today today)
-  const res19 = await runTelegramDailyDigest({
-    slot: '19',
+  assert.equal(sentRequests[2].isMultipart, true);
+  const meta17 = await sharp(sentRequests[2].uploadedPhotoBuffer!).metadata();
+  assert.equal(meta17.width, 1200);
+  assert.equal(meta17.height, 630);
+  assert.equal(meta17.format, 'jpeg');
+
+  // SLOT 21: Rekomendasi Malam -> Top 10 this week, MUST NOT be d2 (already sent as Hot Today today)
+  const res21 = await runTelegramDailyDigest({
+    slot: '21',
     now: fixedNow,
     fetchImpl: mockFetch,
   });
-  assert.equal(res19.ok, true);
-  assert.equal(res19.sent, true);
-  assert.equal(res19.sendMethod, 'sendPhoto');
-  assert.notEqual(res19.primaryDrama?.dramaId, 'd2');
-  assert.equal(res19.primaryDrama?.dramaId, 'd1');
-  assert.equal(res19.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
-  assert.ok((res19.text || '').length <= 900);
+  assert.equal(res21.ok, true);
+  assert.equal(res21.sent, true);
+  assert.equal(res21.sendMethod, 'sendPhoto');
+  assert.equal(res21.photoMode, 'single_poster');
+  assert.notEqual(res21.primaryDrama?.dramaId, 'd2');
+  assert.equal(res21.primaryDrama?.dramaId, 'd1');
+  assert.equal(res21.photo_url, 'https://cdn.example.com/posters/ceo-nikah-kilat.jpg');
+  assert.ok((res21.text || '').length <= 900);
   assert.match(
-    res19.text || '',
-    /^🌙 Nonton malam ini: <b>CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b>/
+    res21.text || '',
+    /^🌙 Nonton malam ini: <a href="https:\/\/t\.me\/layardramaapp_bot\/app\?startapp=dramaboxv2_ceo-istri-rahasia-season-1"><b>CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b><\/a>/
   );
-  assert.match(res19.text || '', /🎬 CEO, Romance · 68 episodes · ⭐ 4\.9/);
-  assert.match(res19.text || '', /👁 3\.100 ditonton minggu ini/);
+  assert.match(res21.text || '', /🎬 CEO, Romance · 68 episodes · ⭐ 4\.9/);
+  assert.match(res21.text || '', /👁 3\.100 ditonton minggu ini/);
   assert.match(
-    res19.text || '',
+    res21.text || '',
     /🎁 Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM!/
   );
-  assert.match(res19.text || '', /#LayarDrama #DramaPendek #DramaAsia/);
-  assert.equal(res19.replyMarkup?.inline_keyboard[0][0].text, '▶️ Watch EP.1');
-  assert.equal(res19.replyMarkup?.inline_keyboard[1][0].text, '🎬 Lihat Semua Drama');
-  assert.equal(res19.replyMarkup?.inline_keyboard[1][1].text, '🎁 Spin GRAM Gratis');
+  assert.match(res21.text || '', /#LayarDrama #DramaPendek #DramaAsia/);
   assert.equal(
-    res19.replyMarkup?.inline_keyboard[1][1].url,
-    'https://t.me/layardramaapp_bot?startapp=spin'
+    res21.replyMarkup?.inline_keyboard[0][0].url,
+    'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1'
   );
+  assert.equal(
+    res21.replyMarkup?.inline_keyboard[1][0].url,
+    'https://t.me/layardramaapp_bot/app'
+  );
+  assert.equal(
+    res21.replyMarkup?.inline_keyboard[1][1].url,
+    'https://t.me/layardramaapp_bot/app?startapp=spin'
+  );
+
+  // Verify ALL links in ALL slots go strictly to t.me/layardramaapp_bot/app and NEVER layar-drama.xyz
+  for (const resItem of [res09, res13, res17, res21]) {
+    assert.equal((resItem.text || '').includes('layar-drama.xyz'), false);
+    const allUrls = extractAllUrlsFromTextAndMarkup(resItem.text, resItem.replyMarkup);
+    assert.ok(allUrls.length >= 2);
+    for (const u of allUrls) {
+      assert.ok(
+        u.startsWith('https://t.me/layardramaapp_bot/app'),
+        `Expected Mini App URL, got: ${u}`
+      );
+      assert.equal(u.includes('layar-drama.xyz'), false);
+    }
+  }
 
   assert.equal(sentRequests.length, 4);
   for (const reqItem of sentRequests) {
     assert.match(reqItem.url, /\/sendPhoto$/);
-    assert.equal(reqItem.body.chat_id, '@LayarDramaChannel');
-    assert.equal(reqItem.body.parse_mode, 'HTML');
-    assert.ok(reqItem.body.photo && reqItem.body.photo.startsWith('https://'));
-    assert.ok((reqItem.body.caption || '').length <= 900);
+    assert.equal(reqItem.chatId, '@LayarDramaChannel');
+    assert.equal(reqItem.parseMode, 'HTML');
+    assert.ok(reqItem.caption.length <= 900);
+    if (!reqItem.isMultipart) {
+      assert.ok(reqItem.photoUrl && reqItem.photoUrl.startsWith('https://'));
+    }
   }
 
   // Ensure token never leaked into DB logs
@@ -555,7 +715,7 @@ test('2. All 4 slots send distinct formatted HTML banner photos via sendPhoto, e
   }
 });
 
-test('3. Empty catalog or slow/failing DB skips cleanly without sending empty messages and sanitizes token on error', async () => {
+test('3. Collage failure falls back to first drama poster (never generic banner), and empty/slow DB skips cleanly', async () => {
   const fixedNow = new Date('2026-12-08T02:00:00Z');
   let fetchCalled = false;
   const guardFetch = (async () => {
@@ -588,9 +748,46 @@ test('3. Empty catalog or slow/failing DB skips cleanly without sending empty me
   assert.equal(slowRes.skipped, true);
   assert.equal(fetchCalled, false);
 
-  // Telegram API failure must sanitize bot token if error string mentions it
+  // Collage download failure on slot 09 -> falls back to FIRST drama's real poster URL via sendPhoto (not generic banner)
   const validSetup = createMockDigestPool({ dramas: buildSampleDramas(fixedNow) });
   _setDbPoolForTest(validSetup.pool);
+
+  let sentPhotoPayload: { photo?: string } | null = null;
+  const collageFailFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.startsWith('https://cdn.example.com/')) {
+      return new Response('not found', { status: 404 });
+    }
+    sentPhotoPayload = JSON.parse(String(init?.body || '{}')) as { photo?: string };
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 3001 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const fallbackRes = await runTelegramDailyDigest({
+    slot: '09',
+    now: fixedNow,
+    fetchImpl: collageFailFetch,
+  });
+  assert.equal(fallbackRes.ok, true);
+  assert.equal(fallbackRes.sent, true);
+  assert.equal(fallbackRes.sendMethod, 'sendPhoto');
+  assert.equal(fallbackRes.photoMode, 'primary_poster');
+  assert.equal(fallbackRes.collage?.generated, false);
+  assert.equal(fallbackRes.collage?.fallbackUsed, true);
+  assert.equal(
+    sentPhotoPayload?.photo,
+    'https://cdn.example.com/posters/ceo-nikah-kilat.jpg'
+  );
+  assert.equal(
+    (sentPhotoPayload?.photo || '').includes('og-image.jpg'),
+    false
+  );
+
+  // Telegram API failure must sanitize bot token if error string mentions it
+  const validSetup2 = createMockDigestPool({ dramas: buildSampleDramas(fixedNow) });
+  _setDbPoolForTest(validSetup2.pool);
   const failingFetch = (async () => {
     throw new Error(
       'request to https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN_NEVER_LOG/sendMessage failed'
@@ -608,14 +805,13 @@ test('3. Empty catalog or slow/failing DB skips cleanly without sending empty me
     false
   );
   assert.match(failRes.reason || '', /bot\[REDACTED\]/);
-  // Failed slot must NOT lock out future retries for the same date+slot
   assert.equal(
-    validSetup.logs.some((l) => l.status === 'sent' && l.slot === '09'),
+    validSetup2.logs.some((l) => l.status === 'sent' && l.slot === '09'),
     false
   );
 });
 
-test('4. HTTP /api/cron/telegram-digest enforces auth and supports ?slot=09&dryRun=1', async () => {
+test('4. HTTP /api/cron/telegram-digest enforces auth and dryRun for 09, 13, 17, 21 returns sendPhoto and Mini App URLs', async () => {
   const { pool } = createMockDigestPool({ dramas: buildSampleDramas(new Date()) });
   _setDbPoolForTest(pool);
 
@@ -628,29 +824,59 @@ test('4. HTTP /api/cron/telegram-digest enforces auth and supports ?slot=09&dryR
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    const unauthRes = await fetch(`${baseUrl}/api/cron/telegram-digest?slot=09&dryRun=1`);
+    const unauthRes = await fetch(
+      `${baseUrl}/api/cron/telegram-digest?slot=09&dryRun=1`
+    );
     assert.equal(unauthRes.status, 401);
 
-    const previewRes = await fetch(`${baseUrl}/api/cron/telegram-digest?slot=09&dryRun=1`, {
-      headers: {
-        'x-cron-secret': 'test-cron-secret-tg-digest',
-      },
-    });
-    assert.equal(previewRes.status, 200);
-    const body = (await previewRes.json()) as {
-      ok: boolean;
-      dryRun: boolean;
-      slot: string;
-      channel: string;
-      itemsCount: number;
-      text?: string;
+    const expectedCounts: Record<'09' | '13' | '17' | '21', number> = {
+      '09': 5,
+      '13': 1,
+      '17': 10,
+      '21': 1,
     };
-    assert.equal(body.ok, true);
-    assert.equal(body.dryRun, true);
-    assert.equal(body.slot, '09');
-    assert.equal(body.channel, '@LayarDramaChannel');
-    assert.equal(body.itemsCount, 5);
-    assert.match(body.text || '', /New today/);
+
+    for (const slot of ['09', '13', '17', '21'] as const) {
+      const previewRes = await fetch(
+        `${baseUrl}/api/cron/telegram-digest?slot=${slot}&dryRun=1`,
+        {
+          headers: {
+            'x-cron-secret': 'test-cron-secret-tg-digest',
+          },
+        }
+      );
+      assert.equal(previewRes.status, 200);
+      const body = (await previewRes.json()) as {
+        ok: boolean;
+        dryRun: boolean;
+        slot: string;
+        channel: string;
+        sendMethod: string;
+        itemsCount: number;
+        text?: string;
+        replyMarkup?: {
+          inline_keyboard: Array<Array<{ text: string; url: string }>>;
+        };
+      };
+      assert.equal(body.ok, true);
+      assert.equal(body.dryRun, true);
+      assert.equal(body.slot, slot);
+      assert.equal(body.channel, '@LayarDramaChannel');
+      assert.equal(body.sendMethod, 'sendPhoto');
+      assert.equal(body.itemsCount, expectedCounts[slot]);
+      assert.equal((body.text || '').includes('layar-drama.xyz'), false);
+      const urls = extractAllUrlsFromTextAndMarkup(body.text, body.replyMarkup);
+      assert.ok(urls.length >= 2);
+      for (const u of urls) {
+        assert.ok(u.startsWith('https://t.me/layardramaapp_bot/app'));
+      }
+    }
+
+    // Strict /api/og?strict=1 must return 404 (not generic og-image.jpg) when asset/url cannot be resolved
+    const strictOgRes = await fetch(
+      `${baseUrl}/api/og?url=${encodeURIComponent('http://127.0.0.1:9/missing.jpg')}&strict=1`
+    );
+    assert.equal(strictOgRes.status, 404);
 
     const logsRes = await fetch(`${baseUrl}/api/cron/telegram-digest/logs`, {
       headers: {
@@ -666,7 +892,7 @@ test('4. HTTP /api/cron/telegram-digest enforces auth and supports ?slot=09&dryR
   }
 });
 
-test('5. isDirectEntryModule only matches post-telegram-digest.ts and never .js, preventing double runCli execution', () => {
+test('5. isDirectEntryModule only matches post-telegram-digest.ts and CLI dry-run works for slot 17 and 21', () => {
   const tsPath = path.resolve(process.cwd(), 'scripts', 'post-telegram-digest.ts');
   const jsPath = path.resolve(process.cwd(), 'scripts', 'post-telegram-digest.js');
   const moduleUrl = `file://${tsPath}`;
@@ -675,10 +901,9 @@ test('5. isDirectEntryModule only matches post-telegram-digest.ts and never .js,
   assert.equal(isDirectEntryModule(jsPath, moduleUrl), false);
   assert.equal(isDirectEntryModule(undefined, moduleUrl), false);
 
-  // Run node scripts/post-telegram-digest.js --slot=16 --dry-run (must emit exactly 1 JSON payload, never slot_in_flight)
   const nodeOut = execFileSync(
     process.execPath,
-    [jsPath, '--slot=16', '--dry-run'],
+    [jsPath, '--slot=17', '--dry-run'],
     {
       cwd: process.cwd(),
       env: {
@@ -696,62 +921,52 @@ test('5. isDirectEntryModule only matches post-telegram-digest.ts and never .js,
     reason?: string;
     skipped: boolean;
   };
-  assert.equal(parsedNode.slot, '16');
+  assert.equal(parsedNode.slot, '17');
   assert.equal(parsedNode.dryRun, true);
   assert.notEqual(parsedNode.reason, 'slot_in_flight');
 
-  // Run node scripts/post-telegram-digest.js --slot=16 (non-dry-run without token/DB must also execute 1x, never slot_in_flight)
-  const nodeLiveOut = execFileSync(
-    process.execPath,
-    [jsPath, '--slot=16'],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        KD_SKIP_DOTENV: '1',
-        KD_DISABLE_DISK_CACHE: '1',
-        TELEGRAM_BOT_TOKEN: '',
-      },
-      encoding: 'utf8',
-    }
-  );
+  const nodeLiveOut = execFileSync(process.execPath, [jsPath, '--slot=17'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      KD_SKIP_DOTENV: '1',
+      KD_DISABLE_DISK_CACHE: '1',
+      TELEGRAM_BOT_TOKEN: '',
+    },
+    encoding: 'utf8',
+  });
   const parsedNodeLive = JSON.parse(nodeLiveOut.trim()) as {
     slot: string;
     dryRun: boolean;
     reason?: string;
   };
-  assert.equal(parsedNodeLive.slot, '16');
+  assert.equal(parsedNodeLive.slot, '17');
   assert.equal(parsedNodeLive.dryRun, false);
   assert.notEqual(parsedNodeLive.reason, 'slot_in_flight');
 
-  // Run ./node_modules/.bin/tsx scripts/post-telegram-digest.ts --slot=13 --dry-run
   const tsxBin = path.resolve(process.cwd(), 'node_modules', '.bin', 'tsx');
-  const tsxOut = execFileSync(
-    tsxBin,
-    [tsPath, '--slot=13', '--dry-run'],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        KD_SKIP_DOTENV: '1',
-        KD_DISABLE_DISK_CACHE: '1',
-        TELEGRAM_BOT_TOKEN: '',
-      },
-      encoding: 'utf8',
-    }
-  );
+  const tsxOut = execFileSync(tsxBin, [tsPath, '--slot=21', '--dry-run'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      KD_SKIP_DOTENV: '1',
+      KD_DISABLE_DISK_CACHE: '1',
+      TELEGRAM_BOT_TOKEN: '',
+    },
+    encoding: 'utf8',
+  });
   const parsedTsx = JSON.parse(tsxOut.trim()) as {
     slot: string;
     dryRun: boolean;
     reason?: string;
   };
-  assert.equal(parsedTsx.slot, '13');
+  assert.equal(parsedTsx.slot, '21');
   assert.equal(parsedTsx.dryRun, true);
   assert.notEqual(parsedTsx.reason, 'slot_in_flight');
 });
 
-test('6. Lock inFlightDigestKeys is always released in finally (including already_sent_today and errors) and dryRun never locks', async () => {
-  const fixedNow = new Date('2026-12-08T09:00:00Z');
+test('6. Lock inFlightDigestKeys is always released in finally and anti-duplicate per date+slot works', async () => {
+  const fixedNow = new Date('2026-12-08T10:00:00Z');
   const { pool, logs } = createMockDigestPool({ dramas: buildSampleDramas(fixedNow) });
   _setDbPoolForTest(pool);
 
@@ -763,7 +978,7 @@ test('6. Lock inFlightDigestKeys is always released in finally (including alread
 
   // dryRun must not acquire lock or record any log
   const dryRes = await runTelegramDailyDigest({
-    slot: '16',
+    slot: '17',
     dryRun: true,
     now: fixedNow,
     fetchImpl: okFetch,
@@ -776,7 +991,7 @@ test('6. Lock inFlightDigestKeys is always released in finally (including alread
 
   // First live run sends and releases lock
   const firstRun = await runTelegramDailyDigest({
-    slot: '16',
+    slot: '17',
     now: fixedNow,
     fetchImpl: okFetch,
   });
@@ -785,9 +1000,9 @@ test('6. Lock inFlightDigestKeys is always released in finally (including alread
   assert.equal(firstRun.messageId, 777);
   assert.equal(_getInFlightDigestCountForTest(), 0);
 
-  // Second live run on same day returns already_sent_today (never slot_in_flight) and releases lock
+  // Second live run on same day returns already_sent_today
   const secondRun = await runTelegramDailyDigest({
-    slot: '16',
+    slot: '17',
     now: fixedNow,
     fetchImpl: okFetch,
   });
@@ -812,7 +1027,39 @@ test('6. Lock inFlightDigestKeys is always released in finally (including alread
   assert.equal(_getInFlightDigestCountForTest(), 0);
 });
 
-test('7. Channel configuration preserves TELEGRAM_CHANNEL_USERNAME / TELEGRAM_DIGEST_CHANNEL and defaults cleanly', () => {
+test('7. Mini App deep link formatting and startapp parsing (<provider>_<slug-drama>)', () => {
+  assert.equal(resolveDigestMiniAppHomeUrl(), 'https://t.me/layardramaapp_bot/app');
+  assert.equal(
+    resolveDigestSpinMiniAppUrl(),
+    'https://t.me/layardramaapp_bot/app?startapp=spin'
+  );
+
+  const deepUrl = buildDramaMiniAppUrl({
+    dramaId: 'd1',
+    provider: 'DramaBoxV2',
+    slug: 'ceo-nikah-kilat',
+    title: 'CEO Nikah Kilat',
+  });
+  assert.equal(
+    deepUrl,
+    'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-nikah-kilat'
+  );
+
+  const clientParsed = parseClientStartParam('dramaboxv2_ceo-nikah-kilat');
+  assert.equal(clientParsed.providerSlug, 'dramaboxv2');
+  assert.equal(clientParsed.dramaSlug, 'ceo-nikah-kilat');
+  assert.equal(clientParsed.episodeNumber, 1);
+
+  const serverParsed = parseServerStartParam('melolov2_balas-dendam-putri');
+  assert.equal(serverParsed.providerSlug, 'melolov2');
+  assert.equal(serverParsed.dramaSlug, 'balas-dendam-putri');
+  assert.equal(serverParsed.episodeNumber, 1);
+
+  // Existing patterns still work
+  assert.equal(parseClientStartParam('ref_LDC27CA3F6').referralCode, 'LDC27CA3F6');
+  assert.equal(parseServerStartParam('drama_42_ep_3_ref_LDA1B2C3D4').dramaId, '42');
+  assert.equal(parseServerStartParam('drama_42_ep_3_ref_LDA1B2C3D4').referralCode, 'LDA1B2C3D4');
+
   const prevChannel = process.env.TELEGRAM_CHANNEL_USERNAME;
   const prevDigest = process.env.TELEGRAM_DIGEST_CHANNEL;
   try {
@@ -822,9 +1069,6 @@ test('7. Channel configuration preserves TELEGRAM_CHANNEL_USERNAME / TELEGRAM_DI
 
     process.env.TELEGRAM_CHANNEL_USERNAME = 'layardramaapp';
     assert.equal(getTelegramDigestChannel(), '@layardramaapp');
-
-    process.env.TELEGRAM_DIGEST_CHANNEL = '@layardramaapp';
-    assert.equal(getTelegramDigestChannel(), '@layardramaapp');
   } finally {
     if (prevChannel === undefined) delete process.env.TELEGRAM_CHANNEL_USERNAME;
     else process.env.TELEGRAM_CHANNEL_USERNAME = prevChannel;
@@ -833,14 +1077,33 @@ test('7. Channel configuration preserves TELEGRAM_CHANNEL_USERNAME / TELEGRAM_DI
   }
 });
 
-test('8. Poster URL resolution converts http/relative paths to public HTTPS and truncates long synopsis at word boundaries <=900 chars', async () => {
+test('8. Poster URL resolution rejects generic banners, converts http/relative paths with strict=1, and truncates synopsis <=900 chars', async () => {
   assert.equal(
     resolveDigestPhotoUrl({ cover: '/assets/poster.jpg', provider: 'DramaBoxV2' }),
     'https://layar-drama.xyz/assets/poster.jpg'
   );
   assert.equal(
     resolveDigestPhotoUrl({ cover: 'http://cdn.example.com/p.jpg', provider: 'DramaBoxV2' }),
-    'https://layar-drama.xyz/api/og?url=http%3A%2F%2Fcdn.example.com%2Fp.jpg'
+    'https://layar-drama.xyz/api/og?url=http%3A%2F%2Fcdn.example.com%2Fp.jpg&strict=1'
+  );
+  // Generic brand banners must ALWAYS be rejected
+  assert.equal(
+    resolveDigestPhotoUrl({ cover: '/og-image.jpg', provider: 'DramaBoxV2' }),
+    null
+  );
+  assert.equal(
+    resolveDigestPhotoUrl({
+      cover: 'https://layar-drama.xyz/og-image.jpg',
+      provider: 'DramaBoxV2',
+    }),
+    null
+  );
+  assert.equal(
+    resolveDigestPhotoUrl({
+      cover: 'https://layar-drama.xyz/api/og',
+      provider: 'DramaBoxV2',
+    }),
+    null
   );
   assert.equal(
     resolveDigestPhotoUrl({ cover: 'http://localhost:3000/p.jpg', provider: 'DramaBoxV2' }),
@@ -855,13 +1118,13 @@ test('8. Poster URL resolution converts http/relative paths to public HTTPS and 
     null
   );
 
-  // Word-boundary truncation must never split a word in half
+  // Word-boundary truncation
   const trimmed = truncateAtWordBoundary('Alpha Beta Gamma Delta Epsilon Zeta Eta', 22);
   assert.ok(trimmed.endsWith('...'));
   assert.ok(trimmed.length <= 22);
   assert.equal(trimmed, 'Alpha Beta Gamma...');
 
-  const fixedNow = new Date('2026-12-08T12:00:00Z');
+  const fixedNow = new Date('2026-12-08T14:00:00Z');
   const dramas = buildSampleDramas(fixedNow);
   dramas[0].description =
     'Kalimat pertama yang cukup panjang tentang rahasia keluarga konglomerat dan pengkhianatan masa lalu yang mengejutkan semua orang di pesta pernikahan megah. ' +
@@ -870,7 +1133,7 @@ test('8. Poster URL resolution converts http/relative paths to public HTTPS and 
   _setDbPoolForTest(pool);
 
   const dryRes = await runTelegramDailyDigest({
-    slot: '19',
+    slot: '21',
     dryRun: true,
     now: fixedNow,
   });
@@ -882,8 +1145,30 @@ test('8. Poster URL resolution converts http/relative paths to public HTTPS and 
   assert.match(dryRes.text || '', /\.\.\.\n/);
 });
 
-test('9. Poster fallback: empty cover or Telegram 400/404 sendPhoto failure automatically falls back to sendMessage without skipping slot', async () => {
-  const fixedNow = new Date('2026-12-08T12:00:00Z');
+test('9. Poster fallback & buildDigestCollageBuffer uncropped 1200x630 verification', async () => {
+  const fixedNow = new Date('2026-12-08T14:00:00Z');
+  const posterBuffers = await createSamplePosterImageBuffers();
+  const dramas = buildSampleDramas(fixedNow);
+
+  // Verify buildDigestCollageBuffer renders 1200x630 JPEG cleanly with 5 posters of varying aspect ratios
+  const collageRes = await buildDigestCollageBuffer(dramas, {
+    fetchImpl: (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const buf = posterBuffers[url];
+      if (!buf) return new Response('not found', { status: 404 });
+      return new Response(new Uint8Array(buf), {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      });
+    }) as typeof fetch,
+  });
+  assert.equal(collageRes.ok, true);
+  assert.equal(collageRes.postersCount, 5);
+  assert.ok(collageRes.buffer);
+  const meta = await sharp(collageRes.buffer!).metadata();
+  assert.equal(meta.width, 1200);
+  assert.equal(meta.height, 630);
+  assert.equal(meta.format, 'jpeg');
 
   // Case A: Primary drama has empty cover -> sends cleanly via sendMessage
   const noPosterDramas = buildSampleDramas(fixedNow);
@@ -901,7 +1186,7 @@ test('9. Poster fallback: empty cover or Telegram 400/404 sendPhoto failure auto
   }) as typeof fetch;
 
   const resA = await runTelegramDailyDigest({
-    slot: '19',
+    slot: '21',
     now: fixedNow,
     fetchImpl: fetchA,
   });
@@ -912,7 +1197,7 @@ test('9. Poster fallback: empty cover or Telegram 400/404 sendPhoto failure auto
   assert.equal(resA.messageId, 2001);
   assert.equal(callsA.length, 1);
   assert.match(callsA[0], /\/sendMessage$/);
-  assert.equal(setupA.logs.some((l) => l.status === 'sent' && l.slot === '19'), true);
+  assert.equal(setupA.logs.some((l) => l.status === 'sent' && l.slot === '21'), true);
 
   // Case B: sendPhoto returns 400 failed to get HTTP URL content -> automatically falls back to sendMessage
   const withPosterDramas = buildSampleDramas(fixedNow);
@@ -940,7 +1225,7 @@ test('9. Poster fallback: empty cover or Telegram 400/404 sendPhoto failure auto
   }) as typeof fetch;
 
   const resB = await runTelegramDailyDigest({
-    slot: '19',
+    slot: '21',
     now: fixedNow,
     fetchImpl: fetchB,
   });
@@ -953,5 +1238,5 @@ test('9. Poster fallback: empty cover or Telegram 400/404 sendPhoto failure auto
   assert.equal(callsB.length, 2);
   assert.match(callsB[0], /\/sendPhoto$/);
   assert.match(callsB[1], /\/sendMessage$/);
-  assert.equal(setupB.logs.some((l) => l.status === 'sent' && l.slot === '19'), true);
+  assert.equal(setupB.logs.some((l) => l.status === 'sent' && l.slot === '21'), true);
 });

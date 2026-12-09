@@ -1255,7 +1255,7 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS telegram_digest_logs (
     id TEXT PRIMARY KEY,
     digest_date TEXT NOT NULL,
-    slot TEXT NOT NULL CHECK (slot IN ('09', '13', '16', '19')),
+    slot TEXT NOT NULL CHECK (slot IN ('09', '13', '16', '17', '19', '21')),
     slot_name TEXT NOT NULL,
     channel_id TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('sent', 'skipped', 'failed', 'dry_run')),
@@ -1268,6 +1268,21 @@ const SCHEMA_STATEMENTS: string[] = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'telegram_digest_logs_slot_check'
+         AND conrelid = 'telegram_digest_logs'::regclass
+     ) THEN
+       ALTER TABLE telegram_digest_logs DROP CONSTRAINT telegram_digest_logs_slot_check;
+     END IF;
+     ALTER TABLE telegram_digest_logs
+       ADD CONSTRAINT telegram_digest_logs_slot_check
+       CHECK (slot IN ('09', '13', '16', '17', '19', '21'));
+   EXCEPTION
+     WHEN duplicate_object THEN NULL;
+   END $$`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_telegram_digest_logs_sent_unique
    ON telegram_digest_logs (digest_date, slot)
    WHERE status = 'sent'`,
@@ -8393,7 +8408,7 @@ export async function recordAdBlockUnlock(input: {
 
 // --- Telegram Channel Daily Digest Queries & Anti-Duplicate Logging ---
 
-export type TelegramDigestSlot = '09' | '13' | '16' | '19';
+export type TelegramDigestSlot = '09' | '13' | '17' | '21';
 export type TelegramDigestLogStatus = 'sent' | 'skipped' | 'failed' | 'dry_run';
 
 export interface DigestDramaCandidate {
@@ -8434,7 +8449,7 @@ export interface TelegramDigestLogEntry {
 export interface TelegramDigestContextState {
   dbHealthy: boolean;
   sentSlotsToday: Set<TelegramDigestSlot>;
-  sentDramaKeysTodayFor13And19: Set<string>;
+  sentDramaKeysTodayFor13And21: Set<string>;
   yesterdayHotTodayKey: string | null;
   yesterdayNightPickKey: string | null;
 }
@@ -8674,7 +8689,7 @@ export async function getTelegramDigestContextFromDb(
   yesterdayWib: string
 ): Promise<TelegramDigestContextState> {
   const sentSlotsToday = new Set<TelegramDigestSlot>();
-  const sentDramaKeysTodayFor13And19 = new Set<string>();
+  const sentDramaKeysTodayFor13And21 = new Set<string>();
   let yesterdayHotTodayKey: string | null = null;
   let yesterdayNightPickKey: string | null = null;
 
@@ -8683,19 +8698,20 @@ export async function getTelegramDigestContextFromDb(
     const logs = loadFallbackDigestLogs();
     for (const row of logs) {
       if (row.status !== 'sent') continue;
+      const slotStr = String(row.slot);
       if (row.digestDate === todayWib) {
         sentSlotsToday.add(row.slot);
-        if (row.slot === '13' || row.slot === '19') {
-          if (row.primaryDramaKey) sentDramaKeysTodayFor13And19.add(row.primaryDramaKey);
+        if (slotStr === '13' || slotStr === '21' || slotStr === '19') {
+          if (row.primaryDramaKey) sentDramaKeysTodayFor13And21.add(row.primaryDramaKey);
           for (const k of row.dramaKeys || []) {
-            if (k) sentDramaKeysTodayFor13And19.add(k);
+            if (k) sentDramaKeysTodayFor13And21.add(k);
           }
         }
       } else if (row.digestDate === yesterdayWib) {
-        if (row.slot === '13' && row.primaryDramaKey && !yesterdayHotTodayKey) {
+        if (slotStr === '13' && row.primaryDramaKey && !yesterdayHotTodayKey) {
           yesterdayHotTodayKey = row.primaryDramaKey;
         }
-        if (row.slot === '19' && row.primaryDramaKey && !yesterdayNightPickKey) {
+        if ((slotStr === '21' || slotStr === '19') && row.primaryDramaKey && !yesterdayNightPickKey) {
           yesterdayNightPickKey = row.primaryDramaKey;
         }
       }
@@ -8703,7 +8719,7 @@ export async function getTelegramDigestContextFromDb(
     return {
       dbHealthy: false,
       sentSlotsToday,
-      sentDramaKeysTodayFor13And19,
+      sentDramaKeysTodayFor13And21,
       yesterdayHotTodayKey,
       yesterdayNightPickKey,
     };
@@ -8727,30 +8743,31 @@ export async function getTelegramDigestContextFromDb(
     return {
       dbHealthy: false,
       sentSlotsToday,
-      sentDramaKeysTodayFor13And19,
+      sentDramaKeysTodayFor13And21,
       yesterdayHotTodayKey,
       yesterdayNightPickKey,
     };
   }
 
   for (const row of res.rows) {
+    const slotStr = String(row.slot);
     if (row.digest_date === todayWib) {
       sentSlotsToday.add(row.slot);
-      if (row.slot === '13' || row.slot === '19') {
+      if (slotStr === '13' || slotStr === '21' || slotStr === '19') {
         if (row.primary_drama_key) {
-          sentDramaKeysTodayFor13And19.add(row.primary_drama_key);
+          sentDramaKeysTodayFor13And21.add(row.primary_drama_key);
         }
         if (Array.isArray(row.drama_keys)) {
           for (const k of row.drama_keys) {
-            if (k) sentDramaKeysTodayFor13And19.add(String(k));
+            if (k) sentDramaKeysTodayFor13And21.add(String(k));
           }
         }
       }
     } else if (row.digest_date === yesterdayWib) {
-      if (row.slot === '13' && row.primary_drama_key && !yesterdayHotTodayKey) {
+      if (slotStr === '13' && row.primary_drama_key && !yesterdayHotTodayKey) {
         yesterdayHotTodayKey = row.primary_drama_key;
       }
-      if (row.slot === '19' && row.primary_drama_key && !yesterdayNightPickKey) {
+      if ((slotStr === '21' || slotStr === '19') && row.primary_drama_key && !yesterdayNightPickKey) {
         yesterdayNightPickKey = row.primary_drama_key;
       }
     }
@@ -8759,7 +8776,7 @@ export async function getTelegramDigestContextFromDb(
   return {
     dbHealthy: true,
     sentSlotsToday,
-    sentDramaKeysTodayFor13And19,
+    sentDramaKeysTodayFor13And21,
     yesterdayHotTodayKey,
     yesterdayNightPickKey,
   };

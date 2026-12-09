@@ -7201,6 +7201,14 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       // Fall through cleanly to default brand OG JPEG
     }
 
+    const isStrictPosterOnly =
+      req.query.strict === '1' || req.query.strict === 'true';
+
+    if (isStrictPosterOnly) {
+      res.status(404).end();
+      return;
+    }
+
     const fallback = await getDefaultOgBuffer();
     if (fallback.buf.length > 0) {
       sendOgImage(fallback.buf, fallback.contentType);

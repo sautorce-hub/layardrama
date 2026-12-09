@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// VPS Cron (Asia/Jakarta): 0 9,13,17,21 * * * cd /var/www/layardrama && node scripts/post-telegram-digest.js --slot=XX
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

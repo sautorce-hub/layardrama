@@ -217,7 +217,7 @@ function formatMiniAppTimestamp(iso: string, lang: LanguageCode): string {
 function readInitialMiniAppTab(): MiniAppTabId {
   if (typeof window === 'undefined') return 'spin';
   const target = readTelegramDramaLaunchTarget();
-  if (target?.dramaId) return 'drama';
+  if (target?.dramaId || (target?.providerSlug && target?.dramaSlug)) return 'drama';
   const tabParam = (new URLSearchParams(window.location.search).get('tab') || '')
     .trim()
     .toLowerCase();
@@ -389,7 +389,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const milestoneAvailableCount = Math.max(0, wallet?.referralMilestoneAvailableCount ?? 0);
   const milestoneClaimedCount = Math.max(0, wallet?.referralMilestoneClaimedCount ?? 0);
 
-  // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep>_ref_<code>)
+  // Resolve composite Telegram drama deep link (?startapp=drama_<id>_ep_<ep> or <provider>_<slug>)
   useEffect(() => {
     if (!deepLinkCapturedRef.current) {
       deepLinkCapturedRef.current = true;
@@ -399,42 +399,56 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
       );
     }
     const target = readTelegramDramaLaunchTarget();
-    if (!target?.dramaId) return;
+    const hasIdTarget = Boolean(target?.dramaId);
+    const hasSlugTarget = Boolean(target?.providerSlug && target?.dramaSlug);
+    if (!hasIdTarget && !hasSlugTarget) return;
 
     setActiveMiniTab('drama');
 
-    const localMatch =
-      catalogItems.find((d) => d.bookId === target.dramaId) ||
-      watchHistory.find((h) => h.bookId === target.dramaId)?.drama ||
-      null;
+    const localMatch = hasIdTarget
+      ? catalogItems.find((d) => d.bookId === target!.dramaId) ||
+        watchHistory.find((h) => h.bookId === target!.dramaId)?.drama ||
+        null
+      : catalogItems.find(
+          (d) =>
+            d.slug &&
+            d.slug.toLowerCase() === target!.dramaSlug &&
+            (!target!.providerSlug ||
+              (d.provider || '').toLowerCase().replace(/[^a-z0-9]+/g, '') ===
+                target!.providerSlug)
+        ) || null;
     if (localMatch) {
       setDeepLinkSpotlight({
         drama: localMatch,
-        episode: target.episodeNumber,
-        referralCode: target.referralCode,
+        episode: target!.episodeNumber,
+        referralCode: target!.referralCode,
       });
       if (!autoLaunchedDeepLinkRef.current && onWatchDrama) {
         autoLaunchedDeepLinkRef.current = true;
-        onWatchDrama(localMatch, target.episodeNumber);
+        onWatchDrama(localMatch, target!.episodeNumber);
       }
       return;
     }
 
+    const resolveUrl = hasIdTarget
+      ? `/api/drama/resolve?bookId=${encodeURIComponent(target!.dramaId!)}`
+      : `/api/drama/resolve?slug=${encodeURIComponent(target!.dramaSlug!)}&provider=${encodeURIComponent(target!.providerSlug!)}`;
+
     let cancelled = false;
     setResolvingDeepLink(true);
-    fetch(`/api/drama/resolve?bookId=${encodeURIComponent(target.dramaId)}`)
+    fetch(resolveUrl)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { ok?: boolean; drama?: DramaItem } | null) => {
         if (cancelled || !data?.ok || !data.drama) return;
         const resolved = data.drama;
         setDeepLinkSpotlight({
           drama: resolved,
-          episode: target.episodeNumber,
-          referralCode: target.referralCode,
+          episode: target!.episodeNumber,
+          referralCode: target!.referralCode,
         });
         if (!autoLaunchedDeepLinkRef.current && onWatchDrama) {
           autoLaunchedDeepLinkRef.current = true;
-          onWatchDrama(resolved, target.episodeNumber);
+          onWatchDrama(resolved, target!.episodeNumber);
         }
       })
       .catch(() => {
