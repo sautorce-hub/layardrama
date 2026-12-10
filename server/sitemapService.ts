@@ -38,6 +38,8 @@ export const SITEMAP_EN_PATH = '/sitemaps/en.xml';
 export const SITEMAP_EN_MAX_DETAIL_URLS = 10;
 export const SITEMAP_ES_PATH = '/sitemaps/es.xml';
 export const SITEMAP_ES_MAX_DETAIL_URLS = 10;
+export const SITEMAP_PT_PATH = '/sitemaps/pt.xml';
+export const SITEMAP_PT_MAX_DETAIL_URLS = 10;
 export const SITEMAP_DRAMAS_PREFIX = '/sitemaps/dramas-';
 export const SITEMAP_DRAMAS_PATHS = [
   '/sitemaps/dramas-1.xml',
@@ -51,7 +53,7 @@ export const SITEMAP_MAX_DRAMA_FILES = SITEMAP_MAX_CHILD_SITEMAPS - 1; // 1 stat
 export const SITEMAP_GOOGLE_PROTOCOL_MAX_URLS = 50_000;
 export const SITEMAP_LEGACY_MAX_URLS_PER_FILE = 1_000;
 
-const SITEMAP_CACHE_SCHEMA_VERSION = 8;
+const SITEMAP_CACHE_SCHEMA_VERSION = 9;
 const SITEMAP_MAX_XML_BYTES = 45 * 1024 * 1024; // Safety margin below Google's 50 MB uncompressed cap
 const SITEMAP_MAX_CACHED_PART_XMLS = 16;
 const SITEMAP_DB_FETCH_LIMIT = 500_000;
@@ -155,6 +157,8 @@ interface SitemapCacheRecord {
   enXml?: string;
   esEntries?: SitemapUrlEntry[];
   esXml?: string;
+  ptEntries?: SitemapUrlEntry[];
+  ptXml?: string;
   totalDramaParts: number;
   legacyEntries: SitemapUrlEntry[];
   stats?: SitemapBuildStats;
@@ -876,6 +880,13 @@ function buildCoreStaticSitemapEntries(
   pushStatic(`${canonicalOrigin}/es/latest`, 'daily', '0.7', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/es/movies`, 'daily', '0.7', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/es/providers`, 'daily', '0.6', staticRevisionDate);
+  // Phase 2 i18n: Portuguese versions of the same static routes.
+  pushStatic(`${canonicalOrigin}/pt`, 'daily', '0.9', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/pt/explore`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/pt/trending`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/pt/latest`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/pt/movies`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/pt/providers`, 'daily', '0.6', staticRevisionDate);
   pushStatic(`${canonicalOrigin}/explore`, 'daily', '0.8', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/trending`, 'daily', '0.8', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/latest`, 'daily', '0.8', effectiveHubDate);
@@ -953,7 +964,7 @@ function buildCoreStaticSitemapEntries(
 export function buildLanguageSitemapEntries(
   detailEntries: SitemapUrlEntry[],
   siteOrigin: string,
-  lang: 'en' | 'es',
+  lang: 'en' | 'es' | 'pt',
   limit = SITEMAP_EN_MAX_DETAIL_URLS
 ): SitemapUrlEntry[] {
   const entries: SitemapUrlEntry[] = [];
@@ -994,12 +1005,20 @@ export function buildSpanishSitemapEntries(
   return buildLanguageSitemapEntries(detailEntries, siteOrigin, 'es', limit);
 }
 
+export function buildPortugueseSitemapEntries(
+  detailEntries: SitemapUrlEntry[],
+  siteOrigin: string,
+  limit = SITEMAP_PT_MAX_DETAIL_URLS
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapEntries(detailEntries, siteOrigin, 'pt', limit);
+}
+
 // Phase 1 i18n: full English urlset = EN static pages + first N EN details.
-// Phase 2 i18n: same shape for Spanish.
+// Phase 2 i18n: same shape for Spanish and Portuguese.
 export function buildLanguageSitemapUrlEntries(
   record: Pick<SitemapCacheRecord, 'staticEntries' | 'detailEntries'>,
   siteOrigin: string,
-  lang: 'en' | 'es'
+  lang: 'en' | 'es' | 'pt'
 ): SitemapUrlEntry[] {
   const langStatic = record.staticEntries.filter((e) => {
     try {
@@ -1027,6 +1046,13 @@ export function buildSpanishSitemapUrlEntries(
   siteOrigin: string
 ): SitemapUrlEntry[] {
   return buildLanguageSitemapUrlEntries(record, siteOrigin, 'es');
+}
+
+export function buildPortugueseSitemapUrlEntries(
+  record: Pick<SitemapCacheRecord, 'staticEntries' | 'detailEntries'>,
+  siteOrigin: string
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapUrlEntries(record, siteOrigin, 'pt');
 }
 
 function buildCompactIndexXmlString(
@@ -1171,6 +1197,7 @@ export function buildSitemapSnapshotFromCatalog(
   detailLocs: string[];
   enLocs: string[];
   esLocs: string[];
+  ptLocs: string[];
   validation: SitemapValidationReport;
 } {
   const siteOrigin = normalizeCanonicalSitemapOrigin(input.siteOrigin);
@@ -1438,6 +1465,8 @@ export function buildSitemapSnapshotFromCatalog(
   record.enXml = buildStaticUrlsetXmlString(record.enEntries, escapeXml);
   record.esEntries = buildSpanishSitemapUrlEntries(record, siteOrigin);
   record.esXml = buildStaticUrlsetXmlString(record.esEntries, escapeXml);
+  record.ptEntries = buildPortugueseSitemapUrlEntries(record, siteOrigin);
+  record.ptXml = buildStaticUrlsetXmlString(record.ptEntries, escapeXml);
   record.indexXml = buildCompactIndexXmlString(record, siteOrigin, escapeXml);
   record.staticXml = buildStaticUrlsetXmlString(staticEntries, escapeXml);
 
@@ -1455,6 +1484,7 @@ export function buildSitemapSnapshotFromCatalog(
     detailLocs: detailEntries.map((e) => e.loc),
     enLocs: (record.enEntries ?? []).map((e) => e.loc),
     esLocs: (record.esEntries ?? []).map((e) => e.loc),
+    ptLocs: (record.ptEntries ?? []).map((e) => e.loc),
     validation: validateSitemapRecord(record, {
       expectedDbDramaCount: input.expectedDbDramaCount,
     }),
@@ -2124,6 +2154,8 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
       record.enXml = buildStaticUrlsetXmlString(record.enEntries, escapeXml);
       record.esEntries = buildSpanishSitemapUrlEntries(record, siteOrigin);
       record.esXml = buildStaticUrlsetXmlString(record.esEntries, escapeXml);
+      record.ptEntries = buildPortugueseSitemapUrlEntries(record, siteOrigin);
+      record.ptXml = buildStaticUrlsetXmlString(record.ptEntries, escapeXml);
       record.indexXml = buildCompactIndexXmlString(record, siteOrigin, escapeXml);
       record.staticXml = buildStaticUrlsetXmlString(staticEntries, escapeXml);
       sitemapCache.set(siteOrigin, record);
@@ -2441,6 +2473,7 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
   // Phase 2 i18n: Spanish sitemap, mirroring the English one. Deliberately
   // NOT added to the sitemap index (same 5-child design limit as en.xml);
   // it is declared in robots.txt and submitted separately in Search Console.
+  // Portuguese sitemap below follows the same pattern.
   const handleSpanishSitemapXml = async (req: Request, res: Response) => {
     const siteOrigin = DEFAULT_SITE_ORIGIN;
     try {
@@ -2472,8 +2505,40 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
     }
   };
 
+  const handlePortugueseSitemapXml = async (req: Request, res: Response) => {
+    const siteOrigin = DEFAULT_SITE_ORIGIN;
+    try {
+      const origin = resolveOrigin(req);
+      const record = await getCacheRecord(origin);
+      const xml =
+        record.ptXml ||
+        buildStaticUrlsetXmlString(
+          buildPortugueseSitemapUrlEntries(record, siteOrigin),
+          escapeXml
+        );
+      record.ptXml = xml;
+      sendXmlSuccess(res, xml, CACHE_CONTROL_PUBLIC, record.batchSize);
+    } catch {
+      const fallbackStatic = buildCoreStaticSitemapEntries(siteOrigin, [], deps);
+      const fallbackEntries = fallbackStatic.filter((e) => {
+        try {
+          const p = new URL(e.loc).pathname;
+          return p === '/pt' || p.startsWith('/pt/');
+        } catch {
+          return false;
+        }
+      });
+      sendXmlSuccess(
+        res,
+        buildStaticUrlsetXmlString(fallbackEntries, escapeXml),
+        CACHE_CONTROL_PUBLIC
+      );
+    }
+  };
+
   app.get([SITEMAP_EN_PATH, `${SITEMAP_EN_PATH}/`], handleEnglishSitemapXml);
   app.get([SITEMAP_ES_PATH, `${SITEMAP_ES_PATH}/`], handleSpanishSitemapXml);
+  app.get([SITEMAP_PT_PATH, `${SITEMAP_PT_PATH}/`], handlePortugueseSitemapXml);
   for (let idx = 0; idx < SITEMAP_DRAMAS_PATHS.length; idx++) {
     const fixedPage = String(idx + 1);
     const fixedPath = SITEMAP_DRAMAS_PATHS[idx];

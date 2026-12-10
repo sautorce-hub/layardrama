@@ -139,6 +139,7 @@ const JACKPOT_LUCK_HINT: Record<LanguageCode, string> = {
   cn: '头奖奖品极为稀有——转动转盘，祝你好运！',
   vi: 'Giải thưởng jackpot cực kỳ hiếm — hãy quay và chúc bạn may mắn!',
   es: 'Los premios del jackpot son muy raros: ¡gira y buena suerte!',
+  pt: 'Os prêmios do jackpot são muito raros — gire e boa sorte!',
   ko: '잭팟 보상은 매우 희귀합니다 — 룰렛을 돌려 행운을 잡으세요!',
   ja: 'ジャックポット賞品は超レアです — 回して幸運をつかみましょう！',
   th: 'รางวัลแจ็กพอตหายากมาก — หมุนวงล้อแล้วขอให้โชคดี!',

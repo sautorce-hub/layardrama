@@ -55,7 +55,7 @@ test('hreflang alternates point id, en and es at each other', () => {
   assert.equal(fromEs.es, `${ORIGIN}/es/trending`);
   assert.equal(fromEs['x-default'], `${ORIGIN}/trending`);
 
-  assert.deepEqual(Object.keys(fromId).sort(), ['en', 'es', 'id', 'x-default']);
+  assert.deepEqual(Object.keys(fromId).sort(), ['en', 'es', 'id', 'pt', 'x-default']);
 });
 
 test('generateMetadata: /es/ is Spanish with its own canonical and alternates', () => {

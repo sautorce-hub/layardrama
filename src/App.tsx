@@ -623,18 +623,19 @@ function safeDecodeURIComponent(value: string): string {
 }
 
 // Phase 1 i18n: English pages live under /en/..., Spanish under /es/...,
-// but the SPA router is language-agnostic, so routing always reads the path
-// with the prefix stripped. History navigation re-adds the prefix when on a
+// Phase 2 adds Portuguese under /pt/..., but the SPA router is
+// language-agnostic, so routing always reads the path with the prefix
+// stripped. History navigation re-adds the prefix when on a
 // prefixed-language page.
 function getAppPathname(): string {
   if (typeof window === 'undefined') return '/';
   const raw = window.location.pathname || '/';
-  return raw.replace(/^\/(en|es)(?=\/|$)/i, '') || '/';
+  return raw.replace(/^\/(en|es|pt)(?=\/|$)/i, '') || '/';
 }
 
 function getAppLangPrefix(): string {
   if (typeof window === 'undefined') return '';
-  const match = (window.location.pathname || '').match(/^\/(en|es)(?=\/|$)/i);
+  const match = (window.location.pathname || '').match(/^\/(en|es|pt)(?=\/|$)/i);
   return match ? `/${match[1].toLowerCase()}` : '';
 }
 
@@ -3262,7 +3263,7 @@ export default function App() {
       pref?: LanguagePreference,
       options?: { silent?: boolean }
     ) => {
-      if (pref !== 'auto' && (nextLang === 'en' || nextLang === 'es' || nextLang === 'id')) {
+      if (pref !== 'auto' && (nextLang === 'en' || nextLang === 'es' || nextLang === 'pt' || nextLang === 'id')) {
         const target =
           withLanguageUrlPrefix(window.location.pathname, nextLang) +
           window.location.search;

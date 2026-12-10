@@ -61,6 +61,14 @@ export const SUPPORTED_LANGUAGES: LanguageOptionMeta[] = [
     shortLabel: 'ES',
   },
   {
+    code: 'pt',
+    htmlLang: 'pt-BR',
+    ogLocale: 'pt_BR',
+    flag: '🇧🇷',
+    label: 'Português',
+    shortLabel: 'PT',
+  },
+  {
     code: 'ko',
     htmlLang: 'ko',
     ogLocale: 'ko_KR',
@@ -139,6 +147,14 @@ export function normalizeLanguageCode(
     clean.startsWith('es_')
   ) {
     return 'es';
+  }
+  if (
+    clean === 'pt' ||
+    clean === 'por' ||
+    clean.startsWith('pt-') ||
+    clean.startsWith('pt_')
+  ) {
+    return 'pt';
   }
   if (
     clean === 'ko' ||
@@ -222,15 +238,16 @@ export function getOgLocaleTag(lang: LanguageCode): string {
 }
 
 // Phase 1 i18n: English and Spanish live under their own URL prefixes
-// (/en/... and /es/...) so Google can index them separately from the
-// Indonesian pages. Indonesian URLs never change: they have no prefix.
+// (/en/... and /es/...), Phase 2 adds Portuguese (/pt/...), so Google can
+// index them separately from the Indonesian pages. Indonesian URLs never
+// change: they have no prefix.
 export function stripLanguageUrlPrefix(
   rawPathname?: string | null
-): { lang: 'en' | 'es' | null; path: string } {
+): { lang: 'en' | 'es' | 'pt' | null; path: string } {
   const raw = String(rawPathname || '/');
-  const match = raw.match(/^\/(en|es)(?=\/|$)/i);
+  const match = raw.match(/^\/(en|es|pt)(?=\/|$)/i);
   if (!match) return { lang: null, path: raw || '/' };
-  const lang = match[1].toLowerCase() as 'en' | 'es';
+  const lang = match[1].toLowerCase() as 'en' | 'es' | 'pt';
   const stripped = raw.slice(match[0].length) || '/';
   return { lang, path: stripped.startsWith('/') ? stripped : `/${stripped}` };
 }
@@ -241,11 +258,11 @@ export function withLanguageUrlPrefix(
 ): string {
   const raw = String(rawPathname || '/');
   const { path } = stripLanguageUrlPrefix(raw);
-  if (lang === 'en' || lang === 'es') {
-    // Prefixed homepage canonical is '/en' / '/es' (no trailing slash): the
-    // site's canonical-redirect middleware 301s '/en/' -> '/en' (and the
-    // same for '/es/'), and generateMetadata strips trailing slashes the
-    // same way.
+  if (lang === 'en' || lang === 'es' || lang === 'pt') {
+    // Prefixed homepage canonical is '/en' / '/es' / '/pt' (no trailing
+    // slash): the site's canonical-redirect middleware 301s '/en/' -> '/en'
+    // (and the same for '/es/' and '/pt/'), and generateMetadata strips
+    // trailing slashes the same way.
     if (path === '/') return `/${lang}`;
     return `/${lang}${path.startsWith('/') ? path : `/${path}`}`;
   }
@@ -256,25 +273,30 @@ export function buildLanguageAlternateUrls(canonicalUrl: string): {
   id: string;
   en: string;
   es: string;
+  pt: string;
   'x-default': string;
 } {
   let idUrl = canonicalUrl;
   let enUrl = canonicalUrl;
   let esUrl = canonicalUrl;
+  let ptUrl = canonicalUrl;
   try {
     const parsed = new URL(canonicalUrl, DEFAULT_SITE_ORIGIN);
     const idPath = withLanguageUrlPrefix(parsed.pathname, 'id');
     const enPath = withLanguageUrlPrefix(parsed.pathname, 'en');
     const esPath = withLanguageUrlPrefix(parsed.pathname, 'es');
+    const ptPath = withLanguageUrlPrefix(parsed.pathname, 'pt');
     idUrl = `${parsed.origin}${idPath}${parsed.search}`;
     enUrl = `${parsed.origin}${enPath}${parsed.search}`;
     esUrl = `${parsed.origin}${esPath}${parsed.search}`;
+    ptUrl = `${parsed.origin}${ptPath}${parsed.search}`;
   } catch {
     idUrl = withLanguageUrlPrefix(canonicalUrl, 'id');
     enUrl = withLanguageUrlPrefix(canonicalUrl, 'en');
     esUrl = withLanguageUrlPrefix(canonicalUrl, 'es');
+    ptUrl = withLanguageUrlPrefix(canonicalUrl, 'pt');
   }
-  return { id: idUrl, en: enUrl, es: esUrl, 'x-default': idUrl };
+  return { id: idUrl, en: enUrl, es: esUrl, pt: ptUrl, 'x-default': idUrl };
 }
 
 export function getLanguageIntlLocale(lang: LanguageCode = 'id'): string {
@@ -287,6 +309,8 @@ export function getLanguageIntlLocale(lang: LanguageCode = 'id'): string {
       return 'vi-VN';
     case 'es':
       return 'es-ES';
+    case 'pt':
+      return 'pt-BR';
     case 'ko':
       return 'ko-KR';
     case 'ja':
@@ -435,6 +459,9 @@ const TAGALOG_HINT_RE =
 const SPANISH_HINT_RE =
   /\b(ver|episodio|película|sinopsis|venganza|multimillonario|matrimonio|familia|amor|historia|secreto|donde|para|con|una|los|las|por|que|del)\b/i;
 
+const PORTUGUESE_HINT_RE =
+  /\b(você|não|também|muito|mais|como|assistir|episódio|grátis|agora|hoje|vocês|meu|minha|seu|sua|isso|então|quando|porque|filme|série|dublado|legendado|história|vingança|bilionário|casamento|família|onde|pela|pelo|uma|uns|umas)\b/i;
+
 const ENGLISH_HINT_RE =
   /\b(the|and|for|with|from|into|her|his|she|he|they|who|when|after|before|love|revenge|billionaire|secret|wife|husband|bride|marriage|bodyguard|veteran|returns|return|episode|episodes|watch|free|story|family|king|queen|princess|prince|alpha|mafia|heir|heiress|contract|hidden|identity|doctor|divorce|pregnant|twins|ceo)\b/i;
 
@@ -478,6 +505,9 @@ function detectLanguageFromText(text: string): LanguageCode | null {
   const tlMatches = text.match(new RegExp(TAGALOG_HINT_RE.source, 'gi'));
   if (tlMatches && tlMatches.length >= 2) return 'tl';
 
+  const ptMatches = text.match(new RegExp(PORTUGUESE_HINT_RE.source, 'gi'));
+  if (/[ãõ]/i.test(text) || (ptMatches && ptMatches.length >= 3)) return 'pt';
+
   const esMatches = text.match(new RegExp(SPANISH_HINT_RE.source, 'gi'));
   if (/[ñ¿¡]/i.test(text) || (esMatches && esMatches.length >= 3)) return 'es';
 
@@ -492,7 +522,7 @@ function detectLanguageFromText(text: string): LanguageCode | null {
 
 /**
  * Detects language from an active API drama/movie payload or text snippet
- * (supporting ID, EN, CN, VI, ES, KO, JA, TH, MS, and TL).
+ * (supporting ID, EN, CN, VI, ES, PT, KO, JA, TH, MS, and TL).
  */
 export function detectLanguageFromContent(
   input: Partial<DramaItem> | ContentLanguageSignal | string | null | undefined,
@@ -1100,6 +1130,67 @@ const SECTION_SEO_COPY: Record<
       path: '/account',
       title: 'Mi Cuenta, Historial y Lista Personal | LayarDrama',
       description: 'Administra tu perfil, historial sincronizado y comentarios en LayarDrama.',
+    },
+  },
+  pt: {
+    home: {
+      path: '/',
+      title: 'LayarDrama — Assistir Dramas Curtos Verticais em HD e Séries Asiáticas Online',
+      description:
+        'Assista grátis a dramas curtos verticais em HD, romance com CEO, histórias de vingança e séries asiáticas de mais de 82 plataformas no LayarDrama.',
+    },
+    movies: {
+      path: '/movies',
+      title: 'Assistir Filmes em HD Grátis Online — Cinema Asiático e Estreias | LayarDrama',
+      description:
+        'Assista a milhares de filmes completos em Full HD, cinema asiático, estreias coreanas e sucessos de bilheteria grátis no LayarDrama.',
+    },
+    explore: {
+      path: '/explore',
+      title: 'Explorar Dramas Curtos por Gênero e Filtro | LayarDrama',
+      description:
+        'Filtre mais de 82 plataformas de dramas curtos por CEO, Romance, Vingança, Fantasia, status e avaliação.',
+    },
+    providers: {
+      path: '/providers',
+      title: 'Diretório de Provedores de Dramas Curtos — Mais de 82 Plataformas | LayarDrama',
+      description:
+        'Explore mais de 82 plataformas de dramas curtos verticais como DramaBox V2, MeloLo V2, NetShort e ReelShort V2 no LayarDrama.',
+    },
+    trending: {
+      path: '/trending',
+      title: 'Dramas Curtos em Alta Hoje — Top Ranking | LayarDrama',
+      description: 'Assista aos dramas curtos virais nº 1 de hoje em HD nítido no LayarDrama.',
+    },
+    latest: {
+      path: '/latest',
+      title: 'Últimos Lançamentos — Novos Dramas Curtos Diários | LayarDrama',
+      description: 'Descubra episódios recém-lançados e séries atualizadas todos os dias.',
+    },
+    vip: {
+      path: '/vip',
+      title: 'Dramas Curtos Exclusivos VIP em HD | LayarDrama',
+      description: 'Acesse dramas curtos exclusivos VIP de romance bilionário e vingança em Full HD.',
+    },
+    anime: {
+      path: '/explore',
+      title: 'Anime e Donghua em HD | LayarDrama',
+      description: 'Assista a séries curtas de anime e donghua em qualidade HD.',
+    },
+    dubbing: {
+      path: '/explore',
+      title: 'Dramas Curtos Dublados | LayarDrama',
+      description: 'Assista a dramas curtos verticais dublados em vários idiomas em HD.',
+    },
+    watchlist: {
+      path: '/account',
+      title: 'Minha Lista e Séries Salvas | LayarDrama',
+      description: 'Gerencie seus filmes salvos, pastas e séries concluídas.',
+    },
+    dashboard: {
+      path: '/account',
+      title: 'Minha Conta, Histórico e Lista Pessoal | LayarDrama',
+      description: 'Gerencie seu perfil, histórico sincronizado e comentários no LayarDrama.',
     },
   },
   ko: {
@@ -2167,6 +2258,7 @@ export function generateMetadata(
       : '在 LayarDrama 高清免费无广告观看。',
     vi: 'Xem miễn phí không quảng cáo chuẩn HD tại LayarDrama.',
     es: 'Ver gratis sin anuncios en calidad HD en LayarDrama.',
+    pt: 'Assista grátis sem anúncios em HD no LayarDrama.',
     ko: 'LayarDrama에서 광고 없이 무료 HD 감상.',
     ja: 'LayarDramaで広告なし無料HD視聴。',
     th: 'ดูฟรีไม่มีโฆษณาระดับ HD ที่ LayarDrama',
@@ -2211,6 +2303,7 @@ export function generateMetadata(
         cn: `免费观看 ${dramaTitle} 第${epNum}集 高清${epCountLabel} | LayarDrama`,
         vi: `Xem Miễn Phí ${dramaTitle} Tập ${epNum} Vietsub HD${epCountLabel} | LayarDrama`,
         es: `Ver Gratis ${dramaTitle} Episodio ${epNum} Online HD${epCountLabel} | LayarDrama`,
+        pt: `Assista ${dramaTitle} Episódio ${epNum} Grátis em HD${epCountLabel} | LayarDrama`,
         ko: `무료 감상 ${dramaTitle} ${epNum}화 HD${epCountLabel} | LayarDrama`,
         ja: `無料視聴 ${dramaTitle} 第${epNum}話 HD${epCountLabel} | LayarDrama`,
         th: `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | LayarDrama`,
@@ -2233,6 +2326,9 @@ export function generateMetadata(
         es: showTotalCount
           ? `Ver gratis ${dramaTitle} Episodio ${epNum} de ${epCount} en calidad HD sin anuncios en LayarDrama.`
           : `Ver gratis ${dramaTitle} Episodio ${epNum} en calidad HD sin anuncios en LayarDrama.`,
+        pt: showTotalCount
+          ? `Assista grátis ${dramaTitle} Episódio ${epNum} de ${epCount} em HD sem anúncios no LayarDrama.`
+          : `Assista grátis ${dramaTitle} Episódio ${epNum} em HD sem anúncios no LayarDrama.`,
         ko: showTotalCount
           ? `LayarDrama에서 ${dramaTitle} ${epNum}화(총 ${epCount}부작)를 선명한 HD 화질로 무료 감상하세요.`
           : `LayarDrama에서 ${dramaTitle} ${epNum}화를 선명한 HD 화질로 무료 감상하세요.`,
@@ -2311,6 +2407,7 @@ export function generateMetadata(
         cn: `免费观看 ${movieTitle} 第${epNum}集 高清${epCountLabel} | LayarDrama`,
         vi: `Xem Miễn Phí ${movieTitle} Tập ${epNum} HD Vietsub${epCountLabel} | LayarDrama`,
         es: `Ver Gratis ${movieTitle} Episodio ${epNum} Online HD${epCountLabel} | LayarDrama`,
+        pt: `Assista ${movieTitle} Episódio ${epNum} Grátis em HD${epCountLabel} | LayarDrama`,
         ko: `무료 감상 ${movieTitle} ${epNum}화 HD${epCountLabel} | LayarDrama`,
         ja: `無料視聴 ${movieTitle} 第${epNum}話 HD${epCountLabel} | LayarDrama`,
         th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | LayarDrama`,
@@ -2323,6 +2420,7 @@ export function generateMetadata(
         cn: `在 LayarDrama 免费无广告高清在线观看《${movieTitle}》第${epNum}集。`,
         vi: `Xem miễn phí ${movieTitle} Tập ${epNum} chất lượng Full HD trên LayarDrama.`,
         es: `Ver gratis ${movieTitle} Episodio ${epNum} en Full HD con subtítulos en LayarDrama.`,
+        pt: `Assista ${movieTitle} Episódio ${epNum} em Full HD com legendas no LayarDrama.`,
         ko: `LayarDrama에서 ${movieTitle} ${epNum}화를 Full HD 자막과 함께 무료 감상하세요.`,
         ja: `LayarDramaで『${movieTitle}』第${epNum}話をFull HD字幕付きで無料視聴。`,
         th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ความคมชัด Full HD ที่ LayarDrama`,
@@ -2373,6 +2471,7 @@ export function generateMetadata(
       cn: `#${tag} 标签话题短剧 HD | LayarDrama`,
       vi: `Chủ Đề #${tag} Phim Ngắn HD | LayarDrama`,
       es: `Tema #${tag} Dramas Cortos HD | LayarDrama`,
+      pt: `Tema #${tag} Dramas Curtos em HD | LayarDrama`,
       ko: `태그 #${tag} 숏드라마 HD | LayarDrama`,
       ja: `#${tag} ショートドラマ特集 HD | LayarDrama`,
       th: `แท็ก #${tag} มินิซีรีส์ HD | LayarDrama`,
@@ -2385,6 +2484,7 @@ export function generateMetadata(
       cn: `在 LayarDrama 免费高清浏览 #${tag} 标签话题短剧精选合集。`,
       vi: `Tuyển tập phim ngắn theo chủ đề & thẻ #${tag} cập nhật mới nhất từ 82+ nền tảng chuẩn HD.`,
       es: `Colección por tema y etiqueta #${tag} con estrenos de dramas cortos verticales de 82+ plataformas en HD.`,
+      pt: `Coleção por tema e tag #${tag} com estreias de dramas curtos verticais de mais de 82 plataformas em HD.`,
       ko: `82개+ 플랫폼의 #${tag} 태그 토픽 기반 최신 세로형 숏드라마를 HD로 무료 감상하세요.`,
       ja: `82以上の配信元から厳選された#${tag}トピック＆タグ特集のショートドラマをHD画質で無料視聴。`,
       th: `รวมมินิซีรีส์แนวตั้งตามแท็ก #${tag} อัปเดตใหม่จากกว่า 82 แพลตฟอร์มในระดับ HD`,
@@ -2406,6 +2506,7 @@ export function generateMetadata(
       cn: `免费观看 ${providerDisplay} 热门短剧在线高清 | LayarDrama`,
       vi: `Xem Miễn Phí Phim Ngắn ${providerDisplay} HD | LayarDrama`,
       es: `Ver Gratis Dramas Cortos de ${providerDisplay} HD | LayarDrama`,
+      pt: `Assista Dramas Curtos de ${providerDisplay} em HD | LayarDrama`,
       ko: `무료 감상 ${providerDisplay} 숏드라마 HD 다시보기 | LayarDrama`,
       ja: `無料視聴 ${providerDisplay} ショートドラマ高画質HD | LayarDrama`,
       th: `ดูฟรีมินิซีรีส์ ${providerDisplay} ออนไลน์ HD | LayarDrama`,
@@ -2418,6 +2519,7 @@ export function generateMetadata(
       cn: `在 LayarDrama 免费无广告高清观看来自 ${providerDisplay} 的最新热门竖屏短剧与人气榜单剧集。`,
       vi: `Xem miễn phí bộ sưu tập phim ngắn dọc nổi bật, bảng xếp hạng và tập mới từ ${providerDisplay} chuẩn HD tại LayarDrama.`,
       es: `Ver gratis dramas cortos verticales, rankings y estrenos de ${providerDisplay} en HD en LayarDrama.`,
+      pt: `Assista grátis dramas curtos verticais, rankings e estreias de ${providerDisplay} em HD no LayarDrama.`,
       ko: `LayarDrama에서 ${providerDisplay}의 최신 인기 세로형 숏드라마와 랭킹 작품을 무료 HD로 감상하세요.`,
       ja: `LayarDramaで ${providerDisplay} の人気ショートドラマ、ランキング、最新作を無料HDで楽しめます。`,
       th: `ดูฟรีคอลเลกชันมินิซีรีส์แนวตั้งยอดนิยมและตอนใหม่จาก ${providerDisplay} ระดับ HD ที่ LayarDrama`,
@@ -2485,6 +2587,7 @@ export function generateMetadata(
     'zh-CN': canonicalUrl,
     vi: canonicalUrl,
     es: langAlternates.es,
+    pt: langAlternates.pt,
     ko: canonicalUrl,
     ja: canonicalUrl,
     th: canonicalUrl,
@@ -2593,6 +2696,14 @@ export function generateMetadata(
           `${baseTitle} Capítulos Completos`,
           'Dramas Cortos HD',
           'Ver Series Asiáticas Gratis',
+        ],
+        pt: [
+          `${baseTitle} Legendado em Português`,
+          `Assistir ${baseTitle} Legendado`,
+          `Sinopse ${baseTitle}`,
+          `${baseTitle} Episódios Completos`,
+          'Dramas Curtos em HD',
+          'Assistir Séries Asiáticas Grátis',
         ],
         ko: [
           `${baseTitle} 숏드라마`,

@@ -2653,6 +2653,7 @@ function buildHreflangLinksHtml(canonicalUrl: string): string {
       `<link rel="alternate" hreflang="id" href="${escapeHtmlAttr(alternates.id)}" />`,
       `<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(alternates.en)}" />`,
       `<link rel="alternate" hreflang="es" href="${escapeHtmlAttr(alternates.es)}" />`,
+      `<link rel="alternate" hreflang="pt" href="${escapeHtmlAttr(alternates.pt)}" />`,
       `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(alternates['x-default'])}" />`,
     ].join('\n    ');
   } catch {
@@ -2662,12 +2663,12 @@ function buildHreflangLinksHtml(canonicalUrl: string): string {
 
 // Phase 1 i18n: rewrite same-origin <a href> links on prefixed-language
 // pages to their /en/ or /es/ equivalents so visitors stay in that language
-// version while browsing.
-function localizeLanguageAnchorHrefs(html: string, lang: 'en' | 'es'): string {
+// version while browsing. Phase 2 adds /pt/ the same way.
+function localizeLanguageAnchorHrefs(html: string, lang: 'en' | 'es' | 'pt'): string {
   const blockedFirstSegments = new Set([
     'api', 'watch', 'tg', 'telegram', 'spin', 'referral', 'search', 'login',
     'auth', 'admin', 'account', 'dashboard', 'watchlist', 'embed',
-    '_serverFn', 'sitemaps', 'en', 'es',
+    '_serverFn', 'sitemaps', 'en', 'es', 'pt',
   ]);
   return html.replace(
     /(<a\b[^>]*?\bhref=")([^"]+)("[^>]*>)/gi,
@@ -3220,6 +3221,20 @@ ${isWatchRoute ? '' : buildHreflangLinksHtml(pageCanonicalUrl)}
       providers: 'Todas las Plataformas',
       movies: 'Películas HD',
     },
+    pt: {
+      home: 'Início',
+      related: 'Dramas e Filmes Relacionados',
+      episodesUnit: 'Episódios',
+      epDuration: '~1-2 min/ep',
+      cast: 'Elenco',
+      genres: 'Gêneros',
+      synopsisHeading: 'Sinopse',
+      watchEp: `Assistir Episódio ${safeEp}`,
+      episodesTitle: 'Episódios',
+      explore: 'Explorar Dramas',
+      providers: 'Todas as Plataformas',
+      movies: 'Filmes HD',
+    },
     ko: {
       home: '홈',
       related: '관련 숏드라마 및 영화',
@@ -3530,6 +3545,17 @@ function injectNotFoundSeoIntoHtml(
       explore: 'Explorar Dramas',
       providers: 'Plataformas',
       movies: 'Ver Películas',
+    },
+    pt: {
+      movieHeading: 'Filme ou Série Não Encontrado',
+      providerHeading: 'Plataforma Não Encontrada',
+      dramaHeading: 'Drama Não Encontrado',
+      providerMsg: 'Desculpe, a página da plataforma solicitada não foi encontrada no diretório do LayarDrama.',
+      titleMsg: 'Desculpe, o título solicitado não está disponível no catálogo do LayarDrama.',
+      home: 'Início',
+      explore: 'Explorar Dramas',
+      providers: 'Plataformas',
+      movies: 'Ver Filmes',
     },
     ko: {
       movieHeading: '영화 또는 시리즈를 찾을 수 없습니다',
@@ -3949,6 +3975,19 @@ ${isWatchRoute ? '' : buildHreflangLinksHtml(pageCanonicalUrl)}
       allMovies: 'Todas las Películas HD',
       explore: 'Explorar Dramas',
       providers: 'Todas las Plataformas',
+    },
+    pt: {
+      home: 'Início',
+      movies: 'Filmes',
+      related: 'Filmes e Dramas Relacionados',
+      genres: 'Gêneros',
+      director: 'Diretor',
+      cast: 'Elenco',
+      synopsisHeading: 'Sinopse',
+      watchNow: 'Assistir Agora',
+      allMovies: 'Todos os Filmes em HD',
+      explore: 'Explorar Dramas',
+      providers: 'Todas as Plataformas',
     },
     ko: {
       home: '홈',
@@ -4464,6 +4503,7 @@ function injectProgrammaticSeoIntoHtml(
     cn: { home: '首页', tags: '标签话题', genres: '类型', categories: '分类', explore: '探索' },
     vi: { home: 'Trang chủ', tags: 'Chủ đề & Thẻ', genres: 'Thể loại', categories: 'Danh mục', explore: 'Khám phá' },
     es: { home: 'Inicio', tags: 'Temas y Etiquetas', genres: 'Géneros', categories: 'Categorías', explore: 'Explorar' },
+    pt: { home: 'Início', tags: 'Temas e Tags', genres: 'Gêneros', categories: 'Categorias', explore: 'Explorar' },
     ko: { home: '홈', tags: '토픽 & 태그', genres: '장르', categories: '카테고리', explore: '탐색' },
     ja: { home: 'ホーム', tags: 'トピック＆タグ', genres: 'ジャンル', categories: 'カテゴリー', explore: '探す' },
     th: { home: 'หน้าแรก', tags: 'หัวข้อและแท็ก', genres: 'หมวดหมู่', categories: 'ประเภท', explore: 'สำรวจ' },
@@ -4808,6 +4848,17 @@ function injectPageMetadataIntoHtml(
       vip: 'VIP',
       watchlist: 'Mi Cuenta',
       dashboard: 'Mi Cuenta',
+    },
+    pt: {
+      home: 'Início',
+      movies: 'Filmes',
+      explore: 'Explorar',
+      providers: 'Plataformas',
+      trending: 'Em Alta',
+      latest: 'Lançamentos',
+      vip: 'VIP',
+      watchlist: 'Minha Conta',
+      dashboard: 'Minha Conta',
     },
     ko: {
       home: '홈',
@@ -5239,6 +5290,14 @@ function injectProviderSeoIntoHtml(
       hdMovies: 'Películas HD',
       catalogHeading: 'Catálogo de Dramas',
     },
+    pt: {
+      home: 'Início',
+      providers: 'Plataformas',
+      allProviders: 'Todas as Plataformas',
+      exploreDramas: 'Explorar Dramas',
+      hdMovies: 'Filmes HD',
+      catalogHeading: 'Catálogo de Dramas',
+    },
     ko: {
       home: '홈',
       providers: '플랫폼',
@@ -5393,6 +5452,7 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
     cn: `在 LayarDrama 免费观看 ${escapeHtmlAttr(providerDisplay)} 高清短剧`,
     vi: `Xem Phim Ngắn ${escapeHtmlAttr(providerDisplay)} Vietsub HD Miễn Phí trên LayarDrama`,
     es: `Ver Dramas Cortos de ${escapeHtmlAttr(providerDisplay)} Gratis en HD en LayarDrama`,
+    pt: `Assista Dramas Curtos de ${escapeHtmlAttr(providerDisplay)} Grátis em HD no LayarDrama`,
     ko: `LayarDrama에서 ${escapeHtmlAttr(providerDisplay)} 숏드라마 무료 HD 시청`,
     ja: `LayarDramaで ${escapeHtmlAttr(providerDisplay)} ショートドラマをHD無料視聴`,
     th: `ดูซีรีส์สั้น ${escapeHtmlAttr(providerDisplay)} ซับไทย HD ฟรีที่ LayarDrama`,
@@ -5848,6 +5908,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           '',
           `Sitemap: ${siteOrigin}/sitemaps/en.xml`,
           `Sitemap: ${siteOrigin}/sitemaps/es.xml`,
+          `Sitemap: ${siteOrigin}/sitemaps/pt.xml`,
           `Sitemap: ${siteOrigin}/sitemap.xml`,
           '',
         ].join('\n')

@@ -189,6 +189,31 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     cancelBtn: 'Cancelar',
     closeLabel: 'Cerrar',
   },
+  pt: {
+    brandTag: 'Passe Grátis LayarDrama',
+    freeBlockBadge: (start, end) => `5 Episódios Grátis (Ep ${start}–${end})`,
+    headingPrefix: (start, end) => `Desbloquear Episódios ${start}–${end}`,
+    episodeLabel: 'Episódio',
+    ofEpisodes: (total) => `${total} Eps`,
+    stepProgress: (step) => `Anúncio ${step} de 2`,
+    stepDotLabel: (step) => `Anúncio ${step}`,
+    messageStep1: (start, end) =>
+      `Abra 2 anúncios patrocinados em sequência para desbloquear grátis 5 episódios (Episódios ${start} ao ${end}). Comece com o Anúncio 1.`,
+    messageStep2: (start, end) =>
+      `Só mais um passo! Abra o Anúncio 2 para assistir imediatamente aos Episódios ${start} ao ${end}.`,
+    requirementHintStep1:
+      'Você precisa abrir 2 anúncios para desbloquear estes 5 episódios.',
+    requirementHintStep2:
+      'Você precisa abrir 2 anúncios para desbloquear estes 5 episódios. Anúncio 1 concluído, continue com o Anúncio 2.',
+    subNote:
+      'Cada anúncio abre em uma nova guia e seu progresso é salvo no servidor.',
+    continueBtnStep1: 'Abrir Anúncio 1 e Continuar',
+    continueBtnStep2: (start, end) => `Abrir Anúncio 2 e Assistir Ep ${start}–${end}`,
+    verifyingStep: (step) => `Verificando Anúncio ${step}...`,
+    cancelBtn: 'Cancelar',
+    closeLabel: 'Fechar',
+  },
+
   ko: {
     brandTag: 'LayarDrama 무료 패스',
     freeBlockBadge: (start, end) => `5화 무료 잠금 해제 (${start}–${end}화)`,

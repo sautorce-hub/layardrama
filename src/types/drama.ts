@@ -103,6 +103,7 @@ export type LanguageCode =
   | 'cn'
   | 'vi'
   | 'es'
+  | 'pt'
   | 'ko'
   | 'ja'
   | 'th'

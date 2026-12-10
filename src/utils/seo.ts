@@ -1722,12 +1722,12 @@ export function buildDramaMetaTags(
         provider: normalizedProvider,
       });
   // Phase 1 i18n: when the request URL carries a language prefix
-  // (/en/ or /es/), the canonical (server hint or client
+  // (/en/, /es/ or /pt/), the canonical (server hint or client
   // window.location.href) is the prefixed URL.
   const requestLangPrefix = (() => {
     try {
       const parsedReq = new URL(requestUrl, DEFAULT_SITE_ORIGIN);
-      const m = parsedReq.pathname.match(/^\/(en|es)(?=\/|$)/i);
+      const m = parsedReq.pathname.match(/^\/(en|es|pt)(?=\/|$)/i);
       return m ? `/${m[1].toLowerCase()}` : '';
     } catch {
       return '';
@@ -1868,6 +1868,7 @@ export function buildDramaFallbackDescription(
   const providerLabel = formatProviderDisplayName(input.providerName);
   const providerPhraseId = providerLabel ? ` di ${providerLabel}` : '';
   const providerPhraseEn = providerLabel ? ` on ${providerLabel}` : '';
+  const providerPhrasePt = providerLabel ? ` na ${providerLabel}` : '';
   const epCount = Math.max(1, Math.floor(Number(input.episodeCount) || 1));
   const hasSpecificEpisode =
     typeof input.episodeNumber === 'number' &&
@@ -1914,6 +1915,7 @@ export function buildDramaFallbackDescription(
       cn: `在 LayarDrama 免费无广告高清在线观看电影《${title}》。${tagsSuffix}`,
       vi: `Xem miễn phí phim ${title} Full HD không quảng cáo với phụ đề tại LayarDrama.${tagsSuffix}`,
       es: `Ver gratis la película ${title} en Full HD sin anuncios en LayarDrama.${tagsSuffix}`,
+      pt: `Assista ${title} em HD no LayarDrama${providerPhrasePt ? ` (${providerLabel})` : ''} com legendas disponíveis.${tagsSuffix}`,
       ko: `LayarDrama에서 영화 ${title}을(를) 광고 없이 Full HD로 무료 감상하세요.${tagsSuffix}`,
       ja: `LayarDramaで映画『${title}』を広告なしFull HD字幕付きで無料視聴。${tagsSuffix}`,
       th: `ดูฟรีภาพยนตร์ ${title} ความคมชัด Full HD ไม่มีโฆษณาที่ LayarDrama${tagsSuffix}`,
@@ -1930,6 +1932,7 @@ export function buildDramaFallbackDescription(
       cn: `在 LayarDrama 免费无广告高清观看 ${title} 第${epNum}集${epTitlePart}（全${epCount}集）。${tagsSuffix}`,
       vi: `Xem miễn phí ${title} Tập ${epNum}${epTitlePart} (${epCount} tập) chất lượng HD tại LayarDrama.${tagsSuffix}`,
       es: `Ver gratis ${title} Episodio ${epNum}${epTitlePart} (${epCount} episodios) sin anuncios en HD en LayarDrama.${tagsSuffix}`,
+      pt: `Assista ${title} Episódio ${epNum}${epTitlePart} (${epCount} eps) em HD nítido${providerPhrasePt} com legendas disponíveis no LayarDrama.${tagsSuffix}`,
       ko: `LayarDrama에서 ${title} ${epNum}화${epTitlePart} (총 ${epCount}부작)을 선명한 HD 화질로 무료 감상하세요.${tagsSuffix}`,
       ja: `LayarDramaで${title} 第${epNum}話${epTitlePart}（全${epCount}話）を高画質HDで無料視聴。${tagsSuffix}`,
       th: `ดูฟรี ${title} ตอนที่ ${epNum}${epTitlePart} (ทั้งหมด ${epCount} ตอน) คมชัดระดับ HD ได้ที่ LayarDrama${tagsSuffix}`,
@@ -1945,6 +1948,7 @@ export function buildDramaFallbackDescription(
     cn: `${title}（共${epCount}集）— 在 LayarDrama 免费无广告高清观看热门短剧全集。${tagsSuffix}`,
     vi: `${title} (${epCount} tập) — Xem miễn phí trọn bộ phim ngắn chất lượng HD tại LayarDrama.${tagsSuffix}`,
     es: `${title} (${epCount} episodios) — Ver gratis todos los episodios del drama corto en HD en LayarDrama.${tagsSuffix}`,
+    pt: `${title} (${epCount} episódios) — Assista grátis a todos os episódios do drama curto em HD no LayarDrama.${tagsSuffix}`,
     ko: `${title} (총 ${epCount}부작) — LayarDrama에서 인기 숏드라마 전편을 선명한 HD로 무료 시청하세요.${tagsSuffix}`,
     ja: `${title}（全${epCount}話）— LayarDramaで話題のショートドラマ全話を高画質HDで無料視聴。${tagsSuffix}`,
     th: `${title} (${epCount} ตอน) — ดูฟรีมินิซีรีส์ครบทุกตอน คมชัดระดับ HD ที่ LayarDrama${tagsSuffix}`,

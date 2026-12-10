@@ -53,7 +53,7 @@ test('hreflang alternates point id and en at each other', () => {
   assert.equal(fromEn.en, `${ORIGIN}/en/trending`);
   assert.equal(fromEn['x-default'], `${ORIGIN}/trending`);
 
-  assert.deepEqual(Object.keys(fromId).sort(), ['en', 'es', 'id', 'x-default']);
+  assert.deepEqual(Object.keys(fromId).sort(), ['en', 'es', 'id', 'pt', 'x-default']);
   assert.equal(fromId.es, `${ORIGIN}/es/trending`);
   assert.equal(fromEn.es, `${ORIGIN}/es/trending`);
 });

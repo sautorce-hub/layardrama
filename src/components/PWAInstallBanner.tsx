@@ -19,6 +19,7 @@ const PROMPT_NOT_READY_MESSAGES: Record<LanguageCode, string> = {
   cn: '当前会话尚无法弹出安装提示，请稍后再试或刷新页面。',
   vi: 'Hộp thoại cài đặt chưa sẵn sàng trong phiên này. Vui lòng thử lại sau.',
   es: 'El aviso de instalación aún no está listo en esta sesión. Inténtalo de nuevo en un momento.',
+  pt: 'O aviso de instalação ainda não está pronto nesta sessão. Tente novamente em um momento.',
   ko: '이 세션에서는 설치 안내가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.',
   ja: 'このセッションではインストール確認がまだ準備できていません。少し待ってから再度お試しください。',
   th: 'หน้าต่างติดตั้งยังไม่พร้อมในเซสชันนี้ กรุณาลองใหม่อีกครั้ง',
