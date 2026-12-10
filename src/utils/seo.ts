@@ -1722,12 +1722,12 @@ export function buildDramaMetaTags(
         provider: normalizedProvider,
       });
   // Phase 1 i18n: when the request URL carries a language prefix
-  // (/en/, /es/ or /pt/), the canonical (server hint or client
+  // (/en/, /es/, /pt/, /th/, /ar/ or /tl/), the canonical (server hint or client
   // window.location.href) is the prefixed URL.
   const requestLangPrefix = (() => {
     try {
       const parsedReq = new URL(requestUrl, DEFAULT_SITE_ORIGIN);
-      const m = parsedReq.pathname.match(/^\/(en|es|pt)(?=\/|$)/i);
+      const m = parsedReq.pathname.match(/^\/(en|es|pt|th|ar|tl)(?=\/|$)/i);
       return m ? `/${m[1].toLowerCase()}` : '';
     } catch {
       return '';
@@ -1919,6 +1919,7 @@ export function buildDramaFallbackDescription(
       ko: `LayarDrama에서 영화 ${title}을(를) 광고 없이 Full HD로 무료 감상하세요.${tagsSuffix}`,
       ja: `LayarDramaで映画『${title}』を広告なしFull HD字幕付きで無料視聴。${tagsSuffix}`,
       th: `ดูฟรีภาพยนตร์ ${title} ความคมชัด Full HD ไม่มีโฆษณาที่ LayarDrama${tagsSuffix}`,
+      ar: `شاهد فيلم ${title} مجانًا بجودة Full HD بدون إعلانات على LayarDrama${tagsSuffix}`,
       ms: `Tonton percuma filem ${title} dalam kualiti Full HD tanpa iklan di LayarDrama.${tagsSuffix}`,
       tl: `Panoorin nang libre at walang ads ang ${title} sa Full HD sa LayarDrama.${tagsSuffix}`,
     };
@@ -1936,6 +1937,7 @@ export function buildDramaFallbackDescription(
       ko: `LayarDrama에서 ${title} ${epNum}화${epTitlePart} (총 ${epCount}부작)을 선명한 HD 화질로 무료 감상하세요.${tagsSuffix}`,
       ja: `LayarDramaで${title} 第${epNum}話${epTitlePart}（全${epCount}話）を高画質HDで無料視聴。${tagsSuffix}`,
       th: `ดูฟรี ${title} ตอนที่ ${epNum}${epTitlePart} (ทั้งหมด ${epCount} ตอน) คมชัดระดับ HD ได้ที่ LayarDrama${tagsSuffix}`,
+      ar: `شاهد مجانًا ${title} الحلقة ${epNum}${epTitlePart} (إجمالي ${epCount} حلقة) بجودة HD على LayarDrama${tagsSuffix}`,
       ms: `Tonton percuma ${title} Episod ${epNum}${epTitlePart} (${epCount} episod) dalam kualiti HD di LayarDrama.${tagsSuffix}`,
       tl: `Panoorin nang libre ang ${title} Episode ${epNum}${epTitlePart} (${epCount} episodes) sa malinaw na HD sa LayarDrama.${tagsSuffix}`,
     };
@@ -1952,6 +1954,7 @@ export function buildDramaFallbackDescription(
     ko: `${title} (총 ${epCount}부작) — LayarDrama에서 인기 숏드라마 전편을 선명한 HD로 무료 시청하세요.${tagsSuffix}`,
     ja: `${title}（全${epCount}話）— LayarDramaで話題のショートドラマ全話を高画質HDで無料視聴。${tagsSuffix}`,
     th: `${title} (${epCount} ตอน) — ดูฟรีมินิซีรีส์ครบทุกตอน คมชัดระดับ HD ที่ LayarDrama${tagsSuffix}`,
+    ar: `${title} (${epCount} حلقة) — شاهد مجانًا كل حلقات الدراما القصيرة بجودة HD على LayarDrama${tagsSuffix}`,
     ms: `${title} (${epCount} episod) — Tonton percuma drama pendek episod penuh dalam kualiti HD di LayarDrama.${tagsSuffix}`,
     tl: `${title} (${epCount} episodes) — Panoorin nang libre ang buong episode ng short drama sa HD sa LayarDrama.${tagsSuffix}`,
   };
@@ -3061,6 +3064,7 @@ function applyMetadataToDocument(
   const primaryImg = meta.openGraph.images[0];
   const resolvedImgUrl = primaryImg?.url || meta.openGraph.image || '';
   document.documentElement.lang = meta.htmlLang;
+  document.documentElement.dir = meta.htmlLang === 'ar' ? 'rtl' : 'ltr';
   document.title = meta.title;
   upsertMetaTag('name', 'description', meta.description);
   if (options?.omitKeywords) {
@@ -3708,6 +3712,7 @@ export function syncEpisodePlayerSeo(
 
   const primaryImg = meta.openGraph.images[0];
   document.documentElement.lang = meta.htmlLang;
+  document.documentElement.dir = meta.htmlLang === 'ar' ? 'rtl' : 'ltr';
   document.title = meta.title;
   upsertMetaTag('name', 'description', meta.description);
   upsertMetaTag('name', 'keywords', meta.keywords);

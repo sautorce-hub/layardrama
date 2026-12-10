@@ -29,6 +29,7 @@ import { normalizeMediaProviderName } from '../constants/providerLogos';
 import { TRANSLATIONS, type Translations } from '../i18n/translations';
 import {
   detectLanguageFromContent,
+  getHtmlDirTag,
   getHtmlLangTag,
   normalizeLanguageCode,
   normalizeLanguagePreference,
@@ -1638,6 +1639,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = getHtmlLangTag(language);
+      document.documentElement.dir = getHtmlDirTag(language);
     }
     writeLanguageCookies(language, languagePreference);
     try {
@@ -1715,6 +1717,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         writeLanguageCookies(finalLang, 'auto');
         if (typeof document !== 'undefined') {
           document.documentElement.lang = getHtmlLangTag(finalLang);
+          document.documentElement.dir = getHtmlDirTag(finalLang);
         }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
@@ -1750,6 +1753,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
     writeLanguageCookies(lang, lang);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = getHtmlLangTag(lang);
+      document.documentElement.dir = getHtmlDirTag(lang);
     }
     if (typeof window !== 'undefined') {
       try {
@@ -1781,6 +1785,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
         writeLanguageCookies(pref, pref);
         if (typeof document !== 'undefined') {
           document.documentElement.lang = getHtmlLangTag(pref);
+          document.documentElement.dir = getHtmlDirTag(pref);
         }
         if (typeof window !== 'undefined') {
           try {
@@ -1813,6 +1818,7 @@ export const DramaProvider: React.FC<{ children: React.ReactNode }> = ({
       writeLanguageCookies(ipLang, 'auto');
       if (typeof document !== 'undefined') {
         document.documentElement.lang = getHtmlLangTag(ipLang);
+        document.documentElement.dir = getHtmlDirTag(ipLang);
       }
       if (typeof window !== 'undefined') {
         try {

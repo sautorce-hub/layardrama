@@ -275,7 +275,7 @@ export const MoviesView: React.FC<MoviesViewProps> = ({
   useEffect(() => {
     const onPopState = () => {
       if (
-        window.location.pathname.replace(/^\/(en|es|pt)(?=\/|$)/i, '').toLowerCase() !== '/movies'
+        window.location.pathname.replace(/^\/(en|es|pt|th|ar|tl)(?=\/|$)/i, '').toLowerCase() !== '/movies'
       )
         return;
       const p = readMoviesPageParam();

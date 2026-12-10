@@ -93,6 +93,14 @@ export const SUPPORTED_LANGUAGES: LanguageOptionMeta[] = [
     shortLabel: 'TH',
   },
   {
+    code: 'ar',
+    htmlLang: 'ar',
+    ogLocale: 'ar_AR',
+    flag: '🇸🇦',
+    label: 'العربية',
+    shortLabel: 'AR',
+  },
+  {
     code: 'ms',
     htmlLang: 'ms',
     ogLocale: 'ms_MY',
@@ -106,7 +114,7 @@ export const SUPPORTED_LANGUAGES: LanguageOptionMeta[] = [
     ogLocale: 'tl_PH',
     flag: '🇵🇭',
     label: 'Tagalog',
-    shortLabel: 'PH',
+    shortLabel: 'TL',
   },
 ];
 
@@ -183,6 +191,14 @@ export function normalizeLanguageCode(
     return 'th';
   }
   if (
+    clean === 'ar' ||
+    clean === 'ara' ||
+    clean.startsWith('ar-') ||
+    clean.startsWith('ar_')
+  ) {
+    return 'ar';
+  }
+  if (
     clean === 'ms' ||
     clean === 'my' ||
     clean === 'may' ||
@@ -237,17 +253,22 @@ export function getOgLocaleTag(lang: LanguageCode): string {
   return getLanguageMeta(lang).ogLocale;
 }
 
+export function getHtmlDirTag(lang: LanguageCode): 'rtl' | 'ltr' {
+  // Arabic is the only right-to-left language shipped so far.
+  return lang === 'ar' ? 'rtl' : 'ltr';
+}
+
 // Phase 1 i18n: English and Spanish live under their own URL prefixes
-// (/en/... and /es/...), Phase 2 adds Portuguese (/pt/...), so Google can
+// (/en/... and /es/...), Phase 2 adds Portuguese (/pt/...), Thai (/th/...), Arabic (/ar/...) and Tagalog (/tl/...), so Google can
 // index them separately from the Indonesian pages. Indonesian URLs never
 // change: they have no prefix.
 export function stripLanguageUrlPrefix(
   rawPathname?: string | null
-): { lang: 'en' | 'es' | 'pt' | null; path: string } {
+): { lang: 'en' | 'es' | 'pt' | 'th' | 'ar' | 'tl' | null; path: string } {
   const raw = String(rawPathname || '/');
-  const match = raw.match(/^\/(en|es|pt)(?=\/|$)/i);
+  const match = raw.match(/^\/(en|es|pt|th|ar|tl)(?=\/|$)/i);
   if (!match) return { lang: null, path: raw || '/' };
-  const lang = match[1].toLowerCase() as 'en' | 'es' | 'pt';
+  const lang = match[1].toLowerCase() as 'en' | 'es' | 'pt' | 'th' | 'ar' | 'tl';
   const stripped = raw.slice(match[0].length) || '/';
   return { lang, path: stripped.startsWith('/') ? stripped : `/${stripped}` };
 }
@@ -258,10 +279,10 @@ export function withLanguageUrlPrefix(
 ): string {
   const raw = String(rawPathname || '/');
   const { path } = stripLanguageUrlPrefix(raw);
-  if (lang === 'en' || lang === 'es' || lang === 'pt') {
-    // Prefixed homepage canonical is '/en' / '/es' / '/pt' (no trailing
+  if (lang === 'en' || lang === 'es' || lang === 'pt' || lang === 'th' || lang === 'ar' || lang === 'tl') {
+    // Prefixed homepage canonical is '/en' / '/es' / '/pt' / '/th' / '/ar' / '/tl' (no trailing
     // slash): the site's canonical-redirect middleware 301s '/en/' -> '/en'
-    // (and the same for '/es/' and '/pt/'), and generateMetadata strips
+    // (and the same for '/es/', '/pt/', '/th/', '/ar/' and '/tl/'), and generateMetadata strips
     // trailing slashes the same way.
     if (path === '/') return `/${lang}`;
     return `/${lang}${path.startsWith('/') ? path : `/${path}`}`;
@@ -274,29 +295,44 @@ export function buildLanguageAlternateUrls(canonicalUrl: string): {
   en: string;
   es: string;
   pt: string;
+  th: string;
+  ar: string;
+  tl: string;
   'x-default': string;
 } {
   let idUrl = canonicalUrl;
   let enUrl = canonicalUrl;
   let esUrl = canonicalUrl;
   let ptUrl = canonicalUrl;
+  let thUrl = canonicalUrl;
+  let arUrl = canonicalUrl;
+  let tlUrl = canonicalUrl;
   try {
     const parsed = new URL(canonicalUrl, DEFAULT_SITE_ORIGIN);
     const idPath = withLanguageUrlPrefix(parsed.pathname, 'id');
     const enPath = withLanguageUrlPrefix(parsed.pathname, 'en');
     const esPath = withLanguageUrlPrefix(parsed.pathname, 'es');
     const ptPath = withLanguageUrlPrefix(parsed.pathname, 'pt');
+    const thPath = withLanguageUrlPrefix(parsed.pathname, 'th');
+    const arPath = withLanguageUrlPrefix(parsed.pathname, 'ar');
+    const tlPath = withLanguageUrlPrefix(parsed.pathname, 'tl');
     idUrl = `${parsed.origin}${idPath}${parsed.search}`;
     enUrl = `${parsed.origin}${enPath}${parsed.search}`;
     esUrl = `${parsed.origin}${esPath}${parsed.search}`;
     ptUrl = `${parsed.origin}${ptPath}${parsed.search}`;
+    thUrl = `${parsed.origin}${thPath}${parsed.search}`;
+    arUrl = `${parsed.origin}${arPath}${parsed.search}`;
+    tlUrl = `${parsed.origin}${tlPath}${parsed.search}`;
   } catch {
     idUrl = withLanguageUrlPrefix(canonicalUrl, 'id');
     enUrl = withLanguageUrlPrefix(canonicalUrl, 'en');
     esUrl = withLanguageUrlPrefix(canonicalUrl, 'es');
     ptUrl = withLanguageUrlPrefix(canonicalUrl, 'pt');
+    thUrl = withLanguageUrlPrefix(canonicalUrl, 'th');
+    arUrl = withLanguageUrlPrefix(canonicalUrl, 'ar');
+    tlUrl = withLanguageUrlPrefix(canonicalUrl, 'tl');
   }
-  return { id: idUrl, en: enUrl, es: esUrl, pt: ptUrl, 'x-default': idUrl };
+  return { id: idUrl, en: enUrl, es: esUrl, pt: ptUrl, th: thUrl, ar: arUrl, tl: tlUrl, 'x-default': idUrl };
 }
 
 export function getLanguageIntlLocale(lang: LanguageCode = 'id'): string {
@@ -317,6 +353,8 @@ export function getLanguageIntlLocale(lang: LanguageCode = 'id'): string {
       return 'ja-JP';
     case 'th':
       return 'th-TH';
+    case 'ar':
+      return 'ar-SA';
     case 'ms':
       return 'ms-MY';
     case 'tl':
@@ -1364,6 +1402,63 @@ const SECTION_SEO_COPY: Record<
       description: 'จัดการโปรไฟล์ ประวัติการดูที่ซิงค์ข้ามอุปกรณ์ และความคิดเห็นของคุณ',
     },
   },
+  ar: {
+    home: {
+      path: '/',
+      title: 'LayarDrama — شاهد الدراما القصيرة العمودية HD والمسلسلات الآسيوية أونلاين مجانًا',
+      description: 'شاهد الدرامات القصيرة العمودية HD ودراما الرئيس التنفيذي والانتقام والمسلسلات الآسيوية مجانًا من أكثر من 82 منصة على LayarDrama',
+    },
+    movies: {
+      path: '/movies',
+      title: 'شاهد أفلام HD أونلاين مجانًا — أفلام رائجة وآسيوية ومسلسلات | LayarDrama',
+      description: 'شاهد أفلام Full HD والأفلام الآسيوية والكورية وأحدث الإصدارات مجانًا على LayarDrama',
+    },
+    explore: {
+      path: '/explore',
+      title: 'استكشف الدراما القصيرة حسب النوع وعوامل التصفية | LayarDrama',
+      description: 'صفِّ أكثر من 82 منصة حسب نوع الرئيس التنفيذي والرومانسية والانتقام والفانتازيا وتقييمات المشاهدين',
+    },
+    providers: {
+      path: '/providers',
+      title: 'كل منصات الدراما القصيرة — أكثر من 82 منصة | LayarDrama',
+      description: 'استكشف أكثر من 82 منصة للدراما القصيرة العمودية مثل DramaBox V2 وMeloLo V2 وNetShort وReelShort V2 على LayarDrama',
+    },
+    trending: {
+      path: '/trending',
+      title: 'الدراما القصيرة الرائجة اليوم — تصنيف الأكثر رواجًا | LayarDrama',
+      description: 'شاهد الدراما القصيرة الأكثر رواجًا اليوم بجودة HD',
+    },
+    latest: {
+      path: '/latest',
+      title: 'أحدث التحديثات — دراما قصيرة يومية | LayarDrama',
+      description: 'تابع أحدث الحلقات والمسلسلات الجديدة التي تُحدَّث يوميًا',
+    },
+    vip: {
+      path: '/vip',
+      title: 'دراما قصيرة حصرية VIP بجودة HD | LayarDrama',
+      description: 'استمتع بدراما VIP عن الملياردير والانتقام بجودة Full HD',
+    },
+    anime: {
+      path: '/explore',
+      title: 'أنمي ودونغهوا قصيرة HD | LayarDrama',
+      description: 'شاهد أشهر حلقات الأنمي والدونغهوا القصيرة بجودة HD',
+    },
+    dubbing: {
+      path: '/explore',
+      title: 'دراما قصيرة مدبلجة بعدة لغات | LayarDrama',
+      description: 'شاهد الدراما القصيرة العمودية المدبلجة بجودة HD على LayarDrama',
+    },
+    watchlist: {
+      path: '/account',
+      title: 'قائمتك والعناوين المحفوظة | LayarDrama',
+      description: 'أدر الأفلام والمسلسلات المحفوظة والمجلدات وحالة المشاهدة',
+    },
+    dashboard: {
+      path: '/account',
+      title: 'حسابي وسجل المشاهدة وقائمتي | LayarDrama',
+      description: 'أدر ملفك الشخصي وسجل المشاهدة المتزامن عبر الأجهزة وتعليقاتك',
+    },
+  },
   ms: {
     home: {
       path: '/',
@@ -2262,6 +2357,7 @@ export function generateMetadata(
     ko: 'LayarDrama에서 광고 없이 무료 HD 감상.',
     ja: 'LayarDramaで広告なし無料HD視聴。',
     th: 'ดูฟรีไม่มีโฆษณาระดับ HD ที่ LayarDrama',
+    ar: 'شاهد مجانًا بدون إعلانات بجودة HD على LayarDrama.',
     ms: 'Tonton percuma tanpa iklan HD di LayarDrama.',
     tl: 'Panoorin nang libre at walang ads sa HD sa LayarDrama.',
   };
@@ -2307,6 +2403,7 @@ export function generateMetadata(
         ko: `무료 감상 ${dramaTitle} ${epNum}화 HD${epCountLabel} | LayarDrama`,
         ja: `無料視聴 ${dramaTitle} 第${epNum}話 HD${epCountLabel} | LayarDrama`,
         th: `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | LayarDrama`,
+        ar: `شاهد مجانًا ${dramaTitle} الحلقة ${epNum} بجودة HD${epCountLabel} | LayarDrama`,
         ms: `Tonton Percuma ${dramaTitle} Episod ${epNum} Sari Kata Melayu HD${epCountLabel} | LayarDrama`,
         tl: `Panoorin Nang Libre ${dramaTitle} Episode ${epNum} Online HD${epCountLabel} | LayarDrama`,
       };
@@ -2338,6 +2435,9 @@ export function generateMetadata(
         th: showTotalCount
           ? `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} จาก ${epCount} ตอน คมชัดระดับ HD ได้ที่ LayarDrama`
           : `ดูฟรี ${dramaTitle} ตอนที่ ${epNum} คมชัดระดับ HD ได้ที่ LayarDrama`,
+        ar: showTotalCount
+          ? `شاهد مجانًا ${dramaTitle} الحلقة ${epNum} من ${epCount} بجودة HD على LayarDrama`
+          : `شاهد مجانًا ${dramaTitle} الحلقة ${epNum} بجودة HD على LayarDrama`,
         ms: showTotalCount
           ? `Tonton percuma ${dramaTitle} Episod ${epNum} daripada ${epCount} dalam kualiti HD jernih di LayarDrama.`
           : `Tonton percuma ${dramaTitle} Episod ${epNum} dalam kualiti HD jernih di LayarDrama.`,
@@ -2411,6 +2511,7 @@ export function generateMetadata(
         ko: `무료 감상 ${movieTitle} ${epNum}화 HD${epCountLabel} | LayarDrama`,
         ja: `無料視聴 ${movieTitle} 第${epNum}話 HD${epCountLabel} | LayarDrama`,
         th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ซับไทย HD${epCountLabel} | LayarDrama`,
+        ar: `شاهد مجانًا ${movieTitle} الحلقة ${epNum} بجودة HD${epCountLabel} | LayarDrama`,
         ms: `Tonton Percuma ${movieTitle} Episod ${epNum} HD${epCountLabel} | LayarDrama`,
         tl: `Panoorin Nang Libre ${movieTitle} Episode ${epNum} HD${epCountLabel} | LayarDrama`,
       };
@@ -2424,6 +2525,7 @@ export function generateMetadata(
         ko: `LayarDrama에서 ${movieTitle} ${epNum}화를 Full HD 자막과 함께 무료 감상하세요.`,
         ja: `LayarDramaで『${movieTitle}』第${epNum}話をFull HD字幕付きで無料視聴。`,
         th: `ดูฟรี ${movieTitle} ตอนที่ ${epNum} ความคมชัด Full HD ที่ LayarDrama`,
+        ar: `شاهد مجانًا ${movieTitle} الحلقة ${epNum} بجودة Full HD على LayarDrama`,
         ms: `Tonton percuma ${movieTitle} Episod ${epNum} dalam kualiti Full HD di LayarDrama.`,
         tl: `Panoorin nang libre ang ${movieTitle} Episode ${epNum} sa Full HD sa LayarDrama.`,
       };
@@ -2475,6 +2577,7 @@ export function generateMetadata(
       ko: `태그 #${tag} 숏드라마 HD | LayarDrama`,
       ja: `#${tag} ショートドラマ特集 HD | LayarDrama`,
       th: `แท็ก #${tag} มินิซีรีส์ HD | LayarDrama`,
+      ar: `موضوع #${tag} دراما قصيرة HD | LayarDrama`,
       ms: `Tag #${tag} Drama Pendek HD | LayarDrama`,
       tl: `Tag #${tag} Short Dramas HD | LayarDrama`,
     };
@@ -2488,6 +2591,7 @@ export function generateMetadata(
       ko: `82개+ 플랫폼의 #${tag} 태그 토픽 기반 최신 세로형 숏드라마를 HD로 무료 감상하세요.`,
       ja: `82以上の配信元から厳選された#${tag}トピック＆タグ特集のショートドラマをHD画質で無料視聴。`,
       th: `รวมมินิซีรีส์แนวตั้งตามแท็ก #${tag} อัปเดตใหม่จากกว่า 82 แพลตฟอร์มในระดับ HD`,
+      ar: `مجموعة مختارة من الدرامات القصيرة العمودية حسب الوسم #${tag} مع تحديثات جديدة من أكثر من 82 منصة بجودة HD`,
       ms: `Senarai main topik & tag #${tag} untuk drama pendek terkini daripada 82+ platform dalam HD.`,
       tl: `Koleksyon ng paksa at tag #${tag} para sa bagong vertical short dramas mula 82+ platforms sa HD.`,
     };
@@ -2510,6 +2614,7 @@ export function generateMetadata(
       ko: `무료 감상 ${providerDisplay} 숏드라마 HD 다시보기 | LayarDrama`,
       ja: `無料視聴 ${providerDisplay} ショートドラマ高画質HD | LayarDrama`,
       th: `ดูฟรีมินิซีรีส์ ${providerDisplay} ออนไลน์ HD | LayarDrama`,
+      ar: `شاهد درامات ${providerDisplay} القصيرة HD مجانًا | LayarDrama`,
       ms: `Tonton Percuma Drama Pendek ${providerDisplay} HD | LayarDrama`,
       tl: `Panoorin Nang Libre ${providerDisplay} Short Dramas sa HD | LayarDrama`,
     };
@@ -2523,6 +2628,7 @@ export function generateMetadata(
       ko: `LayarDrama에서 ${providerDisplay}의 최신 인기 세로형 숏드라마와 랭킹 작품을 무료 HD로 감상하세요.`,
       ja: `LayarDramaで ${providerDisplay} の人気ショートドラマ、ランキング、最新作を無料HDで楽しめます。`,
       th: `ดูฟรีคอลเลกชันมินิซีรีส์แนวตั้งยอดนิยมและตอนใหม่จาก ${providerDisplay} ระดับ HD ที่ LayarDrama`,
+      ar: `شاهد مجانًا مجموعة الدرامات القصيرة العمودية الرائجة والحلقات الجديدة من ${providerDisplay} بجودة HD على LayarDrama`,
       ms: `Tonton percuma koleksi drama pendek menegak terbaik, carta dan keluaran baharu daripada ${providerDisplay} dalam HD di LayarDrama.`,
       tl: `Panoorin nang libre ang mga sikat na vertical short dramas, rankings, at bagong labas mula ${providerDisplay} sa malinaw na HD sa LayarDrama.`,
     };
@@ -2590,9 +2696,10 @@ export function generateMetadata(
     pt: langAlternates.pt,
     ko: canonicalUrl,
     ja: canonicalUrl,
-    th: canonicalUrl,
+    th: langAlternates.th,
+    ar: langAlternates.ar,
     ms: canonicalUrl,
-    tl: canonicalUrl,
+    tl: langAlternates.tl,
     'x-default': langAlternates['x-default'],
   };
 
@@ -2724,6 +2831,12 @@ export function generateMetadata(
           `ดู ${baseTitle} ซับไทย HD`,
           `${baseTitle} ครบทุกตอน`,
           'มินิซีรีส์ออนไลน์ฟรี',
+        ],
+        ar: [
+          `${baseTitle} مترجم عربي`,
+          `شاهد ${baseTitle} مترجم HD`,
+          `${baseTitle} كامل الحلقات`,
+          'دراما قصيرة أونلاين مجانًا',
         ],
         ms: [
           `${baseTitle} Sari Kata Melayu`,

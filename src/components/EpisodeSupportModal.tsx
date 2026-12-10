@@ -283,6 +283,29 @@ const SUPPORT_COPY: Record<LanguageCode, SupportModalCopy> = {
     cancelBtn: 'ยกเลิก',
     closeLabel: 'ปิด',
   },
+  ar: {
+    brandTag: 'التصريح المجاني LayarDrama',
+    freeBlockBadge: (start, end) => `5 حلقات مجانية (الحلقات ${start}–${end})`,
+    headingPrefix: (start, end) => `افتح الحلقات ${start}–${end}`,
+    episodeLabel: 'الحلقة',
+    ofEpisodes: (total) => `${total} حلقة`,
+    stepProgress: (step) => `إعلان ${step} من 2`,
+    stepDotLabel: (step) => `إعلان ${step}`,
+    messageStep1: (start, end) =>
+      `افتح إعلانين متتاليين من الرعاة لفتح 5 حلقات مجانية (الحلقات ${start} إلى ${end}). ابدأ بالإعلان 1 أولًا.`,
+    messageStep2: (start, end) =>
+      `بقيت خطوة واحدة! افتح الإعلان 2 لمشاهدة الحلقات ${start} إلى ${end} فورًا.`,
+    requirementHintStep1: 'يجب أن تفتح إعلانين لفتح هذه الحلقات الخمس.',
+    requirementHintStep2:
+      'يجب أن تفتح إعلانين لفتح هذه الحلقات الخمس. تم إكمال الإعلان 1، تابع إلى الإعلان 2.',
+    subNote:
+      'يُفتح الإعلان في تبويب جديد بنقرتك المباشرة، ويُحفظ تقدّمك بأمان على الخادم.',
+    continueBtnStep1: 'افتح الإعلان 1 وتابع',
+    continueBtnStep2: (start, end) => `افتح الإعلان 2 وشاهد الحلقات ${start}–${end}`,
+    verifyingStep: (step) => `جارٍ التحقق من الإعلان ${step}...`,
+    cancelBtn: 'إلغاء',
+    closeLabel: 'إغلاق',
+  },
   tl: {
     brandTag: 'LayarDrama Free Pass',
     freeBlockBadge: (start, end) => `5 Libreng Episode (Ep ${start}–${end})`,

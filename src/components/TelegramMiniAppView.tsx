@@ -143,6 +143,7 @@ const JACKPOT_LUCK_HINT: Record<LanguageCode, string> = {
   ko: '잭팟 보상은 매우 희귀합니다 — 룰렛을 돌려 행운을 잡으세요!',
   ja: 'ジャックポット賞品は超レアです — 回して幸運をつかみましょう！',
   th: 'รางวัลแจ็กพอตหายากมาก — หมุนวงล้อแล้วขอให้โชคดี!',
+  ar: 'جوائز الجاكبوت نادرة جدًا — أدر العجلة وحظًا سعيدًا!',
   ms: 'Hadiah jackpot amat jarang ditemui — putar dan semoga berjaya!',
   tl: 'Napakabihira ng mga jackpot na premyo — paikutin at good luck!',
 };

@@ -201,6 +201,7 @@ import {
   generateMetadata,
   getDictionary,
   buildLanguageAlternateUrls,
+  getHtmlDirTag,
   getHtmlLangTag,
   getLocalizedSubMenuLabel,
   getOgLocaleTag,
@@ -2636,13 +2637,25 @@ async function resolveRequestLanguageWithGeo(req: Request): Promise<{
 
 function applyHtmlLangTag(html: string, lang: LanguageCode): string {
   const htmlLang = getHtmlLangTag(lang);
+  const htmlDir = getHtmlDirTag(lang);
+  // Arabic is RTL: keep dir="rtl" on the <html> tag so the whole page
+  // (including the SSR shell before React hydrates) lays out right-to-left.
+  // Other languages get no dir attribute (browser default LTR).
+  const applyDir = (tagHtml: string): string => {
+    const withoutDir = tagHtml.replace(/\sdir="[^"]*"/i, '');
+    return htmlDir === 'rtl'
+      ? withoutDir.replace(/<html\b/i, '<html dir="rtl"')
+      : withoutDir;
+  };
   if (/<html\b[^>]*\blang="[^"]*"/i.test(html)) {
-    return html.replace(
-      /(<html\b[^>]*\blang=")[^"]*(")/i,
-      `$1${escapeHtmlAttr(htmlLang)}$2`
+    return applyDir(
+      html.replace(
+        /(<html\b[^>]*\blang=")[^"]*(")/i,
+        `$1${escapeHtmlAttr(htmlLang)}$2`
+      )
     );
   }
-  return html.replace(/<html\b/i, `<html lang="${escapeHtmlAttr(htmlLang)}"`);
+  return applyDir(html.replace(/<html\b/i, `<html lang="${escapeHtmlAttr(htmlLang)}"`));
 }
 
 function buildHreflangLinksHtml(canonicalUrl: string): string {
@@ -2654,6 +2667,9 @@ function buildHreflangLinksHtml(canonicalUrl: string): string {
       `<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(alternates.en)}" />`,
       `<link rel="alternate" hreflang="es" href="${escapeHtmlAttr(alternates.es)}" />`,
       `<link rel="alternate" hreflang="pt" href="${escapeHtmlAttr(alternates.pt)}" />`,
+      `<link rel="alternate" hreflang="th" href="${escapeHtmlAttr(alternates.th)}" />`,
+      `<link rel="alternate" hreflang="ar" href="${escapeHtmlAttr(alternates.ar)}" />`,
+      `<link rel="alternate" hreflang="tl" href="${escapeHtmlAttr(alternates.tl)}" />`,
       `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(alternates['x-default'])}" />`,
     ].join('\n    ');
   } catch {
@@ -2663,12 +2679,12 @@ function buildHreflangLinksHtml(canonicalUrl: string): string {
 
 // Phase 1 i18n: rewrite same-origin <a href> links on prefixed-language
 // pages to their /en/ or /es/ equivalents so visitors stay in that language
-// version while browsing. Phase 2 adds /pt/ the same way.
-function localizeLanguageAnchorHrefs(html: string, lang: 'en' | 'es' | 'pt'): string {
+// version while browsing. Phase 2 adds /pt/, /th/, /ar/ and /tl/ the same way.
+function localizeLanguageAnchorHrefs(html: string, lang: 'en' | 'es' | 'pt' | 'th' | 'ar' | 'tl'): string {
   const blockedFirstSegments = new Set([
     'api', 'watch', 'tg', 'telegram', 'spin', 'referral', 'search', 'login',
     'auth', 'admin', 'account', 'dashboard', 'watchlist', 'embed',
-    '_serverFn', 'sitemaps', 'en', 'es', 'pt',
+    '_serverFn', 'sitemaps', 'en', 'es', 'pt', 'th', 'ar', 'tl',
   ]);
   return html.replace(
     /(<a\b[^>]*?\bhref=")([^"]+)("[^>]*>)/gi,
@@ -3277,6 +3293,20 @@ ${isWatchRoute ? '' : buildHreflangLinksHtml(pageCanonicalUrl)}
       providers: 'แพลตฟอร์มทั้งหมด',
       movies: 'หนัง HD',
     },
+    ar: {
+      home: 'الرئيسية',
+      related: 'درامات وأفلام ذات صلة',
+      episodesUnit: 'حلقة',
+      epDuration: '~1-2 دقيقة/الحلقة',
+      cast: 'طاقم التمثيل',
+      genres: 'الأنواع',
+      synopsisHeading: 'الملخص',
+      watchEp: `شاهد الحلقة ${safeEp}`,
+      episodesTitle: 'قائمة الحلقات',
+      explore: 'استكشف الدراما',
+      providers: 'كل المنصات',
+      movies: 'أفلام HD',
+    },
     ms: {
       home: 'Utama',
       related: 'Drama & Filem Berkaitan',
@@ -3589,6 +3619,17 @@ function injectNotFoundSeoIntoHtml(
       explore: 'สำรวจซีรีส์',
       providers: 'แพลตฟอร์มทั้งหมด',
       movies: 'ดูภาพยนตร์',
+    },
+    ar: {
+      movieHeading: 'الفيلم أو المسلسل غير موجود',
+      providerHeading: 'المنصة غير موجودة',
+      dramaHeading: 'الدراما القصيرة غير موجودة',
+      providerMsg: 'عذرًا، صفحة المنصة المطلوبة غير موجودة في دليل LayarDrama',
+      titleMsg: 'عذرًا، العمل الذي تبحث عنه غير موجود أو بياناته غير متاحة على LayarDrama',
+      home: 'الرئيسية',
+      explore: 'استكشف الدراما',
+      providers: 'كل المنصات',
+      movies: 'شاهد الأفلام',
     },
     ms: {
       movieHeading: 'Filem atau Siri Tidak Ditemui',
@@ -4027,6 +4068,19 @@ ${isWatchRoute ? '' : buildHreflangLinksHtml(pageCanonicalUrl)}
       allMovies: 'หนัง HD ทั้งหมด',
       explore: 'สำรวจซีรีส์',
       providers: 'แพลตฟอร์มทั้งหมด',
+    },
+    ar: {
+      home: 'الرئيسية',
+      movies: 'الأفلام',
+      related: 'أفلام ومسلسلات ذات صلة',
+      genres: 'الأنواع',
+      director: 'المخرج',
+      cast: 'طاقم التمثيل',
+      synopsisHeading: 'الملخص',
+      watchNow: 'شاهد الآن',
+      allMovies: 'كل أفلام HD',
+      explore: 'استكشف الدراما',
+      providers: 'كل المنصات',
     },
     ms: {
       home: 'Utama',
@@ -4507,6 +4561,7 @@ function injectProgrammaticSeoIntoHtml(
     ko: { home: '홈', tags: '토픽 & 태그', genres: '장르', categories: '카테고리', explore: '탐색' },
     ja: { home: 'ホーム', tags: 'トピック＆タグ', genres: 'ジャンル', categories: 'カテゴリー', explore: '探す' },
     th: { home: 'หน้าแรก', tags: 'หัวข้อและแท็ก', genres: 'หมวดหมู่', categories: 'ประเภท', explore: 'สำรวจ' },
+    ar: { home: 'الرئيسية', tags: 'المواضيع والوسوم', genres: 'الأنواع', categories: 'التصنيفات', explore: 'استكشف' },
     ms: { home: 'Utama', tags: 'Topik & Tag', genres: 'Genre', categories: 'Kategori', explore: 'Teroka' },
     tl: { home: 'Tahanan', tags: 'Paksa at Tag', genres: 'Mga Genre', categories: 'Kategorya', explore: 'Mag-explore' },
   };
@@ -4892,6 +4947,17 @@ function injectPageMetadataIntoHtml(
       vip: 'VIP',
       watchlist: 'บัญชีของฉัน',
       dashboard: 'บัญชีของฉัน',
+    },
+    ar: {
+      home: 'الرئيسية',
+      movies: 'الأفلام',
+      explore: 'استكشاف',
+      providers: 'المنصات',
+      trending: 'الرائج',
+      latest: 'الأحدث',
+      vip: 'VIP',
+      watchlist: 'حسابي',
+      dashboard: 'حسابي',
     },
     ms: {
       home: 'Utama',
@@ -5322,6 +5388,14 @@ function injectProviderSeoIntoHtml(
       hdMovies: 'หนัง HD',
       catalogHeading: 'รายการซีรีส์',
     },
+    ar: {
+      home: 'الرئيسية',
+      providers: 'المنصات',
+      allProviders: 'كل المنصات',
+      exploreDramas: 'استكشف الدراما',
+      hdMovies: 'أفلام HD',
+      catalogHeading: 'قائمة الدراما',
+    },
     ms: {
       home: 'Utama',
       providers: 'Platform',
@@ -5456,6 +5530,7 @@ ${prevNextHead ? `${prevNextHead}\n` : ''}${buildHreflangLinksHtml(meta.canonica
     ko: `LayarDrama에서 ${escapeHtmlAttr(providerDisplay)} 숏드라마 무료 HD 시청`,
     ja: `LayarDramaで ${escapeHtmlAttr(providerDisplay)} ショートドラマをHD無料視聴`,
     th: `ดูซีรีส์สั้น ${escapeHtmlAttr(providerDisplay)} ซับไทย HD ฟรีที่ LayarDrama`,
+    ar: `شاهد الدراما القصيرة من ${escapeHtmlAttr(providerDisplay)} مجانًا بجودة HD على LayarDrama`,
     ms: `Tonton Drama Pendek ${escapeHtmlAttr(providerDisplay)} HD Percuma di LayarDrama`,
     tl: `Manood ng ${escapeHtmlAttr(providerDisplay)} Short Dramas nang Libre sa HD sa LayarDrama`,
   };
@@ -5909,6 +5984,9 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
           `Sitemap: ${siteOrigin}/sitemaps/en.xml`,
           `Sitemap: ${siteOrigin}/sitemaps/es.xml`,
           `Sitemap: ${siteOrigin}/sitemaps/pt.xml`,
+          `Sitemap: ${siteOrigin}/sitemaps/th.xml`,
+          `Sitemap: ${siteOrigin}/sitemaps/ar.xml`,
+          `Sitemap: ${siteOrigin}/sitemaps/tl.xml`,
           `Sitemap: ${siteOrigin}/sitemap.xml`,
           '',
         ].join('\n')

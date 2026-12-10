@@ -23,6 +23,7 @@ const PROMPT_NOT_READY_MESSAGES: Record<LanguageCode, string> = {
   ko: '이 세션에서는 설치 안내가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.',
   ja: 'このセッションではインストール確認がまだ準備できていません。少し待ってから再度お試しください。',
   th: 'หน้าต่างติดตั้งยังไม่พร้อมในเซสชันนี้ กรุณาลองใหม่อีกครั้ง',
+  ar: 'نافذة التثبيت غير جاهزة في هذه الجلسة بعد. حاول مرة أخرى بعد قليل.',
   ms: 'Dialog pemasangan belum sedia dalam sesi ini. Sila cuba sebentar lagi.',
   tl: 'Hindi pa handa ang install prompt sa sesyong ito. Subukang muli maya-maya.',
 };

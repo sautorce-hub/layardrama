@@ -107,6 +107,7 @@ export type LanguageCode =
   | 'ko'
   | 'ja'
   | 'th'
+  | 'ar'
   | 'ms'
   | 'tl';
 export type LanguagePreference = 'auto' | LanguageCode;

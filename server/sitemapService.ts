@@ -42,6 +42,12 @@ export const SITEMAP_ES_PATH = '/sitemaps/es.xml';
 export const SITEMAP_ES_MAX_DETAIL_URLS = 10;
 export const SITEMAP_PT_PATH = '/sitemaps/pt.xml';
 export const SITEMAP_PT_MAX_DETAIL_URLS = 10;
+export const SITEMAP_TH_PATH = '/sitemaps/th.xml';
+export const SITEMAP_TH_MAX_DETAIL_URLS = 10;
+export const SITEMAP_AR_PATH = '/sitemaps/ar.xml';
+export const SITEMAP_AR_MAX_DETAIL_URLS = 10;
+export const SITEMAP_TL_PATH = '/sitemaps/tl.xml';
+export const SITEMAP_TL_MAX_DETAIL_URLS = 10;
 export const SITEMAP_DRAMAS_PREFIX = '/sitemaps/dramas-';
 export const SITEMAP_DRAMAS_PATHS = [
   '/sitemaps/dramas-1.xml',
@@ -55,7 +61,7 @@ export const SITEMAP_MAX_DRAMA_FILES = SITEMAP_MAX_CHILD_SITEMAPS - 1; // 1 stat
 export const SITEMAP_GOOGLE_PROTOCOL_MAX_URLS = 50_000;
 export const SITEMAP_LEGACY_MAX_URLS_PER_FILE = 1_000;
 
-const SITEMAP_CACHE_SCHEMA_VERSION = 9;
+const SITEMAP_CACHE_SCHEMA_VERSION = 12;
 const SITEMAP_MAX_XML_BYTES = 45 * 1024 * 1024; // Safety margin below Google's 50 MB uncompressed cap
 const SITEMAP_MAX_CACHED_PART_XMLS = 16;
 const SITEMAP_DB_FETCH_LIMIT = 500_000;
@@ -176,6 +182,12 @@ interface SitemapCacheRecord {
   esXml?: string;
   ptEntries?: SitemapUrlEntry[];
   ptXml?: string;
+  thEntries?: SitemapUrlEntry[];
+  thXml?: string;
+  arEntries?: SitemapUrlEntry[];
+  arXml?: string;
+  tlEntries?: SitemapUrlEntry[];
+  tlXml?: string;
   totalDramaParts: number;
   legacyEntries: SitemapUrlEntry[];
   stats?: SitemapBuildStats;
@@ -235,6 +247,12 @@ function serializeSitemapRecord(record: SitemapCacheRecord): unknown {
     esXml: record.esXml ?? '',
     ptEntries: record.ptEntries ?? [],
     ptXml: record.ptXml ?? '',
+    thEntries: record.thEntries ?? [],
+    thXml: record.thXml ?? '',
+    arEntries: record.arEntries ?? [],
+    arXml: record.arXml ?? '',
+    tlEntries: record.tlEntries ?? [],
+    tlXml: record.tlXml ?? '',
     totalDramaParts: record.totalDramaParts,
     legacyEntries: record.legacyEntries,
     stats: record.stats ?? null,
@@ -288,6 +306,12 @@ function deserializeSitemapRecord(data: unknown): SitemapCacheRecord | null {
     esXml: typeof d.esXml === 'string' ? d.esXml : undefined,
     ptEntries: (d.ptEntries as SitemapUrlEntry[] | undefined) ?? [],
     ptXml: typeof d.ptXml === 'string' ? d.ptXml : undefined,
+    thEntries: (d.thEntries as SitemapUrlEntry[] | undefined) ?? [],
+    thXml: typeof d.thXml === 'string' ? d.thXml : undefined,
+    arEntries: (d.arEntries as SitemapUrlEntry[] | undefined) ?? [],
+    arXml: typeof d.arXml === 'string' ? d.arXml : undefined,
+    tlEntries: (d.tlEntries as SitemapUrlEntry[] | undefined) ?? [],
+    tlXml: typeof d.tlXml === 'string' ? d.tlXml : undefined,
     totalDramaParts: d.totalDramaParts,
     legacyEntries: d.legacyEntries as SitemapUrlEntry[],
     stats: (d.stats as SitemapBuildStats | undefined) ?? undefined,
@@ -1037,6 +1061,27 @@ function buildCoreStaticSitemapEntries(
   pushStatic(`${canonicalOrigin}/pt/latest`, 'daily', '0.7', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/pt/movies`, 'daily', '0.7', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/pt/providers`, 'daily', '0.6', staticRevisionDate);
+  // Phase 2 i18n: Thai versions of the same static routes.
+  pushStatic(`${canonicalOrigin}/th`, 'daily', '0.9', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/th/explore`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/th/trending`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/th/latest`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/th/movies`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/th/providers`, 'daily', '0.6', staticRevisionDate);
+  // Phase 2 i18n: Arabic versions of the same static routes.
+  pushStatic(`${canonicalOrigin}/ar`, 'daily', '0.9', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/ar/explore`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/ar/trending`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/ar/latest`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/ar/movies`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/ar/providers`, 'daily', '0.6', staticRevisionDate);
+  // Phase 2 i18n: Tagalog versions of the same static routes.
+  pushStatic(`${canonicalOrigin}/tl`, 'daily', '0.9', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/tl/explore`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/tl/trending`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/tl/latest`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/tl/movies`, 'daily', '0.7', effectiveHubDate);
+  pushStatic(`${canonicalOrigin}/tl/providers`, 'daily', '0.6', staticRevisionDate);
   pushStatic(`${canonicalOrigin}/explore`, 'daily', '0.8', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/trending`, 'daily', '0.8', effectiveHubDate);
   pushStatic(`${canonicalOrigin}/latest`, 'daily', '0.8', effectiveHubDate);
@@ -1114,7 +1159,7 @@ function buildCoreStaticSitemapEntries(
 export function buildLanguageSitemapEntries(
   detailEntries: SitemapUrlEntry[],
   siteOrigin: string,
-  lang: 'en' | 'es' | 'pt',
+  lang: 'en' | 'es' | 'pt' | 'th' | 'ar' | 'tl',
   limit = SITEMAP_EN_MAX_DETAIL_URLS
 ): SitemapUrlEntry[] {
   const entries: SitemapUrlEntry[] = [];
@@ -1163,12 +1208,36 @@ export function buildPortugueseSitemapEntries(
   return buildLanguageSitemapEntries(detailEntries, siteOrigin, 'pt', limit);
 }
 
+export function buildThaiSitemapEntries(
+  detailEntries: SitemapUrlEntry[],
+  siteOrigin: string,
+  limit = SITEMAP_TH_MAX_DETAIL_URLS
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapEntries(detailEntries, siteOrigin, 'th', limit);
+}
+
+export function buildArabicSitemapEntries(
+  detailEntries: SitemapUrlEntry[],
+  siteOrigin: string,
+  limit = SITEMAP_AR_MAX_DETAIL_URLS
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapEntries(detailEntries, siteOrigin, 'ar', limit);
+}
+
+export function buildTagalogSitemapEntries(
+  detailEntries: SitemapUrlEntry[],
+  siteOrigin: string,
+  limit = SITEMAP_TL_MAX_DETAIL_URLS
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapEntries(detailEntries, siteOrigin, 'tl', limit);
+}
+
 // Phase 1 i18n: full English urlset = EN static pages + first N EN details.
-// Phase 2 i18n: same shape for Spanish and Portuguese.
+// Phase 2 i18n: same shape for Spanish, Portuguese, Thai, Arabic and Tagalog.
 export function buildLanguageSitemapUrlEntries(
   record: Pick<SitemapCacheRecord, 'staticEntries' | 'detailEntries'>,
   siteOrigin: string,
-  lang: 'en' | 'es' | 'pt'
+  lang: 'en' | 'es' | 'pt' | 'th' | 'ar' | 'tl'
 ): SitemapUrlEntry[] {
   const langStatic = record.staticEntries.filter((e) => {
     try {
@@ -1203,6 +1272,27 @@ export function buildPortugueseSitemapUrlEntries(
   siteOrigin: string
 ): SitemapUrlEntry[] {
   return buildLanguageSitemapUrlEntries(record, siteOrigin, 'pt');
+}
+
+export function buildThaiSitemapUrlEntries(
+  record: Pick<SitemapCacheRecord, 'staticEntries' | 'detailEntries'>,
+  siteOrigin: string
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapUrlEntries(record, siteOrigin, 'th');
+}
+
+export function buildArabicSitemapUrlEntries(
+  record: Pick<SitemapCacheRecord, 'staticEntries' | 'detailEntries'>,
+  siteOrigin: string
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapUrlEntries(record, siteOrigin, 'ar');
+}
+
+export function buildTagalogSitemapUrlEntries(
+  record: Pick<SitemapCacheRecord, 'staticEntries' | 'detailEntries'>,
+  siteOrigin: string
+): SitemapUrlEntry[] {
+  return buildLanguageSitemapUrlEntries(record, siteOrigin, 'tl');
 }
 
 function buildCompactIndexXmlString(
@@ -1384,6 +1474,9 @@ export function buildSitemapSnapshotFromCatalog(
   enLocs: string[];
   esLocs: string[];
   ptLocs: string[];
+  thLocs: string[];
+  arLocs: string[];
+  tlLocs: string[];
   validation: SitemapValidationReport;
 } {
   const siteOrigin = normalizeCanonicalSitemapOrigin(input.siteOrigin);
@@ -1653,6 +1746,12 @@ export function buildSitemapSnapshotFromCatalog(
   record.esXml = buildStaticUrlsetXmlString(record.esEntries, escapeXml);
   record.ptEntries = buildPortugueseSitemapUrlEntries(record, siteOrigin);
   record.ptXml = buildStaticUrlsetXmlString(record.ptEntries, escapeXml);
+  record.thEntries = buildThaiSitemapUrlEntries(record, siteOrigin);
+  record.thXml = buildStaticUrlsetXmlString(record.thEntries, escapeXml);
+  record.arEntries = buildArabicSitemapUrlEntries(record, siteOrigin);
+  record.arXml = buildStaticUrlsetXmlString(record.arEntries, escapeXml);
+  record.tlEntries = buildTagalogSitemapUrlEntries(record, siteOrigin);
+  record.tlXml = buildStaticUrlsetXmlString(record.tlEntries, escapeXml);
   record.indexXml = buildCompactIndexXmlString(record, siteOrigin, escapeXml);
   record.staticXml = buildStaticUrlsetXmlString(staticEntries, escapeXml);
 
@@ -1671,6 +1770,9 @@ export function buildSitemapSnapshotFromCatalog(
     enLocs: (record.enEntries ?? []).map((e) => e.loc),
     esLocs: (record.esEntries ?? []).map((e) => e.loc),
     ptLocs: (record.ptEntries ?? []).map((e) => e.loc),
+    thLocs: (record.thEntries ?? []).map((e) => e.loc),
+    arLocs: (record.arEntries ?? []).map((e) => e.loc),
+    tlLocs: (record.tlEntries ?? []).map((e) => e.loc),
     validation: validateSitemapRecord(record, {
       expectedDbDramaCount: input.expectedDbDramaCount,
     }),
@@ -2416,6 +2518,12 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
       record.esXml = buildStaticUrlsetXmlString(record.esEntries, escapeXml);
       record.ptEntries = buildPortugueseSitemapUrlEntries(record, siteOrigin);
       record.ptXml = buildStaticUrlsetXmlString(record.ptEntries, escapeXml);
+      record.thEntries = buildThaiSitemapUrlEntries(record, siteOrigin);
+      record.thXml = buildStaticUrlsetXmlString(record.thEntries, escapeXml);
+      record.arEntries = buildArabicSitemapUrlEntries(record, siteOrigin);
+      record.arXml = buildStaticUrlsetXmlString(record.arEntries, escapeXml);
+      record.tlEntries = buildTagalogSitemapUrlEntries(record, siteOrigin);
+      record.tlXml = buildStaticUrlsetXmlString(record.tlEntries, escapeXml);
       record.indexXml = buildCompactIndexXmlString(record, siteOrigin, escapeXml);
       record.staticXml = buildStaticUrlsetXmlString(staticEntries, escapeXml);
       // Pre-render every drama part now (this build already runs in the
@@ -2765,7 +2873,7 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
   // Phase 2 i18n: Spanish sitemap, mirroring the English one. Deliberately
   // NOT added to the sitemap index (same 5-child design limit as en.xml);
   // it is declared in robots.txt and submitted separately in Search Console.
-  // Portuguese sitemap below follows the same pattern.
+  // Portuguese, Thai, Arabic and Tagalog sitemaps below follow the same pattern.
   const handleSpanishSitemapXml = async (req: Request, res: Response) => {
     const siteOrigin = DEFAULT_SITE_ORIGIN;
     try {
@@ -2828,9 +2936,105 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
     }
   };
 
+  const handleThaiSitemapXml = async (req: Request, res: Response) => {
+    const siteOrigin = DEFAULT_SITE_ORIGIN;
+    try {
+      const origin = resolveOrigin(req);
+      const record = await getCacheRecord(origin);
+      const xml =
+        record.thXml ||
+        buildStaticUrlsetXmlString(
+          buildThaiSitemapUrlEntries(record, siteOrigin),
+          escapeXml
+        );
+      record.thXml = xml;
+      sendXmlSuccess(res, xml, CACHE_CONTROL_PUBLIC, record.batchSize);
+    } catch {
+      const fallbackStatic = buildCoreStaticSitemapEntries(siteOrigin, [], deps);
+      const fallbackEntries = fallbackStatic.filter((e) => {
+        try {
+          const p = new URL(e.loc).pathname;
+          return p === '/th' || p.startsWith('/th/');
+        } catch {
+          return false;
+        }
+      });
+      sendXmlSuccess(
+        res,
+        buildStaticUrlsetXmlString(fallbackEntries, escapeXml),
+        CACHE_CONTROL_PUBLIC
+      );
+    }
+  };
+
+  const handleTagalogSitemapXml = async (req: Request, res: Response) => {
+    const siteOrigin = DEFAULT_SITE_ORIGIN;
+    try {
+      const origin = resolveOrigin(req);
+      const record = await getCacheRecord(origin);
+      const xml =
+        record.tlXml ||
+        buildStaticUrlsetXmlString(
+          buildTagalogSitemapUrlEntries(record, siteOrigin),
+          escapeXml
+        );
+      record.tlXml = xml;
+      sendXmlSuccess(res, xml, CACHE_CONTROL_PUBLIC, record.batchSize);
+    } catch {
+      const fallbackStatic = buildCoreStaticSitemapEntries(siteOrigin, [], deps);
+      const fallbackEntries = fallbackStatic.filter((e) => {
+        try {
+          const p = new URL(e.loc).pathname;
+          return p === '/tl' || p.startsWith('/tl/');
+        } catch {
+          return false;
+        }
+      });
+      sendXmlSuccess(
+        res,
+        buildStaticUrlsetXmlString(fallbackEntries, escapeXml),
+        CACHE_CONTROL_PUBLIC
+      );
+    }
+  };
+
+  const handleArabicSitemapXml = async (req: Request, res: Response) => {
+    const siteOrigin = DEFAULT_SITE_ORIGIN;
+    try {
+      const origin = resolveOrigin(req);
+      const record = await getCacheRecord(origin);
+      const xml =
+        record.arXml ||
+        buildStaticUrlsetXmlString(
+          buildArabicSitemapUrlEntries(record, siteOrigin),
+          escapeXml
+        );
+      record.arXml = xml;
+      sendXmlSuccess(res, xml, CACHE_CONTROL_PUBLIC, record.batchSize);
+    } catch {
+      const fallbackStatic = buildCoreStaticSitemapEntries(siteOrigin, [], deps);
+      const fallbackEntries = fallbackStatic.filter((e) => {
+        try {
+          const p = new URL(e.loc).pathname;
+          return p === '/ar' || p.startsWith('/ar/');
+        } catch {
+          return false;
+        }
+      });
+      sendXmlSuccess(
+        res,
+        buildStaticUrlsetXmlString(fallbackEntries, escapeXml),
+        CACHE_CONTROL_PUBLIC
+      );
+    }
+  };
+
   app.get([SITEMAP_EN_PATH, `${SITEMAP_EN_PATH}/`], handleEnglishSitemapXml);
   app.get([SITEMAP_ES_PATH, `${SITEMAP_ES_PATH}/`], handleSpanishSitemapXml);
   app.get([SITEMAP_PT_PATH, `${SITEMAP_PT_PATH}/`], handlePortugueseSitemapXml);
+  app.get([SITEMAP_TH_PATH, `${SITEMAP_TH_PATH}/`], handleThaiSitemapXml);
+  app.get([SITEMAP_AR_PATH, `${SITEMAP_AR_PATH}/`], handleArabicSitemapXml);
+  app.get([SITEMAP_TL_PATH, `${SITEMAP_TL_PATH}/`], handleTagalogSitemapXml);
   for (let idx = 0; idx < SITEMAP_DRAMAS_PATHS.length; idx++) {
     const fixedPage = String(idx + 1);
     const fixedPath = SITEMAP_DRAMAS_PATHS[idx];
