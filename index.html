@@ -10,14 +10,14 @@
     <script>(function(s){s.dataset.zone='12457148',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
     <!-- Monetag: Push Notifications -->
     <script src="https://5gvci.com/act/files/tag.min.js?z=12457153" data-cfasync="false" async></script>
-<!-- HilltopAds Popunder 7711769-7711773, dibatasi 1x/24 jam per pengunjung (localStorage) -->
+<!-- HilltopAds Popunder 7711769-7711773, dibatasi 1x/10 menit per pengunjung (localStorage) -->
 <script>
 (function(){
   try{
     var k='ld_ht_popunder_last';
     var last=parseInt(localStorage.getItem(k)||'0',10);
     var now=Date.now();
-    if(now-last<86400000) return;
+    if(now-last<600000) return;
     localStorage.setItem(k,String(now));
   }catch(e){}
   (function(tpim){
