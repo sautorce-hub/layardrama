@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Express, Request, Response } from 'express';
 import {
   getSitemapCatalogVersion,
@@ -58,8 +60,23 @@ const SITEMAP_MAX_XML_BYTES = 45 * 1024 * 1024; // Safety margin below Google's 
 const SITEMAP_MAX_CACHED_PART_XMLS = 16;
 const SITEMAP_DB_FETCH_LIMIT = 500_000;
 
-const SITEMAP_CACHE_TTL_MS = 10 * 60 * 1000;
+const SITEMAP_CACHE_TTL_MS = 60 * 60 * 1000;
 const SITEMAP_COLD_CACHE_TTL_MS = 30 * 1000;
+// Disk snapshot: survives PM2 restarts (the in-memory cache does not)
+// and lets a fresh process serve sitemaps instantly instead of
+// paying a ~5s rebuild.
+const SITEMAP_DISK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const SITEMAP_DISK_CACHE_DIR = path.join(process.cwd(), '.sitemap-cache');
+const SITEMAP_DISK_CACHE_FILE = path.join(
+  SITEMAP_DISK_CACHE_DIR,
+  'sitemap-record.json'
+);
+// Never touch the disk snapshot from the test runner: tests build
+// fixture records, and a fixture snapshot must never leak into (or
+// be read by) a live server — or other tests.
+const SITEMAP_DISK_CACHE_ENABLED =
+  !process.env.NODE_TEST_CONTEXT &&
+  !process.argv.some((arg) => arg.includes('.test.'));
 const SITEMAP_STALE_TTL_MS = 60 * 60 * 1000;
 const SITEMAP_DB_TIMEOUT_MS = 5_000;
 const SITEMAP_UPSTREAM_TIMEOUT_MS = 2_500;
@@ -180,12 +197,145 @@ export interface SitemapServiceDeps {
 
 const sitemapCache = new Map<string, SitemapCacheRecord>();
 const lastHealthySitemapCache = new Map<string, SitemapCacheRecord>();
+// Memoized fallback records per origin, keyed by the healthy
+// snapshot object they were built from. Rebuilding a fallback
+// (two filter passes over ~9k entries) on every version-mismatch
+// request costs ~0.2s of synchronous CPU each time. Handlers only
+// ever write idempotent derived values into a fallback record
+// (indexXml/staticXml/lazy part XMLs), so sharing it is safe.
+const fallbackRecordCache = new Map<
+  string,
+  { snapshot: SitemapCacheRecord; record: SitemapCacheRecord }
+>();
 const sitemapBuildInFlight = new Map<string, Promise<SitemapCacheRecord>>();
+// Catalog version each in-flight build started at: tells whether its
+// result will be fresh, or already stale when a newer change lands.
+const sitemapBuildVersion = new Map<string, number>();
+
+// ---- Disk snapshot of the healthy sitemap record -------------------------
+// The in-memory cache is wiped on every PM2 restart, and the catalog
+// version is bumped several times per minute (episode-count/catalog writes),
+// so the version-gated in-memory cache was effectively never hit: almost
+// every sitemap request paid a full ~5s rebuild. A disk snapshot lets a
+// fresh process serve instantly and refresh in the background instead.
+function serializeSitemapRecord(record: SitemapCacheRecord): unknown {
+  return {
+    expiresAt: record.expiresAt,
+    staleUntil: record.staleUntil,
+    version: record.version,
+    schemaVersion: record.schemaVersion,
+    batchSize: record.batchSize,
+    builtAtIso: record.builtAtIso,
+    degraded: record.degraded ?? false,
+    staticEntries: record.staticEntries,
+    detailEntries: record.detailEntries,
+    enEntries: record.enEntries ?? [],
+    enXml: record.enXml ?? '',
+    esEntries: record.esEntries ?? [],
+    esXml: record.esXml ?? '',
+    ptEntries: record.ptEntries ?? [],
+    ptXml: record.ptXml ?? '',
+    totalDramaParts: record.totalDramaParts,
+    legacyEntries: record.legacyEntries,
+    stats: record.stats ?? null,
+    indexXml: record.indexXml ?? '',
+    staticXml: record.staticXml ?? '',
+    dramaPartXmls: Object.fromEntries(record.dramaPartXmls),
+    legacyPartXmls: Object.fromEntries(record.legacyPartXmls),
+  };
+}
+
+function deserializeSitemapRecord(data: unknown): SitemapCacheRecord | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  if (d.schemaVersion !== SITEMAP_CACHE_SCHEMA_VERSION) return null;
+  if (
+    typeof d.expiresAt !== 'number' ||
+    typeof d.staleUntil !== 'number' ||
+    typeof d.version !== 'number' ||
+    typeof d.batchSize !== 'number' ||
+    typeof d.totalDramaParts !== 'number' ||
+    typeof d.builtAtIso !== 'string' ||
+    !Array.isArray(d.staticEntries) ||
+    !Array.isArray(d.detailEntries) ||
+    !Array.isArray(d.legacyEntries)
+  ) {
+    return null;
+  }
+  const partXmls = (v: unknown): Map<number, string> => {
+    const m = new Map<number, string>();
+    if (v && typeof v === 'object') {
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        const n = Number(k);
+        if (Number.isInteger(n) && typeof val === 'string') m.set(n, val);
+      }
+    }
+    return m;
+  };
+  return {
+    expiresAt: d.expiresAt,
+    staleUntil: d.staleUntil,
+    version: d.version,
+    schemaVersion: SITEMAP_CACHE_SCHEMA_VERSION,
+    batchSize: d.batchSize,
+    builtAtIso: d.builtAtIso,
+    degraded: d.degraded === true,
+    staticEntries: d.staticEntries as SitemapUrlEntry[],
+    detailEntries: d.detailEntries as SitemapUrlEntry[],
+    enEntries: (d.enEntries as SitemapUrlEntry[] | undefined) ?? [],
+    enXml: typeof d.enXml === 'string' ? d.enXml : undefined,
+    esEntries: (d.esEntries as SitemapUrlEntry[] | undefined) ?? [],
+    esXml: typeof d.esXml === 'string' ? d.esXml : undefined,
+    ptEntries: (d.ptEntries as SitemapUrlEntry[] | undefined) ?? [],
+    ptXml: typeof d.ptXml === 'string' ? d.ptXml : undefined,
+    totalDramaParts: d.totalDramaParts,
+    legacyEntries: d.legacyEntries as SitemapUrlEntry[],
+    stats: (d.stats as SitemapBuildStats | undefined) ?? undefined,
+    indexXml: typeof d.indexXml === 'string' ? d.indexXml : undefined,
+    staticXml: typeof d.staticXml === 'string' ? d.staticXml : undefined,
+    dramaPartXmls: partXmls(d.dramaPartXmls),
+    legacyPartXmls: partXmls(d.legacyPartXmls),
+  };
+}
+
+// Let the event loop breathe during long synchronous build steps
+// (entry building, XML rendering): without a yield, a rebuild
+// blocks every concurrent request and even the refresh timeout.
+const yieldToEventLoop = (): Promise<void> =>
+  new Promise<void>((resolve) => setImmediate(resolve));
+
+function saveSitemapRecordToDisk(record: SitemapCacheRecord): void {
+  if (!SITEMAP_DISK_CACHE_ENABLED) return;
+  try {
+    fs.mkdirSync(SITEMAP_DISK_CACHE_DIR, { recursive: true });
+    const tmp = `${SITEMAP_DISK_CACHE_FILE}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(serializeSitemapRecord(record)));
+    fs.renameSync(tmp, SITEMAP_DISK_CACHE_FILE);
+  } catch (err) {
+    console.warn('[sitemap] failed to save disk snapshot:', err);
+  }
+}
+
+function loadSitemapRecordFromDisk(): SitemapCacheRecord | null {
+  if (!SITEMAP_DISK_CACHE_ENABLED) return null;
+  try {
+    const stat = fs.statSync(SITEMAP_DISK_CACHE_FILE);
+    if (Date.now() - stat.mtimeMs > SITEMAP_DISK_CACHE_MAX_AGE_MS) return null;
+    const parsed: unknown = JSON.parse(
+      fs.readFileSync(SITEMAP_DISK_CACHE_FILE, 'utf8')
+    );
+    return deserializeSitemapRecord(parsed);
+  } catch {
+    return null;
+  }
+}
 
 export function clearSitemapServiceCache(): void {
   sitemapCache.clear();
   lastHealthySitemapCache.clear();
   sitemapBuildInFlight.clear();
+  sitemapBuildVersion.clear();
+  fallbackRecordCache.clear();
 }
 
 const LOCAL_INVALID_SLUG_SET = new Set([
@@ -1112,6 +1262,65 @@ function buildStaticUrlsetXmlString(
     .join('\n')}\n</urlset>`;
 }
 
+function renderDetailUrlEntry(
+  entry: SitemapUrlEntry,
+  escapeXml: (val: string) => string
+): string {
+  const lines = [
+    `  <url>`,
+    `    <loc>${escapeXml(entry.loc)}</loc>`,
+  ];
+  if (entry.lastmod) {
+    lines.push(`    <lastmod>${escapeXml(entry.lastmod)}</lastmod>`);
+  }
+  lines.push(`    <changefreq>${escapeXml(entry.changefreq)}</changefreq>`);
+  lines.push(`    <priority>${escapeXml(entry.priority)}</priority>`);
+
+  if (entry.image?.loc) {
+    lines.push(`    <image:image>`);
+    lines.push(`      <image:loc>${escapeXml(entry.image.loc)}</image:loc>`);
+    lines.push(`      <image:title>${escapeXml(entry.image.title)}</image:title>`);
+    if (entry.image.caption) {
+      lines.push(`      <image:caption>${escapeXml(entry.image.caption)}</image:caption>`);
+    }
+    lines.push(`    </image:image>`);
+  }
+
+  lines.push(`  </url>`);
+  return lines.join('\n');
+}
+
+// Same output as buildDetailRichUrlsetXmlString, but renders in slices and
+// yields to the event loop between slices so a rebuild never blocks
+// concurrent requests for seconds.
+async function buildDetailRichUrlsetXmlStringChunked(
+  entries: SitemapUrlEntry[],
+  escapeXml: (val: string) => string
+): Promise<string> {
+  const hasImage = entries.some((e) => Boolean(e.image?.loc));
+  const namespaces = [
+    'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+    ...(hasImage ? ['xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"'] : []),
+  ].join(' ');
+  const CHUNK_ENTRIES = 500;
+  const chunks: string[] = [];
+  for (let i = 0; i < entries.length; i += CHUNK_ENTRIES) {
+    chunks.push(
+      entries
+        .slice(i, i + CHUNK_ENTRIES)
+        .map((entry) => renderDetailUrlEntry(entry, escapeXml))
+        .join('\n')
+    );
+    await yieldToEventLoop();
+  }
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset ${namespaces}>\n${chunks.join('\n')}\n</urlset>`;
+  if (Buffer.byteLength(xml, 'utf8') > SITEMAP_MAX_XML_BYTES && entries.length > 1) {
+    const half = entries.slice(0, Math.floor(entries.length / 2));
+    return buildDetailRichUrlsetXmlString(half, escapeXml);
+  }
+  return xml;
+}
+
 function buildDetailRichUrlsetXmlString(
   entries: SitemapUrlEntry[],
   escapeXml: (val: string) => string
@@ -1123,30 +1332,7 @@ function buildDetailRichUrlsetXmlString(
   ].join(' ');
 
   const body = entries
-    .map((entry) => {
-      const lines = [
-        `  <url>`,
-        `    <loc>${escapeXml(entry.loc)}</loc>`,
-      ];
-      if (entry.lastmod) {
-        lines.push(`    <lastmod>${escapeXml(entry.lastmod)}</lastmod>`);
-      }
-      lines.push(`    <changefreq>${escapeXml(entry.changefreq)}</changefreq>`);
-      lines.push(`    <priority>${escapeXml(entry.priority)}</priority>`);
-
-      if (entry.image?.loc) {
-        lines.push(`    <image:image>`);
-        lines.push(`      <image:loc>${escapeXml(entry.image.loc)}</image:loc>`);
-        lines.push(`      <image:title>${escapeXml(entry.image.title)}</image:title>`);
-        if (entry.image.caption) {
-          lines.push(`      <image:caption>${escapeXml(entry.image.caption)}</image:caption>`);
-        }
-        lines.push(`    </image:image>`);
-      }
-
-      lines.push(`  </url>`);
-      return lines.join('\n');
-    })
+    .map((entry) => renderDetailUrlEntry(entry, escapeXml))
     .join('\n');
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset ${namespaces}>\n${body}\n</urlset>`;
@@ -1561,8 +1747,35 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
   ): Promise<SitemapCacheRecord> => {
     const siteOrigin = DEFAULT_SITE_ORIGIN;
     const currentCatalogVersion = getSitemapCatalogVersion();
-    const cached = sitemapCache.get(siteOrigin);
+    let cached = sitemapCache.get(siteOrigin);
     const now = Date.now();
+
+    if (!cached) {
+      // Fresh process (e.g. after a PM2 restart): serve the disk snapshot
+      // immediately instead of blocking on a ~5s cold rebuild, and refresh
+      // it in the background when it is outdated. (Disk use is disabled
+      // under the test runner, so tests always build from fixtures.)
+      const diskRecord = loadSitemapRecordFromDisk();
+      if (diskRecord) {
+        sitemapCache.set(siteOrigin, diskRecord);
+        if (diskRecord.detailEntries.length > 0) {
+          lastHealthySitemapCache.set(siteOrigin, diskRecord);
+        }
+        cached = diskRecord;
+        if (
+          !opts.forceRefresh &&
+          diskRecord.schemaVersion === SITEMAP_CACHE_SCHEMA_VERSION
+        ) {
+          const needsRefresh =
+            diskRecord.version !== currentCatalogVersion ||
+            now >= diskRecord.expiresAt;
+          if (needsRefresh && !sitemapBuildInFlight.has(siteOrigin)) {
+            void getCacheRecord(origin, { forceRefresh: true }).catch(() => {});
+          }
+          return diskRecord;
+        }
+      }
+    }
 
     if (
       !opts.forceRefresh &&
@@ -1579,6 +1792,15 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         }
         return cached;
       }
+      // Past the stale window: still serve the snapshot (at most a few
+      // hours old) while a refresh runs in the background, instead of
+      // blocking the request on a full rebuild.
+      if (now < cached.staleUntil + SITEMAP_DISK_CACHE_MAX_AGE_MS) {
+        if (!sitemapBuildInFlight.has(siteOrigin)) {
+          void getCacheRecord(origin, { forceRefresh: true }).catch(() => {});
+        }
+        return cached;
+      }
     }
 
     const healthySnapshot = cached?.detailEntries.length
@@ -1587,20 +1809,37 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
 
     const makeFallbackRecord = (): SitemapCacheRecord => {
       if (healthySnapshot && healthySnapshot.detailEntries.length > 0) {
+        const memo = fallbackRecordCache.get(siteOrigin);
+        if (memo && memo.snapshot === healthySnapshot) {
+          return memo.record;
+        }
         const safeDetails = filterSafeEntries(healthySnapshot.detailEntries);
+        const safeLegacy = filterSafeEntries(healthySnapshot.legacyEntries);
         const { batchSize, totalParts } = computeDramaSitemapPagination(safeDetails.length);
-        return {
+        const fallback: SitemapCacheRecord = {
           ...healthySnapshot,
           schemaVersion: SITEMAP_CACHE_SCHEMA_VERSION,
           batchSize,
           detailEntries: safeDetails,
           totalDramaParts: totalParts,
-          legacyEntries: filterSafeEntries(healthySnapshot.legacyEntries),
+          legacyEntries: safeLegacy,
           indexXml: undefined,
           staticXml: undefined,
-          dramaPartXmls: new Map(),
-          legacyPartXmls: new Map(),
+          // Reuse the snapshot's prebuilt part XMLs when the safety
+          // filter removed nothing: the XMLs then describe exactly
+          // these entries, so part requests skip the ~1s lazy render.
+          // (Copies, so handler caching never mutates the snapshot.)
+          dramaPartXmls:
+            safeDetails.length === healthySnapshot.detailEntries.length
+              ? new Map(healthySnapshot.dramaPartXmls)
+              : new Map(),
+          legacyPartXmls:
+            safeLegacy.length === healthySnapshot.legacyEntries.length
+              ? new Map(healthySnapshot.legacyPartXmls)
+              : new Map(),
         };
+        fallbackRecordCache.set(siteOrigin, { snapshot: healthySnapshot, record: fallback });
+        return fallback;
       }
       const todayIso = formatSitemapLastmod(
         Date.now(),
@@ -1631,6 +1870,21 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
 
     const existingPromise = sitemapBuildInFlight.get(siteOrigin);
     if (existingPromise) {
+      // A rebuild is already running. Wait for it only when it was
+      // started after the latest catalog change, so its result will
+      // be fresh (this is what the live-catalog test relies on). If a
+      // newer change landed while it was running, its result is stale
+      // anyway — serve the healthy snapshot right away instead of
+      // queueing every request behind it.
+      const inFlightVersion = sitemapBuildVersion.get(siteOrigin);
+      if (
+        healthySnapshot &&
+        healthySnapshot.detailEntries.length > 0 &&
+        inFlightVersion !== undefined &&
+        inFlightVersion < getSitemapCatalogVersion()
+      ) {
+        return makeFallbackRecord();
+      }
       return withSitemapTimeout(
         existingPromise,
         waitTimeoutMs,
@@ -1809,6 +2063,9 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
           priorityIndex: validDramaIndex,
         });
         validDramaIndex++;
+        if (validDramaIndex % 500 === 0) {
+          await yieldToEventLoop();
+        }
       }
 
       const addMovieDetail = (input: {
@@ -1905,6 +2162,9 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
           priorityIndex: validMovieIndex,
         });
         validMovieIndex++;
+        if (validMovieIndex % 500 === 0) {
+          await yieldToEventLoop();
+        }
       }
 
       // Cold-boot upstream fallbacks ONLY when DB/cache are empty (bounded timeout, never leaks token)
@@ -2158,16 +2418,48 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
       record.ptXml = buildStaticUrlsetXmlString(record.ptEntries, escapeXml);
       record.indexXml = buildCompactIndexXmlString(record, siteOrigin, escapeXml);
       record.staticXml = buildStaticUrlsetXmlString(staticEntries, escapeXml);
+      // Pre-render every drama part now (this build already runs in the
+      // background) so the first request for /sitemaps/dramas-N.xml is
+      // served from memory instead of paying a ~3s lazy build per part.
+      for (let p = 1; p <= SITEMAP_MAX_DRAMA_FILES; p++) {
+        const { start, end } = getDramaSitemapSliceBounds(
+          detailEntries.length,
+          p,
+          SITEMAP_MAX_DRAMA_FILES
+        );
+        const slice = detailEntries.slice(start, end);
+        if (slice.length > 0) {
+          record.dramaPartXmls.set(
+            p,
+            await buildDetailRichUrlsetXmlStringChunked(slice, escapeXml)
+          );
+        }
+      }
       sitemapCache.set(siteOrigin, record);
       if (!isDegraded && detailEntries.length > 0) {
         lastHealthySitemapCache.set(siteOrigin, record);
+        // Persist the healthy record so a fresh process (PM2 restart) can
+        // serve sitemaps instantly from disk instead of rebuilding.
+        // Deferred past the build promise resolution: JSON.stringify of
+        // a ~24MB record blocks the event loop ~0.5s, which would stall
+        // waiting requests and even the refresh timer. A crash in that
+        // tick only loses one snapshot generation.
+        setImmediate(() => {
+          try {
+            saveSitemapRecordToDisk(record);
+          } catch {
+            // Disk snapshot is best-effort; the in-memory record is live.
+          }
+        });
       }
 
       return record;
     })().finally(() => {
       sitemapBuildInFlight.delete(siteOrigin);
+      sitemapBuildVersion.delete(siteOrigin);
     });
 
+    sitemapBuildVersion.set(siteOrigin, getSitemapCatalogVersion());
     sitemapBuildInFlight.set(siteOrigin, buildPromise);
 
     return withSitemapTimeout(
@@ -2368,7 +2660,7 @@ export function registerSitemapRoutes(app: Express, deps: SitemapServiceDeps): v
         const partEntries = effectiveRecord.detailEntries.slice(start, end);
         xml =
           partEntries.length > 0
-            ? buildDetailRichUrlsetXmlString(partEntries, escapeXml)
+            ? await buildDetailRichUrlsetXmlStringChunked(partEntries, escapeXml)
             : EMPTY_URLSET_XML;
         if (effectiveRecord.dramaPartXmls.size >= SITEMAP_MAX_CACHED_PART_XMLS) {
           const oldestKey = effectiveRecord.dramaPartXmls.keys().next().value;

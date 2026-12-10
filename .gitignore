@@ -67,3 +67,6 @@ Thumbs.db
 
 *.bak
 *.backup-*
+
+# Generated sitemap disk snapshot (do not commit)
+.sitemap-cache/
