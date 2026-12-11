@@ -96,6 +96,11 @@ import {
   markTelegramJoinPopupShownToday,
 } from './utils/tgJoinPopup';
 import {
+  hasActiveFreePassPopupSuppression,
+  hasClaimedFreePassLocally,
+  markFreePassPopupShownToday,
+} from './utils/tgFreePassPopup';
+import {
   DEFAULT_SITE_ORIGIN,
   getDictionary,
   getLanguageMeta,
@@ -146,6 +151,7 @@ import { Navbar, DesktopSidebar, SubMenuStrip } from './components/Navbar';
 import { HeroSpotlight } from './components/HeroSpotlight';
 import { CarouselRow } from './components/CarouselRow';
 import { DramaCard } from './components/DramaCard';
+import { ProviderLogoIcon } from './components/ProviderBadge';
 import { LazySection } from './components/LazySection';
 import { CarouselSkeleton, DetailPageSkeleton } from './components/SkeletonCard';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -406,6 +412,11 @@ const TelegramReferralRedirectModal = lazyWithRetry(() =>
 const TelegramJoinPopup = lazyWithRetry(() =>
   import('./components/TelegramJoinPopup').then((m) => ({
     default: m.TelegramJoinPopup,
+  }))
+);
+const TelegramFreePassPopup = lazyWithRetry(() =>
+  import('./components/TelegramFreePassPopup').then((m) => ({
+    default: m.TelegramFreePassPopup,
   }))
 );
 
@@ -1669,6 +1680,7 @@ export default function App() {
     }
   });
   const [tgJoinPopupOpen, setTgJoinPopupOpen] = useState(false);
+  const [tgFreePassPopupOpen, setTgFreePassPopupOpen] = useState(false);
   const hadReferralOnEntryRef = useRef<boolean>(
     Boolean(urlReferralPopupCode) ||
       (typeof window !== 'undefined' && Boolean(extractReferralCodeFromCurrentUrl()))
@@ -1809,7 +1821,9 @@ export default function App() {
       isCrawlerUserAgent(window.navigator?.userAgent) ||
       /^(?:\/tg\b|.*\/watch\/)/i.test(getAppPathname()) ||
       /[?&]watch=/i.test(window.location.search) ||
-      hasActiveTelegramJoinSuppression()
+      ((hasActiveTelegramJoinSuppression() &&
+        hasActiveFreePassPopupSuppression()) ||
+        hasClaimedFreePassLocally())
     ) {
       return;
     }
@@ -1834,16 +1848,27 @@ export default function App() {
           '[aria-labelledby="kd-episode-support-title"], [data-ad-progress="true"]'
         )
       );
+      const freePassSuppressed =
+        hasActiveFreePassPopupSuppression() || hasClaimedFreePassLocally();
+      const joinSuppressed = hasActiveTelegramJoinSuppression();
       if (
         adModalPresent ||
         document.body.dataset.playerOpen === 'true' ||
-        hasActiveTelegramJoinSuppression()
+        (freePassSuppressed && joinSuppressed)
       ) {
         return;
       }
       opened = true;
-      markTelegramJoinPopupShownToday();
-      setTgJoinPopupOpen(true);
+      if (!freePassSuppressed) {
+        // Free-pass promo first: it already asks the visitor to join the
+        // channel, so the join popup stays silent for today.
+        markFreePassPopupShownToday();
+        markTelegramJoinPopupShownToday();
+        setTgFreePassPopupOpen(true);
+      } else {
+        markTelegramJoinPopupShownToday();
+        setTgJoinPopupOpen(true);
+      }
     };
 
     const markInteracted = () => {
@@ -5237,12 +5262,13 @@ export default function App() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setSelectedProvider(prov.id)}
-                        className={`px-4 py-1.5 min-h-[38px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                        className={`inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[38px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
                           active
                             ? 'cd-accent-bg border-[var(--cd-accent)] text-white shadow-sm'
                             : 'bg-[var(--cd-surface)] border-[var(--cd-border)] text-[#E4E4E7] hover:border-white/30'
                         }`}
                       >
+                        {prov.id !== 'All' && <ProviderLogoIcon provider={prov.id} size="sm" />}
                         {providerLabel(prov.id)}
                       </button>
                     );
@@ -6589,6 +6615,19 @@ export default function App() {
           />
         </Suspense>
       )}
+      {tgFreePassPopupOpen &&
+        !tgJoinPopupOpen &&
+        !isBotOrAutomatedBrowser() &&
+        !playerState &&
+        !urlReferralPopupCode &&
+        !authModalOpen &&
+        !helpModalOpen &&
+        activeTab !== 'tg' &&
+        !isTelegramMiniAppContext() && (
+          <Suspense fallback={null}>
+            <TelegramFreePassPopup onClose={() => setTgFreePassPopupOpen(false)} />
+          </Suspense>
+        )}
       {tgJoinPopupOpen &&
         !isBotOrAutomatedBrowser() &&
         !playerState &&

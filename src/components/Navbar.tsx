@@ -24,6 +24,7 @@ import {
 import { LayarDramaLogo } from './LayarDramaLogo';
 import { PWAInstallButton } from './PWAInstallBanner';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { FreePassBadge } from './FreePassBadge';
 import { useDramaContext } from '../context/DramaContext';
 import { isTelegramMiniAppContext } from '../config/auth';
 import { DEFAULT_SITE_ORIGIN, getLocalizedSubMenuLabel } from '../i18n/helpers';
@@ -633,6 +634,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             )}
           </div>
+
+          {/* Free Pass aktif: badge + timer countdown */}
+          <FreePassBadge />
 
           {/* Language Switcher */}
           <div>

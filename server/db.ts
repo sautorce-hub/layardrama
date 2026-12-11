@@ -616,6 +616,8 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_joined_at TIMESTAMPTZ`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_spin_granted BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_channel_spin_granted_at TIMESTAMPTZ`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS free_pass_until TIMESTAMPTZ`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS free_pass_claimed_at TIMESTAMPTZ`,
   `CREATE INDEX IF NOT EXISTS idx_users_email ON users (email)`,
   `CREATE INDEX IF NOT EXISTS idx_users_created_at ON users (created_at DESC)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id_unique ON users (telegram_id) WHERE telegram_id IS NOT NULL`,
@@ -1029,6 +1031,19 @@ const SCHEMA_STATEMENTS: string[] = [
     UNIQUE (user_id, milestone_count)
   )`,
   `CREATE INDEX IF NOT EXISTS idx_referral_milestone_spin_logs_user ON referral_milestone_spin_logs (user_id, milestone_count DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS referral_weekly_prize_logs (
+    id TEXT PRIMARY KEY,
+    week_start DATE NOT NULL,
+    user_uid TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    prize TEXT NOT NULL,
+    spins_granted INTEGER NOT NULL DEFAULT 0,
+    free_pass_until TIMESTAMPTZ,
+    granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_uid, week_start)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_referral_weekly_prize_logs_week ON referral_weekly_prize_logs (week_start, rank)`, 
 
   `CREATE TABLE IF NOT EXISTS watch_telemetry (
     user_id TEXT PRIMARY KEY,
@@ -5760,6 +5775,7 @@ export interface PayoutRuntimeConfig {
   telegramChannelUsername: string;
   telegramChannelUrl: string;
   referralSpinQualifySeconds: number;
+  dailyWatchRequiredSeconds: number;
   referralSpinRewardTickets: number;
   maxDailyReferrals: number;
   maxWeeklyReferrals: number;
@@ -7484,7 +7500,7 @@ export async function recordWatchHeartbeatInDb(input: {
       );
     }
 
-    // Valid Referral Spin grant: minimum 15 minutes (900s) verified watch -> +1 Spin (once per referral)
+    // Valid Referral Spin grant: minimum 60 seconds verified watch -> +1 Spin (once per referral)
     let referralSpinAwarded = false;
     let referralReferrerUid: string | undefined;
 
@@ -7769,15 +7785,13 @@ export async function getUserReferralSummaryFromDb(
   }
 }
 
-// --- Server-Verified 5-Episode Ad Block Unlocks ---
+// --- Server-Verified 4-Episode Ad Block Unlocks ---
 
 export const MANDATORY_AD_URLS = [
-  'https://uplcm.com/4/12056282',
-  'https://uplcm.com/4/12095271',
-  'https://uplcm.com/4/12095259',
-  'https://affectionatestorage.com/wkWy65',
-  'https://affectionatestorage.com/wqsfSj',
-  'https://affectionatestorage.com/Lg2lSV',
+  'https://uplcm.com/4/12468744',
+  'https://uplcm.com/4/12468752',
+  'https://uplcm.com/4/12468757',
+  'https://affectionatestorage.com/eb1kNq',
 ] as const;
 
 const MANDATORY_AD_URL_SET = new Set<string>(MANDATORY_AD_URLS);
@@ -7800,6 +7814,10 @@ export interface ServerAdBlockStatusResult {
   allowed: boolean;
   adUrls: string[];
   lastAdUrl: string;
+  /** True when the actor is a linked Telegram user with an active 24-hour free pass. */
+  freePassActive?: boolean;
+  /** ISO expiry of the active free pass, when freePassActive is true. */
+  freePassUntil?: string | null;
 }
 
 const adUnlockMemoryFallback = new Map<string, AdUnlockFallbackEntry[]>();
@@ -7812,7 +7830,7 @@ export function getEpisodeAdBlockStartServer(ep: number): number {
   if (!Number.isFinite(ep)) return 0;
   const n = Math.floor(ep);
   if (n < 2) return 0;
-  return Math.floor((n - 2) / 5) * 5 + 2;
+  return Math.floor((n - 2) / 4) * 4 + 2;
 }
 
 function clampServerAdsCompleted(value: unknown): 0 | 1 | 2 {
@@ -7851,7 +7869,7 @@ function getFallbackAdBlockStatus(
     new Set(valid.filter((item) => item.adsCompleted >= 2).map((item) => item.blockStart))
   ).sort((a, b) => a - b);
   const blockStart = getEpisodeAdBlockStartServer(episodeNumber);
-  const blockEnd = blockStart > 0 ? blockStart + 4 : 1;
+  const blockEnd = blockStart > 0 ? blockStart + 3 : 1;
   const latestEntry = valid.reduce<AdUnlockFallbackEntry | null>(
     (best, cur) => (!best || cur.updatedAt > best.updatedAt ? cur : best),
     null
@@ -7929,7 +7947,7 @@ export async function getAdUnlockStatusForActor(
   const cleanActor = (actorKey || '').trim().slice(0, 140);
   const cleanMedia = (mediaKey || '').trim().slice(0, 160);
   const blockStart = getEpisodeAdBlockStartServer(episodeNumber);
-  const blockEnd = blockStart > 0 ? blockStart + 4 : 1;
+  const blockEnd = blockStart > 0 ? blockStart + 3 : 1;
   if (!cleanActor || !cleanMedia) {
     return {
       unlockedBlocks: [],
@@ -7975,32 +7993,72 @@ export async function getAdUnlockStatusForActor(
     const latest = rows[0];
     const lastAdUrl = latest ? String(latest.ad_url_2 || latest.ad_url || '').trim() : '';
 
+    // Free Pass: a signed-in user whose 24-hour Telegram free pass is still active
+    // unlocks every episode block without watching sponsor ads. Only applies to
+    // actor keys shaped `user:<uid>` (the auth session uid); anonymous ad actors
+    // can never hold a pass. A lookup failure degrades to "no pass", never to a
+    // broken ad gate.
+    let freePassActive = false;
+    let freePassUntil: string | null = null;
+    if (cleanActor.startsWith('user:')) {
+      const uid = cleanActor.slice('user:'.length);
+      if (uid) {
+        try {
+          const passRes = await dbQuery<{ free_pass_until: Date | string | null }>(
+            `SELECT free_pass_until FROM users WHERE uid = $1 AND free_pass_until > NOW() LIMIT 1`,
+            [uid]
+          );
+          const rawUntil = passRes?.rows[0]?.free_pass_until;
+          if (rawUntil) {
+            freePassActive = true;
+            freePassUntil =
+              rawUntil instanceof Date ? rawUntil.toISOString() : String(rawUntil);
+          }
+        } catch {
+          // Ignore: free-pass lookup must never break the ad gate.
+        }
+      }
+    }
+    const effectiveUnlockedBlocks =
+      freePassActive && blockStart >= 2
+        ? Array.from(new Set([...unlockedBlocks, blockStart])).sort((a, b) => a - b)
+        : unlockedBlocks;
+
     if (blockStart === 0) {
       return {
-        unlockedBlocks,
+        unlockedBlocks: effectiveUnlockedBlocks,
         blockStart: 0,
         blockEnd: 1,
         adsCompleted: 0,
         allowed: true,
         adUrls: [],
         lastAdUrl,
+        freePassActive,
+        freePassUntil,
       };
     }
 
     const target = rows.find((r) => Number(r.block_start) === blockStart);
-    const adsCompleted: 0 | 1 | 2 = target ? clampServerAdsCompleted(target.ads_completed) : 0;
+    const adsCompleted: 0 | 1 | 2 =
+      freePassActive && blockStart >= 2
+        ? 2
+        : target
+          ? clampServerAdsCompleted(target.ads_completed)
+          : 0;
     const adUrls = target
       ? [String(target.ad_url || '').trim(), String(target.ad_url_2 || '').trim()].filter(Boolean)
       : [];
 
     return {
-      unlockedBlocks,
+      unlockedBlocks: effectiveUnlockedBlocks,
       blockStart,
       blockEnd,
       adsCompleted,
-      allowed: adsCompleted === 2,
+      allowed: freePassActive ? true : adsCompleted === 2,
       adUrls,
       lastAdUrl,
+      freePassActive,
+      freePassUntil,
     };
   } catch {
     return getFallbackAdBlockStatus(cleanActor, cleanMedia, episodeNumber);
@@ -8198,7 +8256,7 @@ export async function recordAdBlockUnlock(input: {
       ok: false,
       reason: 'invalid_ad_step',
       blockStart,
-      blockEnd: blockStart + 4,
+      blockEnd: blockStart + 3,
       adsCompleted: status.adsCompleted,
       allowed: status.allowed,
       adUrls: status.adUrls,
@@ -8215,7 +8273,7 @@ export async function recordAdBlockUnlock(input: {
       ok: false,
       reason: 'invalid_ad_url',
       blockStart,
-      blockEnd: blockStart + 4,
+      blockEnd: blockStart + 3,
       adsCompleted: status.adsCompleted,
       allowed: status.allowed,
       adUrls: status.adUrls,
@@ -8225,7 +8283,7 @@ export async function recordAdBlockUnlock(input: {
     };
   }
 
-  const blockEnd = blockStart + 4;
+  const blockEnd = blockStart + 3;
   const activePool = getPool();
   if (!activePool || !(await ensureDatabaseReady()) || !dbAvailable) {
     return recordAdBlockUnlockFallback({

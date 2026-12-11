@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PoolClient } from 'pg';
+import { telegramFetch } from './telegramFetch.ts';
 import {
   getDatabaseUrl,
   getMinClaimGramMicros,
@@ -520,6 +521,8 @@ interface PreviewWalletUser {
   telegramChannelJoinedAt: string | null;
   telegramChannelSpinGranted?: boolean;
   telegramChannelSpinGrantedAt?: string | null;
+  freePassUntil?: string | null;
+  freePassClaimedAt?: string | null;
   lastShareSpinDate?: string | null;
   lastWatchSpinDate?: string | null;
   lastCheckinSpinDate?: string | null;
@@ -608,6 +611,8 @@ function getOrCreatePreviewUser(
       telegramChannelJoinedAt: null,
       telegramChannelSpinGranted: false,
       telegramChannelSpinGrantedAt: null,
+      freePassUntil: null,
+      freePassClaimedAt: null,
       lastShareSpinDate: null,
       lastWatchSpinDate: null,
       lastCheckinSpinDate: null,
@@ -813,7 +818,7 @@ export async function getTelegramWalletSummary(
   const cfg = getPayoutRuntimeConfig();
   const dailyShareDate = getCanonicalResetPeriod().periodKey;
   const todayKey = dailyShareDate;
-  const dailyWatchRequiredSeconds = cfg.referralSpinQualifySeconds;
+  const dailyWatchRequiredSeconds = cfg.dailyWatchRequiredSeconds;
   const publicSegments = toPublicSpinSegments();
 
   const activePool = await resolveActiveMiniAppPool();
@@ -1569,7 +1574,7 @@ export async function verifyTelegramChannelMembership(input: {
     };
   }
 
-  const fetchFn = input.fetchImpl ?? globalThis.fetch;
+  const fetchFn = input.fetchImpl ?? telegramFetch;
   const activePool = await resolveActiveMiniAppPool();
 
   let telegramId: number | null = null;
@@ -1717,6 +1722,241 @@ export async function verifyTelegramChannelMembership(input: {
   };
 }
 
+export const FREE_PASS_DURATION_HOURS = 24;
+
+export interface FreePassStatus {
+  ok: true;
+  /** The user has claimed the one-time free pass before (even if expired). */
+  claimed: boolean;
+  /** free_pass_until is in the future. */
+  active: boolean;
+  freePassUntil: string | null;
+  freePassClaimedAt: string | null;
+  telegramLinked: boolean;
+  telegramChannelJoined: boolean;
+}
+
+function toIsoOrNull(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString();
+}
+
+/**
+ * Reads the one-time 24-hour Telegram free pass state for a user. Never throws
+ * for a missing user row: an unknown uid simply reports "not claimed".
+ */
+export async function getFreePassStatus(input: {
+  userId: string;
+}): Promise<FreePassStatus> {
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const rec = store.users[input.userId];
+      const until = toIsoOrNull(rec?.freePassUntil);
+      return {
+        ok: true as const,
+        claimed: Boolean(rec?.freePassClaimedAt),
+        active: Boolean(until && new Date(until).getTime() > Date.now()),
+        freePassUntil: until,
+        freePassClaimedAt: toIsoOrNull(rec?.freePassClaimedAt),
+        telegramLinked: Boolean(rec?.telegramId),
+        telegramChannelJoined: Boolean(rec?.telegramChannelJoined),
+      };
+    });
+  }
+
+  const res = await activePool.query<{
+    telegram_id: string | number | null;
+    free_pass_until: Date | string | null;
+    free_pass_claimed_at: Date | string | null;
+    telegram_channel_joined: boolean | null;
+  }>(
+    `SELECT telegram_id, free_pass_until, free_pass_claimed_at,
+            COALESCE(telegram_channel_joined, FALSE) AS telegram_channel_joined
+     FROM users WHERE uid = $1 LIMIT 1`,
+    [input.userId]
+  );
+  const row = res.rows[0];
+  const until = toIsoOrNull(row?.free_pass_until);
+  return {
+    ok: true,
+    claimed: Boolean(row?.free_pass_claimed_at),
+    active: Boolean(until && new Date(until).getTime() > Date.now()),
+    freePassUntil: until,
+    freePassClaimedAt: toIsoOrNull(row?.free_pass_claimed_at),
+    telegramLinked: Boolean(row?.telegram_id),
+    telegramChannelJoined: Boolean(row?.telegram_channel_joined),
+  };
+}
+
+export type ClaimFreePassResult =
+  | {
+      ok: true;
+      granted: true;
+      freePassUntil: string;
+      freePassClaimedAt: string;
+      spinAwarded: number;
+      channelUsername: string;
+      channelUrl: string;
+    }
+  | {
+      ok: false;
+      reason:
+        | 'not_joined'
+        | 'already_claimed'
+        | 'telegram_not_linked'
+        | 'channel_not_configured'
+        | 'bot_token_not_configured'
+        | 'api_error';
+      freePassUntil: string | null;
+      channelUsername: string;
+      channelUrl: string;
+      error?: string;
+    };
+
+/**
+ * Claims the one-time "Watch FREE for 24 Hours" pass. The caller must already be
+ * a verified Telegram Mini App session (the route enforces session.tgMiniApp).
+ *
+ * Flow: verify channel membership via the Bot API first. Only a current member
+ * gets the pass; a non-member is refused without granting anything. The grant
+ * itself runs in one transaction under an advisory lock and is refused when
+ * free_pass_claimed_at is already set, so a second claim (even a concurrent
+ * one) can never extend the pass.
+ */
+export async function claimFreePass(input: {
+  userId: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ClaimFreePassResult> {
+  const verification = await verifyTelegramChannelMembership({
+    userId: input.userId,
+    fetchImpl: input.fetchImpl,
+  });
+  if (!verification.ok) {
+    return {
+      ok: false,
+      reason: verification.reason,
+      freePassUntil: null,
+      channelUsername: verification.channelUsername,
+      channelUrl: verification.channelUrl,
+      error: verification.error,
+    };
+  }
+  if (!verification.joined) {
+    return {
+      ok: false,
+      reason: 'not_joined',
+      freePassUntil: null,
+      channelUsername: verification.channelUsername,
+      channelUrl: verification.channelUrl,
+      error: 'Please join the channel first, then claim your 24 free hours.',
+    };
+  }
+
+  const activePool = await resolveActiveMiniAppPool();
+  if (!activePool) {
+    return withPreviewLock(() => {
+      const store = loadPreviewStore();
+      const rec = getOrCreatePreviewUser(store, input.userId);
+      if (rec.freePassClaimedAt) {
+        return {
+          ok: false as const,
+          reason: 'already_claimed' as const,
+          freePassUntil: toIsoOrNull(rec.freePassUntil),
+          channelUsername: verification.channelUsername,
+          channelUrl: verification.channelUrl,
+          error: 'The 24-hour free pass can only be claimed once.',
+        };
+      }
+      const now = new Date();
+      const until = new Date(now.getTime() + FREE_PASS_DURATION_HOURS * 60 * 60 * 1000);
+      rec.freePassUntil = until.toISOString();
+      rec.freePassClaimedAt = now.toISOString();
+      savePreviewStore(store);
+      return {
+        ok: true as const,
+        granted: true as const,
+        freePassUntil: rec.freePassUntil,
+        freePassClaimedAt: rec.freePassClaimedAt,
+        spinAwarded: verification.spinAwarded,
+        channelUsername: verification.channelUsername,
+        channelUrl: verification.channelUrl,
+      };
+    });
+  }
+
+  let client: PoolClient | null = null;
+  try {
+    client = await activePool.connect();
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `tg_freepass:${input.userId}`,
+    ]);
+    await client.query(
+      `INSERT INTO users (uid, email, display_name, referral_code, updated_at)
+       VALUES ($1, '', 'Layar Viewer', $2, NOW())
+       ON CONFLICT (uid) DO NOTHING`,
+      [input.userId, buildReferralCodeForUser(input.userId)]
+    );
+    const curRes = await client.query<{
+      free_pass_claimed_at: Date | string | null;
+      free_pass_until: Date | string | null;
+    }>(
+      `SELECT free_pass_claimed_at, free_pass_until
+       FROM users WHERE uid = $1 FOR UPDATE`,
+      [input.userId]
+    );
+    const existingClaimedAt = curRes.rows[0]?.free_pass_claimed_at;
+    if (existingClaimedAt) {
+      await client.query('COMMIT');
+      return {
+        ok: false,
+        reason: 'already_claimed',
+        freePassUntil: toIsoOrNull(curRes.rows[0]?.free_pass_until),
+        channelUsername: verification.channelUsername,
+        channelUrl: verification.channelUrl,
+        error: 'The 24-hour free pass can only be claimed once.',
+      };
+    }
+    const grantRes = await client.query<{
+      free_pass_until: Date | string;
+      free_pass_claimed_at: Date | string;
+    }>(
+      `UPDATE users
+       SET free_pass_until = NOW() + interval '24 hours',
+           free_pass_claimed_at = NOW(),
+           updated_at = NOW()
+       WHERE uid = $1
+       RETURNING free_pass_until, free_pass_claimed_at`,
+      [input.userId]
+    );
+    await client.query('COMMIT');
+    const grantedUntil = toIsoOrNull(grantRes.rows[0]?.free_pass_until) || '';
+    const grantedAt = toIsoOrNull(grantRes.rows[0]?.free_pass_claimed_at) || '';
+    return {
+      ok: true,
+      granted: true,
+      freePassUntil: grantedUntil,
+      freePassClaimedAt: grantedAt,
+      spinAwarded: verification.spinAwarded,
+      channelUsername: verification.channelUsername,
+      channelUrl: verification.channelUrl,
+    };
+  } catch (err) {
+    try {
+      await client?.query('ROLLBACK');
+    } catch {
+      // Ignore rollback error
+    }
+    throw new Error(`Free pass claim failed: ${sanitizeDbErrorMessage(err)}`);
+  } finally {
+    client?.release();
+  }
+}
+
 export async function claimDailyReferralShareSpin(input: {
   userId: string;
   channel?: string;
@@ -1847,7 +2087,7 @@ export async function claimDailyActiveWatchSpin(input: {
     }
 > {
   const claimDate = getCanonicalResetPeriod().periodKey;
-  const requiredSeconds = Math.max(60, getPayoutRuntimeConfig().referralSpinQualifySeconds);
+  const requiredSeconds = Math.max(60, getPayoutRuntimeConfig().dailyWatchRequiredSeconds);
 
   const activePool = await resolveActiveMiniAppPool();
   if (!activePool) {

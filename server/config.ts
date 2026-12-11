@@ -8,11 +8,12 @@ import crypto from 'node:crypto';
  */
 
 export const REWARDS_DEFAULTS = {
-  referralSpinQualifySeconds: 900, // Minimal 15 menit (900 detik) tontonan terverifikasi = 1 Spin
-  referralSpinRewardTickets: 1, // +1 Spin per Valid Referral (>= 15 menit)
+  referralSpinQualifySeconds: 60, // Minimal 60 detik tontonan terverifikasi = 1 Spin (cair di sesi pertama teman)
+  referralSpinRewardTickets: 1, // +1 Spin per Valid Referral (>= 60 detik)
   maxDailyReferrals: 5,
   maxWeeklyReferrals: 15,
   maxDailyVerifiedWatchSeconds: 28_800, // 8 hours/day telemetry cap
+  dailyWatchRequiredSeconds: 900, // Daily watch spin tetap 15 menit (900 detik) — JANGAN ikut turun dengan referral
 } as const;
 
 export type SpinRewardType = 'gram' | 'spin' | 'retry';
@@ -456,6 +457,7 @@ export interface RewardsRuntimeValues {
   telegramChannelUsername: string;
   telegramChannelUrl: string;
   referralSpinQualifySeconds: number;
+  dailyWatchRequiredSeconds: number;
   referralSpinRewardTickets: number;
   maxDailyReferrals: number;
   maxWeeklyReferrals: number;
@@ -465,6 +467,7 @@ export interface RewardsRuntimeValues {
 export function getRewardsRuntimeValues(): RewardsRuntimeValues {
   const {
     referralSpinQualifySeconds,
+    dailyWatchRequiredSeconds,
     referralSpinRewardTickets,
     maxDailyReferrals,
     maxWeeklyReferrals,
@@ -477,6 +480,7 @@ export function getRewardsRuntimeValues(): RewardsRuntimeValues {
     telegramChannelUsername: getTelegramChannelUsername(),
     telegramChannelUrl: getTelegramChannelUrl(),
     referralSpinQualifySeconds,
+    dailyWatchRequiredSeconds,
     referralSpinRewardTickets,
     maxDailyReferrals,
     maxWeeklyReferrals,

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -53,6 +53,7 @@ import {
 import { buildPosterRecoveryUrl, toBrowserPosterUrl } from '../utils/posterUrl';
 import { getProviderRouteSlug } from '../constants/providerLogos';
 import { ProviderBadge } from './ProviderBadge';
+import { FreePassBadge } from './FreePassBadge';
 import { DramaCard } from './DramaCard';
 import { DetailPageSkeleton } from './SkeletonCard';
 import { ShareDramaModal } from './ShareDramaModal';
@@ -124,6 +125,26 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
   const [shareOpen, setShareOpen] = useState<boolean>(false);
   const [hoverStar, setHoverStar] = useState<number>(0);
   const [fetchedRelated, setFetchedRelated] = useState<DramaItem[]>([]);
+
+  const hilltopAdRef = useRef<HTMLDivElement | null>(null);
+  const hilltopAdLoadedKeyRef = useRef<string>('');
+
+  // HilltopAds (juvenilechoice) — hanya di halaman detail, setelah detail sebelum daftar episode.
+  useEffect(() => {
+    const key = `${drama?.bookId ?? bookId}|${drama?.provider ?? providerHint ?? ''}`;
+    const container = hilltopAdRef.current;
+    if (!container) return;
+    if (hilltopAdLoadedKeyRef.current === key) return;
+    hilltopAdLoadedKeyRef.current = key;
+    container.innerHTML = '';
+    const s = document.createElement('script');
+    s.src =
+      'https://juvenilechoice.com/bzXYV.sedOGTl/0OY/Wycj/-epm/9/uQZHU-l/kIPLTNcC3uMjTKYf5VNPDvEAtHNnzIcPx/Nxj/kR0LNYQo';
+    s.async = true;
+    s.referrerPolicy = 'no-referrer-when-downgrade';
+    container.appendChild(s);
+  }, [drama?.bookId, drama?.provider, bookId, providerHint]);
+
 
   const effectiveProvider: MediaProviderName =
     drama?.provider ?? providerHint ?? 'DramaBoxV2';
@@ -645,6 +666,7 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
           {/* Badges */}
           <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
             <ProviderBadge provider={drama.provider} size="sm" />
+            <FreePassBadge />
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-[11px] font-semibold text-[#E4E4E7] tabular-nums">
               <Layers className="w-3 h-3 text-violet-300" />
               {isSingleMovie
@@ -988,6 +1010,15 @@ export const DramaDetailPage: React.FC<DramaDetailPageProps> = ({
           </div>
         </div>
       </div>
+
+
+
+      {/* HilltopAds — setelah detail, sebelum daftar episode */}
+      <div
+        ref={hilltopAdRef}
+        aria-label="Iklan"
+        className="rounded-2xl sm:rounded-3xl bg-[#120B24] border border-white/10 overflow-hidden min-h-[90px] flex items-center justify-center"
+      />
 
       {/* Episode List */}
       <div className="rounded-2xl sm:rounded-3xl bg-[#120B24] border border-violet-500/20 p-4 sm:p-8 space-y-4">

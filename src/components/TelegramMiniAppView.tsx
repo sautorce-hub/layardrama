@@ -41,6 +41,7 @@ import {
   claimGramBalanceApi,
   claimReferralMilestoneSpinApi,
   clearPendingReferralCode,
+  fetchFreePassStatusApi,
   fetchReferralSummaryApi,
   fetchTelegramConfig,
   fetchTelegramLeaderboardApi,
@@ -66,6 +67,13 @@ import {
   parseProviderFromRouteSlug,
 } from '../constants/providerLogos';
 import { formatCanonicalTime } from '../i18n/helpers';
+import { TelegramFreePassPopup } from './TelegramFreePassPopup';
+import { FreePassBadge } from './FreePassBadge';
+import {
+  hasActiveFreePassPopupSuppression,
+  hasClaimedFreePassLocally,
+  markFreePassPopupShownToday,
+} from '../utils/tgFreePassPopup';
 import { toBrowserPosterUrl } from '../utils/posterUrl';
 import { getDramaPath, resolveCanonicalDramaSlug } from '../utils/seo';
 import type {
@@ -251,7 +259,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const {
     user,
     authToken,
-    language,
+    language: contextLanguage,
     openAuthModal,
     applyTelegramAuthSession,
     pushToast,
@@ -259,6 +267,15 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     todayWatchSeconds,
     getAuthHeaders,
   } = useDramaContext();
+
+  const tgWebApp =
+    typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
+  const tgInitData = (tgWebApp?.initData || '').trim();
+  const inTelegramApp = Boolean(tgInitData);
+
+  // Mini App is English-only: force 'en' while inside Telegram, no matter
+  // which site language the user picked. The website keeps all 7 languages.
+  const language: LanguageCode = inTelegramApp ? 'en' : contextLanguage;
 
   const isId = language === 'id';
 
@@ -292,6 +309,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   } | null>(null);
 
   const [verifyingChannel, setVerifyingChannel] = useState(false);
+  const [freePassPopupOpen, setFreePassPopupOpen] = useState(false);
   const [claimingDailyShare, setClaimingDailyShare] = useState(false);
   const [claimingDailyWatch, setClaimingDailyWatch] = useState(false);
   const [claimingDailyCheckin, setClaimingDailyCheckin] = useState(false);
@@ -328,6 +346,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
   const autoSpinEnabledRef = useRef(false);
   const spinningRef = useRef(false);
   const telegramAuthAttemptedRef = useRef(false);
+  const freePassAutoOpenedRef = useRef(false);
   const telegramAuthInFlightRef = useRef(false);
   const autoLaunchedDeepLinkRef = useRef(false);
   const deepLinkCapturedRef = useRef(false);
@@ -381,12 +400,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     config?.telegramChannelUrl ||
     `https://t.me/${channelUsername}`;
 
-  const tgWebApp =
-    typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
-  const tgInitData = (tgWebApp?.initData || '').trim();
-  const inTelegramApp = Boolean(tgInitData);
-
-  // Active watch progress (used toward referral 15m qualification & daily 15m watch spin)
+  // Active watch progress (used toward referral 60s qualification & daily 15m watch spin)
   const effectiveTodayWatchSeconds = Math.max(
     todayWatchSeconds,
     wallet?.todayWatchSeconds ?? 0
@@ -689,8 +703,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 referralNoticeHandledRef.current.add(noticeKey);
                 pushToast(
                   isId
-                    ? `Kode referral ${refCode || ''} terhubung! Status: Masuk (tonton 15m untuk +1 Spin pengundang).`
-                    : `Referral ${refCode || ''} linked! Watch 15m to grant inviter +1 Spin.`,
+                    ? `Kode referral ${refCode || ''} terhubung! Status: Masuk (tonton 60 detik untuk +1 Spin pengundang).`
+                    : `Referral ${refCode || ''} linked! Watch 60s to grant inviter +1 Spin.`,
                   'purple'
                 );
               }
@@ -744,6 +758,31 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
     tgWebApp?.initDataUnsafe?.start_param,
     tgWebApp?.initDataUnsafe?.user?.id,
   ]);
+
+  // Free Pass promo: auto-open once per Mini App session — always when the
+  // user arrived via the web "Claim in Telegram" link (?startapp=freepass),
+  // otherwise once when the pass was never claimed and the popup is not
+  // suppressed. Users with an active/claimed pass never see it auto-open.
+  useEffect(() => {
+    if (!inTelegramApp || loading || authMode !== 'telegram_webapp') return;
+    if (freePassAutoOpenedRef.current) return;
+    freePassAutoOpenedRef.current = true;
+    const rawStart = readRawTelegramStartParam();
+    if (/^freepass(?:_|$)/i.test(rawStart.trim())) {
+      setFreePassPopupOpen(true);
+      return;
+    }
+    if (hasActiveFreePassPopupSuppression() || hasClaimedFreePassLocally()) return;
+    void fetchFreePassStatusApi(authTokenRef.current)
+      .then((st) => {
+        if (st.ok && (st.active || st.claimed)) return;
+        markFreePassPopupShownToday();
+        setFreePassPopupOpen(true);
+      })
+      .catch(() => {
+        // Status check is best-effort; the banner button still opens the popup.
+      });
+  }, [authMode, loading, inTelegramApp]);
 
   useEffect(() => {
     if (tgWebApp) {
@@ -1752,7 +1791,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                       ? `Kode ${webReferralSummary.referredBy.referralCode} ditolak anti-cheat${webReferralSummary.referredBy.suspiciousReason ? ` (${webReferralSummary.referredBy.suspiciousReason})` : ''}.`
                       : `Code ${webReferralSummary.referredBy.referralCode} rejected by anti-cheat.`
                     : isId
-                    ? `Terhubung ke kode ${webReferralSummary.referredBy.referralCode} (${webReferralSummary.referredBy.status === 'qualified' ? 'Valid · +1 Spin terkirim' : 'Masuk · menonton menuju 15m'}).`
+                    ? `Terhubung ke kode ${webReferralSummary.referredBy.referralCode} (${webReferralSummary.referredBy.status === 'qualified' ? 'Valid · +1 Spin terkirim' : 'Masuk · menonton menuju 60 detik'}).`
                     : `Connected to ${webReferralSummary.referredBy.referralCode}.`}
                 </span>
               </div>
@@ -1800,7 +1839,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#120B24] border border-violet-500/25 text-xs font-semibold text-fuchsia-300 hover:border-fuchsia-400/50 transition-colors"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>{isId ? 'Referral 15 Menit (+1 Spin)' : '15m Referral (+1 Spin)'}</span>
+            <span>{isId ? 'Referral 60 Detik (+1 Spin)' : '60s Referral (+1 Spin)'}</span>
           </button>
         </div>
 
@@ -1851,6 +1890,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                 ? `Bagikan link drama & undang teman menonton minimal ${referralSpinQualifyMinutes} menit untuk +1 Tiket Spin otomatis, lalu putar hadiah hingga 100 GRAM Telegram (min. tarik ${minClaimGram} GRAM).`
                 : `Share drama links & invite friends to watch at least ${referralSpinQualifyMinutes} minutes for +1 automatic Spin Ticket, then spin to win up to 100 GRAM (min. withdraw ${minClaimGram} GRAM).`}
             </p>
+            <FreePassBadge />
           </div>
 
           <div className="shrink-0 rounded-xl bg-[#160C2E]/92 border border-violet-500/30 p-3.5 min-w-[235px]">
@@ -1896,8 +1936,8 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               <div className="space-y-2">
                 <p className="text-xs text-violet-100/80">
                   {isId
-                    ? 'Masuk untuk melacak referral 15 menit & klaim token GRAM.'
-                    : 'Sign in to track 15-min referrals & claim GRAM tokens.'}
+                    ? 'Masuk untuk melacak referral 60 detik & klaim token GRAM.'
+                    : 'Sign in to track 60-sec referrals & claim GRAM tokens.'}
                 </p>
                 <button
                   type="button"
@@ -2135,7 +2175,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
               onClick={() => setActiveMiniTab('referral')}
               className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1A1033] border border-violet-500/30 text-xs font-bold text-violet-200 hover:border-fuchsia-400/50 shrink-0"
             >
-              {isId ? 'Lihat Referral 15m' : 'View 15m Referrals'}
+              {isId ? 'Lihat Referral 60d' : 'View 60s Referrals'}
             </button>
           </section>
 
@@ -2400,7 +2440,7 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     <span className="font-bold text-fuchsia-300 tabular-nums">
                       {pendingReferralCount > 0
                         ? isId
-                          ? `${pendingReferralCount} menunggu 15m`
+                          ? `${pendingReferralCount} menunggu 60d`
                           : `${pendingReferralCount} pending`
                         : `+${wallet?.referralStats?.totalSpinsEarned ?? 0} Spin`}
                     </span>
@@ -2418,6 +2458,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              <p className="text-[11px] text-amber-200/90 text-center">
+                {isId
+                  ? '🏆 Mingguan: 3 pengundang teratas dapat Free Pass 24 jam · Peringkat 1 juga +3 Spin'
+                  : '🏆 Weekly: Top 3 referrers win a 24h Free Pass · Rank 1 also gets +3 spins'}
+              </p>
 
               {/* Mode 1: Putar 11-Segmen Neon Prize Grid (4 + 3 + 5 Ring) */}
               {spinMode === 'grid' ? (
@@ -2889,6 +2935,34 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                     </div>
                   </div>
                 )}
+              </section>
+
+              {/* Free Pass: Watch Ad-Free for 24 Hours (join channel + claim once) */}
+              <section className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#1A0E33] via-[#120B24] to-[#0B0618] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>
+                      {isId ? 'Nonton Bebas Iklan 24 Jam!' : 'Watch Ad-Free for 24 Hours!'}
+                    </span>
+                  </p>
+                  <span className="px-2 py-0.5 rounded bg-amber-400/15 border border-amber-300/40 text-[10px] font-bold text-amber-200 shrink-0">
+                    {isId ? 'Tanpa Iklan' : 'No Ads'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-violet-200/75 leading-relaxed">
+                  {isId
+                    ? 'Gabung channel Telegram dan klaim 24 jam nonton tanpa iklan — semua episode terbuka, tanpa ad gate. Hanya bisa diklaim 1x.'
+                    : 'Join the Telegram channel and claim 24 hours with zero ads — every episode unlocked, no ad gate. One claim per account, ever.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setFreePassPopupOpen(true)}
+                  className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white text-xs font-extrabold hover:brightness-110"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isId ? 'Klaim Bebas Iklan 24 Jam' : 'Claim My Ad-Free 24 Hours'}</span>
+                </button>
               </section>
 
               {/* Task 2: Mandatory Join Official Telegram Channel (+1 Spin once) */}
@@ -3466,6 +3540,13 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
                         ? `Peringkat perolehan Token GRAM & referral valid · Zona waktu ${activeLeaderboard?.timeZoneLabel || 'WIB'}`
                         : `Top GRAM earnings & valid referrals · Timezone ${activeLeaderboard?.timeZoneLabel || 'WIB'}`}
                     </p>
+                    {leaderboardPeriod === 'weekly' && (
+                      <p className="text-[11px] text-amber-200/90 mt-0.5">
+                        {isId
+                          ? '🏆 3 pengundang teratas minggu ini dapat Free Pass 24 jam · Peringkat 1 juga +3 Spin'
+                          : '🏆 Top 3 referrers this week win a 24h Free Pass · Rank 1 also gets +3 spins'}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -3980,6 +4061,12 @@ export const TelegramMiniAppView: React.FC<TelegramMiniAppViewProps> = ({
             </button>
           </div>
         </div>
+      )}
+      {freePassPopupOpen && (
+        <TelegramFreePassPopup
+          authToken={authToken}
+          onClose={() => setFreePassPopupOpen(false)}
+        />
       )}
     </div>
   );

@@ -575,7 +575,7 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
     url: 'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
   });
   assert.deepEqual(res09.replyMarkup?.inline_keyboard[1][0], {
-    text: '🎬 Lihat Semua Drama',
+    text: '🎬 View All Dramas',
     url: 'https://t.me/layardramaapp_bot/app',
   });
 
@@ -616,13 +616,13 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
     /^🔥 Hot today: <a href="https:\/\/t\.me\/layardramaapp_bot\/app\?startapp=melolov2_balas-dendam-putri-mahkota"><b>Balas Dendam Putri Mahkota<\/b><\/a>/
   );
   assert.match(res13.text || '', /🎬 Revenge, Historical · 54 episodes · ⭐ 4\.8/);
-  assert.match(res13.text || '', /👁 410 ditonton hari ini/);
+  assert.match(res13.text || '', /👁 410 watched today/);
   assert.deepEqual(res13.replyMarkup?.inline_keyboard[0][0], {
     text: '▶️ Watch EP.1',
     url: 'https://t.me/layardramaapp_bot/app?startapp=melolov2_balas-dendam-putri-mahkota',
   });
   assert.deepEqual(res13.replyMarkup?.inline_keyboard[1][0], {
-    text: '🎬 Lihat Semua Drama',
+    text: '🎬 View All Dramas',
     url: 'https://t.me/layardramaapp_bot/app',
   });
 
@@ -643,13 +643,13 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.match(res17.text || '', /^📅 <b>Daily digest · /);
   assert.match(res17.text || '', /🆕 <b>New today<\/b>/);
   assert.match(res17.text || '', /🔥 <b>Most watched this week<\/b>/);
-  assert.match(res17.text || '', /👁 3\.100/);
+  assert.match(res17.text || '', /👁 3,100/);
   assert.deepEqual(res17.replyMarkup?.inline_keyboard[0][0], {
     text: '▶️ Watch EP.1',
     url: 'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
   });
   assert.deepEqual(res17.replyMarkup?.inline_keyboard[1][0], {
-    text: '🎬 Lihat Semua Drama',
+    text: '🎬 View All Dramas',
     url: 'https://t.me/layardramaapp_bot/app',
   });
 
@@ -659,7 +659,7 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.equal(meta17.height, 630);
   assert.equal(meta17.format, 'jpeg');
 
-  // SLOT 21: Rekomendasi Malam -> Top 10 this week, MUST NOT be d2 (already sent as Hot Today today)
+  // SLOT 21: Night Recommendations -> Top 10 this week, MUST NOT be d2 (already sent as Hot Today today)
   const res21 = await runTelegramDailyDigest({
     slot: '21',
     now: fixedNow,
@@ -675,25 +675,25 @@ test('2. All 4 slots (09, 13, 17, 21) send via sendPhoto (1200x630 collage for 0
   assert.ok((res21.text || '').length <= 900);
   assert.match(
     res21.text || '',
-    /^🌙 Nonton malam ini: <a href="https:\/\/t\.me\/layardramaapp_bot\/app\?startapp=dramaboxv2_ceo-istri-rahasia-season-1"><b>CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b><\/a>/
+    /^🌙 Watch tonight: <a href="https:\/\/t\.me\/layardramaapp_bot\/app\?startapp=dramaboxv2_ceo-istri-rahasia-season-1"><b>CEO &amp; Istri Rahasia &lt;Season 1&gt;<\/b><\/a>/
   );
   assert.match(res21.text || '', /🎬 CEO, Romance · 68 episodes · ⭐ 4\.9/);
-  assert.match(res21.text || '', /👁 3\.100 ditonton minggu ini/);
+  assert.match(res21.text || '', /👁 3,100 watched this week/);
   assert.match(
     res21.text || '',
-    /🎁 Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM!/
+    /🎁 Free GRAM Spin in the LayarDrama Mini App — win up to 100 GRAM!/
   );
-  assert.match(res21.text || '', /#LayarDrama #DramaPendek #DramaAsia/);
+  assert.match(res21.text || '', /#LayarDrama #ShortDrama #AsianDrama/);
   assert.deepEqual(res21.replyMarkup?.inline_keyboard[0][0], {
     text: '▶️ Watch EP.1',
     url: 'https://t.me/layardramaapp_bot/app?startapp=dramaboxv2_ceo-istri-rahasia-season-1',
   });
   assert.deepEqual(res21.replyMarkup?.inline_keyboard[1][0], {
-    text: '🎬 Lihat Semua Drama',
+    text: '🎬 View All Dramas',
     url: 'https://t.me/layardramaapp_bot/app',
   });
   assert.deepEqual(res21.replyMarkup?.inline_keyboard[1][1], {
-    text: '🎁 Spin GRAM Gratis',
+    text: '🎁 Free GRAM Spin',
     url: 'https://t.me/layardramaapp_bot/app?startapp=spin',
   });
 

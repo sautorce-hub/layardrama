@@ -264,9 +264,11 @@ import {
   claimDailyActiveWatchSpin,
   claimDailyDramaCheckinSpin,
   claimDailyReferralShareSpin,
+  claimFreePass,
   claimReferralMilestoneSpin,
   createGramClaim,
   executeLuckySpin,
+  getFreePassStatus,
   getTelegramLeaderboard,
   getTelegramWalletSummary,
   parseTelegramStartParam,
@@ -7591,6 +7593,8 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
         allowed: status.allowed,
         adUrls: status.adUrls,
         lastAdUrl: status.lastAdUrl,
+        freePassActive: Boolean(status.freePassActive),
+        freePassUntil: status.freePassUntil ?? null,
         ...(actorToken ? { actorToken } : {}),
       });
     } catch (err) {
@@ -9334,7 +9338,7 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       minGramWithdraw: getMinGramWithdraw(),
       gramClaimMethods: Array.from(ALLOWED_GRAM_CLAIM_METHODS),
       referralSpinQualifySeconds: payoutCfg.referralSpinQualifySeconds,
-      dailyWatchRequiredSeconds: payoutCfg.referralSpinQualifySeconds,
+      dailyWatchRequiredSeconds: payoutCfg.dailyWatchRequiredSeconds,
       referralMilestoneTarget: REFERRAL_MILESTONE_TARGET,
       segments: toPublicSpinSegments(),
       botTokenConfigured: Boolean(getTelegramBotToken()),
@@ -9595,6 +9599,108 @@ export async function createServerApp(options?: { enableVite?: boolean }) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to verify Telegram channel membership',
+      });
+    }
+  });
+
+  app.get('/api/tg/free-pass', async (req: Request, res: Response) => {
+    try {
+      const { session } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      const status = await getFreePassStatus({ userId: session.uid });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        claimed: status.claimed,
+        active: status.active,
+        freePassUntil: status.freePassUntil,
+        freePassClaimedAt: status.freePassClaimedAt,
+        telegramLinked: status.telegramLinked,
+        telegramChannelJoined: status.telegramChannelJoined,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to load free pass status',
+      });
+    }
+  });
+
+  app.post('/api/tg/claim-free-pass', async (req: Request, res: Response) => {
+    try {
+      const { session, viaCookie } = extractAuthSessionFromRequest(req);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Authentication required' });
+        return;
+      }
+      if (!session.tgMiniApp) {
+        sendMiniAppRequiredError(req, res);
+        return;
+      }
+      if (viaCookie && !isTrustedSameOriginMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Untrusted origin' });
+        return;
+      }
+      if (isEndpointRateLimited(`tg-freepass:${session.uid}`, 10, 60_000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Terlalu sering mengklaim free pass. Tunggu sebentar.',
+        });
+        return;
+      }
+
+      const result = await claimFreePass({ userId: session.uid });
+      res.setHeader('Cache-Control', 'no-store');
+      if (!result.ok) {
+        const statusCode =
+          result.reason === 'bot_token_not_configured' ||
+          result.reason === 'channel_not_configured'
+            ? 503
+            : 200;
+        res.status(statusCode).json({
+          ok: false,
+          reason: result.reason,
+          freePassUntil: result.freePassUntil,
+          channelUsername: result.channelUsername,
+          channelUrl: result.channelUrl,
+          error:
+            result.error ||
+            (result.reason === 'not_joined'
+              ? 'Please join the channel first, then claim your 24 free hours.'
+              : result.reason === 'already_claimed'
+                ? 'The 24-hour free pass can only be claimed once.'
+                : 'Failed to claim the free pass.'),
+        });
+        return;
+      }
+
+      const wallet = await getTelegramWalletSummary(session.uid, {
+        displayName: session.displayName,
+        photoURL: session.photoURL,
+        timeZone: extractUserTimeZone(req),
+      });
+
+      res.json({
+        ok: true,
+        granted: true,
+        freePassUntil: result.freePassUntil,
+        freePassClaimedAt: result.freePassClaimedAt,
+        spinAwarded: result.spinAwarded,
+        channelUsername: result.channelUsername,
+        channelUrl: result.channelUrl,
+        wallet,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to claim the free pass',
       });
     }
   });

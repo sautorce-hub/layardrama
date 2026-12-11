@@ -1077,12 +1077,17 @@ const ProviderSvgFallback: React.FC<{
   );
 };
 
-export const ProviderBadge: React.FC<ProviderBadgeProps> = ({
+interface ProviderLogoIconProps {
+  provider: MediaProviderName | string;
+  size?: 'xs' | 'sm';
+  className?: string;
+}
+
+export const ProviderLogoIcon: React.FC<ProviderLogoIconProps> = ({
   provider,
-  size = 'xs',
+  size = 'sm',
   className = '',
 }) => {
-  const padding = size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-2 py-0.5 text-[10px]';
   const iconSizeClass = size === 'sm' ? 'w-4 h-4' : 'w-3.5 h-3.5';
   const iconPx = size === 'sm' ? 16 : 14;
   const { providerKey, theme } = resolveBadgeProvider(provider);
@@ -1144,6 +1149,50 @@ export const ProviderBadge: React.FC<ProviderBadgeProps> = ({
     });
   };
 
+  return (
+    <span
+      className={`relative ${iconSizeClass} shrink-0 rounded-[4px] overflow-hidden flex items-center justify-center ${className}`}
+    >
+      <ProviderSvgFallback
+        providerKey={providerKey}
+        theme={theme}
+        iconPx={iconPx}
+      />
+      {sourceStage < 2 && currentSrc && (
+        <img
+          src={currentSrc}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onLoad={(e) => {
+            const img = e.currentTarget;
+            if (img.naturalWidth === 0 && img.naturalHeight === 0) {
+              handleImageFail();
+              return;
+            }
+            loadedLogoUrls.add(currentSrc);
+            setImgLoaded(true);
+          }}
+          onError={handleImageFail}
+          className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
+            providerKey === 'DramaBoxV2' ? 'bg-white' : 'bg-[#09090B]'
+          } ${imgLoaded ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        />
+      )}
+    </span>
+  );
+};
+
+export const ProviderBadge: React.FC<ProviderBadgeProps> = ({
+  provider,
+  size = 'xs',
+  className = '',
+}) => {
+  const padding = size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-2 py-0.5 text-[10px]';
+  const { providerKey, theme } = resolveBadgeProvider(provider);
+
   const containerStyleClass =
     providerKey === 'DramaBoxV2'
       ? `bg-white/95 backdrop-blur-md border border-white/25 text-[#09090B]`
@@ -1153,40 +1202,8 @@ export const ProviderBadge: React.FC<ProviderBadgeProps> = ({
     <span
       className={`inline-flex items-center gap-1.5 max-w-full min-w-0 rounded-md ${containerStyleClass} font-bold tracking-wide shadow-sm whitespace-nowrap ${padding} ${className}`}
     >
-      <span
-        className={`relative ${iconSizeClass} shrink-0 rounded-[4px] overflow-hidden flex items-center justify-center`}
-      >
-        <ProviderSvgFallback
-          providerKey={providerKey}
-          theme={theme}
-          iconPx={iconPx}
-        />
-        {sourceStage < 2 && currentSrc && (
-          <img
-            src={currentSrc}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              if (img.naturalWidth === 0 && img.naturalHeight === 0) {
-                handleImageFail();
-                return;
-              }
-              loadedLogoUrls.add(currentSrc);
-              setImgLoaded(true);
-            }}
-            onError={handleImageFail}
-            className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
-              providerKey === 'DramaBoxV2' ? 'bg-white' : 'bg-[#09090B]'
-            } ${imgLoaded ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-          />
-        )}
-      </span>
+      <ProviderLogoIcon provider={provider} size={size} />
       <span className="truncate">{theme.label}</span>
     </span>
   );
 };
-

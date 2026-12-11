@@ -20,64 +20,69 @@ import {
   recordAdBlockUnlock,
 } from '../server/db.ts';
 import {
+  HILLTOP_AD_URL,
   MANDATORY_AD_URLS,
+  MONETAG_AD_URLS,
   REQUIRED_ADS_PER_BLOCK,
   _resetAdMonetizationStateForTest,
+  getBlockStepAdUrl,
   getEpisodeAdBlockRange,
   getEpisodeAdBlockStart,
-  getNextAdUrl,
   getNextAdUrlForBlockStep,
+  isAdUrlForBlockStep,
   isEpisodeGateTriggerPoint,
   shouldGateEpisodePlayback,
 } from '../src/utils/adMonetization.ts';
 
 const EXPECTED_AD_URLS = [
-  'https://uplcm.com/4/12056282',
-  'https://uplcm.com/4/12095271',
-  'https://uplcm.com/4/12095259',
-  'https://affectionatestorage.com/wkWy65',
-  'https://affectionatestorage.com/wqsfSj',
-  'https://affectionatestorage.com/Lg2lSV',
+  'https://uplcm.com/4/12468744',
+  'https://uplcm.com/4/12468752',
+  'https://uplcm.com/4/12468757',
+  'https://affectionatestorage.com/eb1kNq',
 ];
 
-test('5-episode block schedule keeps Ep 1 free and requires 2 ads for Ep 2-6, 7-11, 12-16', () => {
+test('4-episode block schedule keeps Ep 1 free and requires 2 ads for Ep 2-5, 6-9, 10-13', () => {
   assert.equal(REQUIRED_ADS_PER_BLOCK, 2);
   assert.equal(getEpisodeAdBlockStart(1), 0);
   assert.deepEqual(getEpisodeAdBlockRange(1, 50), { start: 1, end: 1 });
 
-  for (let ep = 2; ep <= 6; ep += 1) {
+  for (let ep = 2; ep <= 5; ep += 1) {
     assert.equal(getEpisodeAdBlockStart(ep), 2);
-    assert.deepEqual(getEpisodeAdBlockRange(ep, 50), { start: 2, end: 6 });
+    assert.deepEqual(getEpisodeAdBlockRange(ep, 50), { start: 2, end: 5 });
   }
-  for (let ep = 7; ep <= 11; ep += 1) {
-    assert.equal(getEpisodeAdBlockStart(ep), 7);
-    assert.deepEqual(getEpisodeAdBlockRange(ep, 50), { start: 7, end: 11 });
+  for (let ep = 6; ep <= 9; ep += 1) {
+    assert.equal(getEpisodeAdBlockStart(ep), 6);
+    assert.deepEqual(getEpisodeAdBlockRange(ep, 50), { start: 6, end: 9 });
   }
-  for (let ep = 12; ep <= 16; ep += 1) {
-    assert.equal(getEpisodeAdBlockStart(ep), 12);
-    assert.deepEqual(getEpisodeAdBlockRange(ep, 50), { start: 12, end: 16 });
+  for (let ep = 10; ep <= 13; ep += 1) {
+    assert.equal(getEpisodeAdBlockStart(ep), 10);
+    assert.deepEqual(getEpisodeAdBlockRange(ep, 50), { start: 10, end: 13 });
   }
-  assert.deepEqual(getEpisodeAdBlockRange(12, 14), { start: 12, end: 14 });
+  assert.deepEqual(getEpisodeAdBlockRange(12, 14), { start: 10, end: 13 });
 
   assert.equal(isEpisodeGateTriggerPoint(1), false);
   assert.equal(isEpisodeGateTriggerPoint(2), true);
-  assert.equal(isEpisodeGateTriggerPoint(6), false);
-  assert.equal(isEpisodeGateTriggerPoint(7), true);
-  assert.equal(isEpisodeGateTriggerPoint(12), true);
+  assert.equal(isEpisodeGateTriggerPoint(5), false);
+  assert.equal(isEpisodeGateTriggerPoint(6), true);
+  assert.equal(isEpisodeGateTriggerPoint(10), true);
+  assert.equal(isEpisodeGateTriggerPoint(12), false);
 
   // Playback stays gated while adsCompleted < 2 even if unlockedBlocks is passed
   assert.equal(shouldGateEpisodePlayback(1, [], 0), false);
-  assert.equal(shouldGateEpisodePlayback(7, [], 0), true);
-  assert.equal(shouldGateEpisodePlayback(7, [], 1), true);
-  assert.equal(shouldGateEpisodePlayback(7, [7], 1), true);
-  assert.equal(shouldGateEpisodePlayback(7, [7], 2), false);
-  assert.equal(shouldGateEpisodePlayback(8, [7]), false);
-  assert.equal(shouldGateEpisodePlayback(12, [2, 7], 0), true);
+  assert.equal(shouldGateEpisodePlayback(6, [], 0), true);
+  assert.equal(shouldGateEpisodePlayback(6, [], 1), true);
+  assert.equal(shouldGateEpisodePlayback(6, [6], 1), true);
+  assert.equal(shouldGateEpisodePlayback(6, [6], 2), false);
+  assert.equal(shouldGateEpisodePlayback(8, [6]), false);
+  assert.equal(shouldGateEpisodePlayback(10, [2, 6], 0), true);
 });
 
-test('Mandatory ad URLs rotate across all 6 URLs, never repeat within a block, and avoid previous block URL', () => {
+test('Ad block step 1 is always HilltopAds and step 2 is always a random Monetag URL', () => {
   _resetAdMonetizationStateForTest();
   assert.deepEqual([...MANDATORY_AD_URLS], EXPECTED_AD_URLS);
+  assert.ok(!MANDATORY_AD_URLS.some((u) => u.includes('asiafilm.org') || u.includes('auctionr.org')));
+  assert.equal(HILLTOP_AD_URL, 'https://affectionatestorage.com/eb1kNq');
+  assert.deepEqual([...MONETAG_AD_URLS], EXPECTED_AD_URLS.slice(0, 3));
 
   const storageMap = new Map<string, string>();
   const prevWindow = (globalThis as Record<string, unknown>).window;
@@ -91,26 +96,55 @@ test('Mandatory ad URLs rotate across all 6 URLs, never repeat within a block, a
   };
 
   try {
-    const seen = new Set<string>();
-    let prev = '';
-    for (let i = 0; i < 6; i += 1) {
-      const next = getNextAdUrl();
-      assert.ok(EXPECTED_AD_URLS.includes(next));
-      assert.notEqual(next, prev, 'Consecutive rotations must not repeat the same URL');
-      seen.add(next);
-      prev = next;
+    // (a) Step 1 is ALWAYS HilltopAds across 20 consecutive blocks.
+    // (b) Step 2 is ALWAYS one of the 3 Monetag URLs.
+    // (d) No block ever has 2 identical URLs.
+    let prevBlockLast = '';
+    const step2Seen = new Set<string>();
+    for (let block = 0; block < 20; block += 1) {
+      const ad1 = getNextAdUrlForBlockStep({ step: 1, previousBlockLastUrl: prevBlockLast });
+      assert.equal(ad1, HILLTOP_AD_URL, `Block ${block}: step 1 must always be HilltopAds`);
+      const ad2 = getNextAdUrlForBlockStep({
+        step: 2,
+        currentBlockAdUrls: [ad1],
+        previousBlockLastUrl: prevBlockLast,
+      });
+      assert.ok(
+        MONETAG_AD_URLS.includes(ad2 as never),
+        `Block ${block}: step 2 must be a Monetag URL`
+      );
+      assert.notEqual(ad2, ad1, `Block ${block}: step 2 must differ from step 1`);
+      step2Seen.add(ad2);
+      prevBlockLast = ad2;
     }
-    assert.equal(seen.size, 6, 'One full cycle must cover all 6 ad URLs');
+    // (c) Step 2 varies: at least 2 different Monetag URLs across 20 blocks.
+    assert.ok(
+      step2Seen.size >= 2,
+      'Step 2 must vary across blocks (at least 2 different Monetag URLs in 20 blocks)'
+    );
 
-    // Step 2 in same block never matches Step 1, and new block avoids previous block's last URL
-    const block7Ad1 = getNextAdUrlForBlockStep({ previousBlockLastUrl: prev });
-    assert.notEqual(block7Ad1, prev);
-    const block7Ad2 = getNextAdUrlForBlockStep({
-      currentBlockAdUrls: [block7Ad1],
-      previousBlockLastUrl: prev,
+    // Step inference: empty block -> step 1 Hilltop; one completed ad -> step 2 Monetag.
+    _resetAdMonetizationStateForTest();
+    const inferred1 = getNextAdUrlForBlockStep({ previousBlockLastUrl: '' });
+    assert.equal(inferred1, HILLTOP_AD_URL);
+    const inferred2 = getNextAdUrlForBlockStep({
+      currentBlockAdUrls: [HILLTOP_AD_URL],
+      previousBlockLastUrl: '',
     });
-    assert.notEqual(block7Ad2, block7Ad1);
-    assert.notEqual(block7Ad2, prev);
+    assert.ok(MONETAG_AD_URLS.includes(inferred2 as never));
+    assert.equal(isAdUrlForBlockStep(HILLTOP_AD_URL, 1), true);
+    assert.equal(isAdUrlForBlockStep(HILLTOP_AD_URL, 2), false);
+    assert.equal(isAdUrlForBlockStep(MONETAG_AD_URLS[0], 2), true);
+    assert.equal(isAdUrlForBlockStep(MONETAG_AD_URLS[0], 1), false);
+
+    // Consecutive step-2 picks never repeat the same Monetag URL.
+    _resetAdMonetizationStateForTest();
+    let prevStep2 = '';
+    for (let i = 0; i < 20; i += 1) {
+      const pick = getBlockStepAdUrl(2, { previousBlockLastUrl: prevStep2 });
+      assert.notEqual(pick, prevStep2, 'Consecutive step-2 picks must not repeat the same Monetag URL');
+      prevStep2 = pick;
+    }
   } finally {
     (globalThis as Record<string, unknown>).window = prevWindow;
   }
@@ -148,7 +182,7 @@ test('EpisodeSupportModal and players pass adStep (1/2), dark-purple LayarDrama 
   assert.match(modalSrc, /Open Ad 2 & Watch Ep/);
   assert.match(modalSrc, /Memverifikasi Iklan/);
   assert.match(modalSrc, /Verifying Ad/);
-  assert.match(modalSrc, /Kamu harus membuka 2 iklan untuk membuka 5 episode ini\. Iklan 1 selesai, lanjut ke Iklan 2\./);
+  assert.match(modalSrc, /Kamu harus membuka 2 iklan untuk membuka 4 episode ini\. Iklan 1 selesai, lanjut ke Iklan 2\./);
   assert.doesNotMatch(modalSrc, /window\.open\s*\(/);
 
   // All 10 existing SUPPORT_COPY languages must remain translated and complete
@@ -290,7 +324,7 @@ test('Server DB recordAdBlockUnlock validates 2-ad order, rejects duplicate URL 
     const commit1 = await recordAdBlockUnlock({
       actorKey: 'guest:actor-a',
       mediaKey: 'DramaBoxV2:d99',
-      episodeNumber: 4, // inside Ep 2..6 block
+      episodeNumber: 4, // inside Ep 2..5 block
       adUrl: EXPECTED_AD_URLS[2],
       adStep: 1,
     });
@@ -313,7 +347,7 @@ test('Server DB recordAdBlockUnlock validates 2-ad order, rejects duplicate URL 
     assert.equal(dupStep2.adsCompleted, 1);
     assert.equal(dupStep2.allowed, false);
 
-    // Step 2 with different URL completes 2/2 and unlocks Ep 2..6
+    // Step 2 with different URL completes 2/2 and unlocks Ep 2..5
     const commit2 = await recordAdBlockUnlock({
       actorKey: 'guest:actor-a',
       mediaKey: 'DramaBoxV2:d99',
@@ -324,7 +358,7 @@ test('Server DB recordAdBlockUnlock validates 2-ad order, rejects duplicate URL 
     assert.equal(commit2.ok, true);
     assert.equal(commit2.source, 'database');
     assert.equal(commit2.blockStart, 2);
-    assert.equal(commit2.blockEnd, 6);
+    assert.equal(commit2.blockEnd, 5);
     assert.equal(commit2.adsCompleted, 2);
     assert.equal(commit2.allowed, true);
     assert.deepEqual(commit2.unlockedBlocks, [2]);
@@ -338,7 +372,7 @@ test('Server DB recordAdBlockUnlock validates 2-ad order, rejects duplicate URL 
   }
 });
 
-test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persistence, Ep 7-11 vs Ep 12-16 isolation, and zero bypass', async () => {
+test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persistence, Ep 6-9 vs Ep 10-13 isolation, and zero bypass', async () => {
   _resetAdUnlockFallbackForTest();
   const { app } = await createServerApp({ enableVite: false });
   const server = http.createServer(app);
@@ -378,8 +412,8 @@ test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persis
       adsCompleted: number;
     };
     assert.equal(ep7BeforeJson.allowed, false);
-    assert.equal(ep7BeforeJson.blockStart, 7);
-    assert.equal(ep7BeforeJson.blockEnd, 11);
+    assert.equal(ep7BeforeJson.blockStart, 6);
+    assert.equal(ep7BeforeJson.blockEnd, 9);
     assert.equal(ep7BeforeJson.adsCompleted, 0);
 
     // Reject invalid adUrl
@@ -443,7 +477,7 @@ test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persis
     assert.equal(unlock1Json.allowed, false);
     assert.deepEqual(unlock1Json.unlockedBlocks, []);
 
-    // Refresh / switch to Ep 8 (same block 7-11) -> server preserves adsCompleted=1, allowed=false
+    // Refresh / switch to Ep 8 (same block 6-9) -> server preserves adsCompleted=1, allowed=false
     const ep8Mid = await fetch(
       `${baseUrl}/api/ads/unlock-status?mediaKey=${encodeURIComponent('DramaBoxV2:http1')}&ep=8`,
       { headers: { 'X-LD-Ad-Token': actorToken } }
@@ -476,7 +510,7 @@ test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persis
     assert.equal(dupStep2Json.reason, 'duplicate_ad_url');
     assert.equal(dupStep2Json.allowed, false);
 
-    // Complete Ad 2 with different URL -> adsCompleted=2, allowed=true, block 7 unlocked
+    // Complete Ad 2 with different URL -> adsCompleted=2, allowed=true, block 6 unlocked
     const unlock2Res = await fetch(`${baseUrl}/api/ads/unlock`, {
       method: 'POST',
       headers: {
@@ -500,11 +534,11 @@ test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persis
       unlockedBlocks: number[];
     };
     assert.equal(unlock2Json.ok, true);
-    assert.equal(unlock2Json.blockStart, 7);
-    assert.equal(unlock2Json.blockEnd, 11);
+    assert.equal(unlock2Json.blockStart, 6);
+    assert.equal(unlock2Json.blockEnd, 9);
     assert.equal(unlock2Json.adsCompleted, 2);
     assert.equal(unlock2Json.allowed, true);
-    assert.deepEqual(unlock2Json.unlockedBlocks, [7]);
+    assert.deepEqual(unlock2Json.unlockedBlocks, [6]);
 
     // Refresh on Ep 8 -> remains unlocked (adsCompleted=2, allowed=true)
     const ep8After = await fetch(
@@ -528,8 +562,8 @@ test('HTTP /api/ads/unlock-status & /api/ads/unlock enforce 2-ad progress persis
       lastAdUrl?: string;
     };
     assert.equal(ep12Json.allowed, false);
-    assert.equal(ep12Json.blockStart, 12);
-    assert.equal(ep12Json.blockEnd, 16);
+    assert.equal(ep12Json.blockStart, 10);
+    assert.equal(ep12Json.blockEnd, 13);
     assert.equal(ep12Json.adsCompleted, 0);
     assert.equal(ep12Json.lastAdUrl, EXPECTED_AD_URLS[1]);
   } finally {

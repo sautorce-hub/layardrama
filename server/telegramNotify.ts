@@ -1,4 +1,5 @@
 import { getTelegramAdminChatId, getTelegramBotToken } from './config.ts';
+import { telegramFetch } from './telegramFetch.ts';
 
 export interface TelegramNewUserNotificationInput {
   userId: string;
@@ -309,7 +310,7 @@ async function sendTelegramGroupMessage(
     return { sent: false, skipped: true };
   }
 
-  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  const fetchFn = options?.fetchImpl ?? telegramFetch;
   if (typeof fetchFn !== 'function') {
     return { sent: false, skipped: true };
   }

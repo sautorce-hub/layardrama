@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import sharp from 'sharp';
+import { __setTelegramFetchOverrideForTests } from '../server/telegramFetch.ts';
 
 const ORIGINAL_ENV: NodeJS.ProcessEnv = { ...process.env };
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -83,6 +84,7 @@ async function createSamplePosterJpeg(r: number, g: number, b: number): Promise<
 
 test.after(() => {
   globalThis.fetch = ORIGINAL_FETCH;
+  __setTelegramFetchOverrideForTests(null);
   _clearProcessedBotUpdatesForTest();
   _clearStartBannerCacheForTest();
   for (const key of Object.keys(process.env)) {
@@ -158,24 +160,24 @@ test('2. buildBotStartCaption & buildBotStartReplyMarkup produce premium HTML ca
   assert.equal(withParam.text.includes('&lt;script&gt;'), true);
   assert.equal(withParam.text.includes('✨ <b>LAYARDRAMA</b> ✨'), true);
   assert.equal(
-    withParam.text.includes('👋 Selamat datang, <b>Nadiva &lt;script&gt;</b>!'),
+    withParam.text.includes('👋 Welcome, <b>Nadiva &lt;script&gt;</b>!'),
     true
   );
   assert.equal(
     withParam.text.includes(
-      '🔥 Trending hari ini: <b>Pewaris &lt;Rahasia&gt; &amp; Istri</b> — Romantis, Keluarga · 72 episode'
+      '🔥 Trending today: <b>Pewaris &lt;Rahasia&gt; &amp; Istri</b> — Romantis, Keluarga · 72 episodes'
     ),
     true
   );
-  assert.equal(withParam.text.includes('Spin GRAM gratis setiap hari'), true);
-  assert.equal(withParam.text.includes('👇 Klik tombol di bawah untuk mulai nonton.'), true);
+  assert.equal(withParam.text.includes('Free daily GRAM spin'), true);
+  assert.equal(withParam.text.includes('👇 Tap the button below to start watching.'), true);
   assert.equal(withParam.text.length <= 1024, true);
 
   assert.deepEqual(withParam.reply_markup, {
     inline_keyboard: [
       [
         {
-          text: '▶️ Buka & Tonton',
+          text: '▶️ Open & Watch',
           web_app: {
             url: 'https://layar-drama.xyz/?startapp=netshort_manusia-serigala-terkuat-pengawal-direktur',
           },
@@ -189,7 +191,7 @@ test('2. buildBotStartCaption & buildBotStartReplyMarkup produce premium HTML ca
           },
         },
         {
-          text: '🆕 Drama Baru',
+          text: '🆕 New Dramas',
           web_app: {
             url: 'https://layar-drama.xyz/?startapp=new',
           },
@@ -216,14 +218,14 @@ test('2. buildBotStartCaption & buildBotStartReplyMarkup produce premium HTML ca
 
   // Without firstName and without trending drama -> clean output with no broken placeholders
   const minimalCaption = buildBotStartCaption({});
-  assert.equal(minimalCaption.includes('👋 Selamat datang!'), true);
-  assert.equal(minimalCaption.includes('Trending hari ini:'), false);
+  assert.equal(minimalCaption.includes('👋 Welcome!'), true);
+  assert.equal(minimalCaption.includes('Trending today:'), false);
   assert.equal(minimalCaption.includes('{'), false);
 
   const withoutParamMarkup = buildBotStartReplyMarkup('');
   assert.deepEqual(withoutParamMarkup.inline_keyboard[0], [
     {
-      text: '▶️ Buka & Tonton',
+      text: '▶️ Open & Watch',
       web_app: { url: 'https://layar-drama.xyz/' },
     },
   ]);
@@ -233,7 +235,7 @@ test('2. buildBotStartCaption & buildBotStartReplyMarkup produce premium HTML ca
       web_app: { url: 'https://layar-drama.xyz/?startapp=trending' },
     },
     {
-      text: '🆕 Drama Baru',
+      text: '🆕 New Dramas',
       web_app: { url: 'https://layar-drama.xyz/?startapp=new' },
     },
   ]);
@@ -349,10 +351,10 @@ test('3. handleTelegramBotUpdate sends 1200x630 collage via sendPhoto with HTML 
   assert.equal(telegramCalls[0].isFormData, true);
   assert.ok(telegramCalls[0].photoBlobSize > 1000);
   assert.equal(telegramCalls[0].caption.includes('✨ <b>LAYARDRAMA</b> ✨'), true);
-  assert.equal(telegramCalls[0].caption.includes('👋 Selamat datang, <b>Rina</b>!'), true);
+  assert.equal(telegramCalls[0].caption.includes('👋 Welcome, <b>Rina</b>!'), true);
   assert.equal(
     telegramCalls[0].caption.includes(
-      '🔥 Trending hari ini: <b>Cinta Rahasia Sang CEO</b> — Romantis, CEO · 58 episode'
+      '🔥 Trending today: <b>Cinta Rahasia Sang CEO</b> — Romantis, CEO · 58 episodes'
     ),
     true
   );
@@ -445,7 +447,7 @@ test('4. handleTelegramBotUpdate falls back to sendMessage when sendPhoto fails,
   assert.match(sentPayloads[1].url, /\/sendMessage$/);
   assert.equal(
     String(sentPayloads[1].body.text || '').includes(
-      '🔥 Trending hari ini: <b>Balas Dendam Sang Istri</b> — Drama · 50 episode'
+      '🔥 Trending today: <b>Balas Dendam Sang Istri</b> — Drama · 50 episodes'
     ),
     true
   );
@@ -543,6 +545,10 @@ test('5. HTTP /api/telegram/webhook validates secret token, replies to /start & 
       headers: { 'Content-Type': 'application/json' },
     });
   }) as typeof fetch;
+
+  // Server code now calls Telegram through telegramFetch (IPv4 https helper),
+  // not globalThis.fetch — mirror the stub there too.
+  __setTelegramFetchOverrideForTests(globalThis.fetch);
 
   const { app } = await createServerApp({ enableVite: false });
   const server = http.createServer(app);
@@ -747,7 +753,7 @@ test('7. handleTelegramBotUpdate answers /trending with a 5-drama list and web_a
   assert.equal(telegramCalls.length, 1);
   assert.match(telegramCalls[0].url, /\/sendMessage$/);
   const text = String(telegramCalls[0].body.text || '');
-  assert.equal(text.includes('Trending Hari Ini'), true);
+  assert.equal(text.includes('Trending Today'), true);
   assert.equal(text.includes('Manusia Serigala Terkuat'), true);
   assert.equal(text.includes('Akulah Yang Tentukan Kemenangan'), true);
   const markup = telegramCalls[0].body.reply_markup as {
@@ -828,4 +834,65 @@ test('9. plain text is treated as a /search query and unknown commands get a hel
   assert.equal(unknownRes.command, 'tidakada');
   assert.equal(telegramCalls.length, 2);
   assert.equal(String(telegramCalls[1].body.text || '').includes('/trending'), true);
+});
+
+test('10. /lang is English-only: /lang id gets an English-only notice, /lang en confirms English', async () => {
+  _clearProcessedBotUpdatesForTest();
+  const { telegramCalls, mockFetch } = makeSendMessageMock();
+
+  const idRes = await handleTelegramBotUpdate(
+    {
+      update_id: 4005,
+      message: {
+        message_id: 25,
+        chat: { id: 777111, type: 'private' },
+        from: { id: 777111, is_bot: false, first_name: 'Kenza' },
+        text: '/lang id',
+      },
+    },
+    { fetchImpl: mockFetch }
+  );
+
+  assert.equal(idRes.ok, true);
+  assert.equal(idRes.handled, true);
+  assert.equal(idRes.command, 'lang');
+  assert.equal(telegramCalls.length, 1);
+  assert.equal(
+    String(telegramCalls[0].body.text || '').includes('This bot is now English only.'),
+    true
+  );
+
+  const enRes = await handleTelegramBotUpdate(
+    {
+      update_id: 4006,
+      message: {
+        message_id: 26,
+        chat: { id: 777111, type: 'private' },
+        from: { id: 777111, is_bot: false, first_name: 'Kenza' },
+        text: '/lang en',
+      },
+    },
+    { fetchImpl: mockFetch }
+  );
+
+  assert.equal(enRes.ok, true);
+  assert.equal(enRes.handled, true);
+  assert.equal(enRes.command, 'lang');
+  assert.equal(telegramCalls.length, 2);
+  // No DATABASE_URL in tests, so the language save fails and the bot answers
+  // with the English save-failure message; with a DB it answers success.
+  // Either way the reply must be English, never Indonesian.
+  const enReply = String(telegramCalls[1].body.text || '');
+  assert.equal(
+    enReply.includes('Bot language set to <b>English</b>') ||
+      enReply.includes('Failed to save language'),
+    true
+  );
+  assert.equal(enReply.includes('Bahasa'), false);
+
+  // /help must describe /lang as English-only
+  const helpText = buildBotHelpText('en');
+  assert.equal(helpText.includes('/lang en'), true);
+  assert.equal(helpText.includes('/lang id'), false);
+  assert.equal(helpText.includes('English only'), true);
 });

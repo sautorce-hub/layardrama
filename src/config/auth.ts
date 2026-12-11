@@ -1246,6 +1246,56 @@ export async function verifyTelegramChannelApi(bearerToken?: string | null) {
   return data;
 }
 
+export interface FreePassStatusPayload {
+  ok: boolean;
+  claimed?: boolean;
+  active?: boolean;
+  freePassUntil?: string | null;
+  freePassClaimedAt?: string | null;
+  telegramLinked?: boolean;
+  telegramChannelJoined?: boolean;
+  granted?: boolean;
+  reason?: string;
+  error?: string;
+  channelUsername?: string;
+  channelUrl?: string;
+  spinAwarded?: number;
+  wallet?: import('../types/drama').TgWalletSummary;
+}
+
+export async function fetchFreePassStatusApi(
+  bearerToken?: string | null
+): Promise<FreePassStatusPayload> {
+  const res = await fetch('/api/tg/free-pass', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: buildTgHeaders(bearerToken, false),
+  });
+  const data = (await res.json().catch(() => ({}))) as FreePassStatusPayload;
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Failed to load free pass status.');
+  }
+  return data;
+}
+
+export async function claimFreePassApi(
+  bearerToken?: string | null
+): Promise<FreePassStatusPayload> {
+  const res = await fetch('/api/tg/claim-free-pass', {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: buildTgHeaders(bearerToken, true),
+    body: JSON.stringify({}),
+  });
+  const data = (await res.json().catch(() => ({}))) as FreePassStatusPayload;
+  if (!res.ok && !data.reason) {
+    throw new Error(data.error || 'Failed to claim the free pass.');
+  }
+  return data;
+}
+
 export async function claimDailyReferralShareApi(
   bearerToken?: string | null,
   channel = 'telegram'

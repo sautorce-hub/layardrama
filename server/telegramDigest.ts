@@ -18,6 +18,7 @@ import {
 } from './db.ts';
 import { getProviderRouteSlug } from '../src/constants/providerLogos.ts';
 import { DEFAULT_SITE_ORIGIN } from '../src/i18n/helpers.ts';
+import { telegramFetch } from './telegramFetch.ts';
 import {
   needsBrowserPosterProxy,
   unwrapProxiedPosterUrl,
@@ -89,7 +90,7 @@ const SLOT_NAMES: Record<TelegramDigestSlot, string> = {
   '09': 'New Today',
   '13': 'Hot Today',
   '17': 'Daily Digest',
-  '21': 'Rekomendasi Malam',
+  '21': 'Night Recommendations',
 };
 
 const TELEGRAM_SEND_TIMEOUT_MS = 12_000;
@@ -149,6 +150,8 @@ export function normalizeDigestSlot(raw: unknown): TelegramDigestSlot | null {
     s === '21.00' ||
     s === 'rekomendasi_malam' ||
     s === 'rekomendasi-malam' ||
+    s === 'night_recommendations' ||
+    s === 'night-recommendations' ||
     s === 'night_pick' ||
     s === 'tonight'
   ) {
@@ -737,7 +740,7 @@ export async function buildDigestCollageBuffer(
 
 export function formatDigestDateLabel(now: Date = new Date()): string {
   try {
-    return new Intl.DateTimeFormat('id-ID', {
+    return new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Jakarta',
       day: 'numeric',
       month: 'long',
@@ -753,7 +756,7 @@ function formatGenreLabel(genres: string[]): string {
     .map((g) => String(g || '').trim())
     .filter(Boolean)
     .slice(0, 3);
-  return clean.length > 0 ? clean.join(', ') : 'Drama Pendek';
+  return clean.length > 0 ? clean.join(', ') : 'Short Drama';
 }
 
 function isBoilerplateSynopsis(text: string): boolean {
@@ -805,8 +808,8 @@ export function buildTwoSentenceSynopsis(
 
   if (isBoilerplateSynopsis(cleaned)) {
     const fallbackText = options.isNightHook
-      ? `Satu rahasia tak terduga mengubah segalanya dalam ${eps} episode drama ${genreText} yang penuh intrik. Penasaran akhir kisahnya? Tonton episode pertamanya malam ini!`
-      : `Kisah ${genreText} penuh konflik dan kejutan dalam ${eps} episode yang wajib kamu ikuti hari ini. Tonton episode perdananya sub Indo di LayarDrama!`;
+      ? `One unexpected secret changes everything in this ${eps}-episode ${genreText} drama full of intrigue. Curious how it ends? Watch the first episode tonight!`
+      : `A ${genreText} story full of conflict and twists across ${eps} episodes you won't want to miss today. Watch the first episode on LayarDrama!`;
     return truncateAtWordBoundary(fallbackText, maxChars);
   }
 
@@ -824,7 +827,7 @@ export function buildTwoSentenceSynopsis(
     selected = [punctuated];
     if (options.isNightHook) {
       selected.push(
-        'Bagaimana kelanjutan kisah mereka? Tonton langsung sekarang sebelum kena spoiler!'
+        'How does their story continue? Watch it now before you get spoiled!'
       );
     }
   }
@@ -941,9 +944,9 @@ function formatSlot09Message(
       '',
       ...listLines,
       '',
-      '✨ Tonton semua drama terbaru gratis sub Indo di LayarDrama.',
+      '✨ Watch all the latest dramas for free on LayarDrama.',
       '',
-      '#LayarDrama #DramaTerbaru #SubIndo',
+      '#LayarDrama #NewDramas #ShortDrama',
     ].join('\n');
   };
 
@@ -962,7 +965,7 @@ function formatSlot09Message(
     replyMarkup: {
       inline_keyboard: [
         [{ text: '▶️ Watch EP.1', url: primaryUrl }],
-        [{ text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl }],
+        [{ text: '🎬 View All Dramas', url: miniAppHomeUrl }],
       ],
     },
   };
@@ -977,10 +980,10 @@ function formatSlot13Message(
 
   let viewsLine: string | null = null;
   if (item.dailyViews > 0) {
-    viewsLine = `👁 ${escapeTelegramDigestHtml(item.dailyViews.toLocaleString('id-ID'))} ditonton hari ini`;
+    viewsLine = `👁 ${escapeTelegramDigestHtml(item.dailyViews.toLocaleString('en-US'))} watched today`;
   } else if (item.weeklyViews > 0 || item.totalViews > 0) {
     const v = item.weeklyViews > 0 ? item.weeklyViews : item.totalViews;
-    viewsLine = `👁 ${escapeTelegramDigestHtml(v.toLocaleString('id-ID'))} ditonton minggu ini`;
+    viewsLine = `👁 ${escapeTelegramDigestHtml(v.toLocaleString('en-US'))} watched this week`;
   }
 
   const text = fitSingleSpotlightCaption({
@@ -995,9 +998,9 @@ function formatSlot13Message(
       isNightHook: false,
     },
     footerLines: [
-      'Episode baru tiap hari, gratis sub Indo di LayarDrama.',
+      'New episodes every day, free on LayarDrama.',
       '',
-      '#LayarDrama #DramaPendek #HotToday',
+      '#LayarDrama #ShortDrama #HotToday',
     ],
   });
 
@@ -1007,7 +1010,7 @@ function formatSlot13Message(
     replyMarkup: {
       inline_keyboard: [
         [{ text: '▶️ Watch EP.1', url }],
-        [{ text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl }],
+        [{ text: '🎬 View All Dramas', url: miniAppHomeUrl }],
       ],
     },
   };
@@ -1061,13 +1064,13 @@ function formatSlot17Message(
           0,
           item.weeklyViews || item.totalViews || item.dailyViews || 0
         );
-        return `${idx + 1}. <a href="${escapeTelegramDigestHtml(url)}"><b>${escapeTelegramDigestHtml(rawTitle)}</b></a> · 👁 ${escapeTelegramDigestHtml(views.toLocaleString('id-ID'))}`;
+        return `${idx + 1}. <a href="${escapeTelegramDigestHtml(url)}"><b>${escapeTelegramDigestHtml(rawTitle)}</b></a> · 👁 ${escapeTelegramDigestHtml(views.toLocaleString('en-US'))}`;
       });
       sections.push('', '🔥 <b>Most watched this week</b>', ...watchedLines);
     }
 
     if (includeHashtags) {
-      sections.push('', '#LayarDrama #DailyDigest #DramaAsia');
+      sections.push('', '#LayarDrama #DailyDigest #AsianDrama');
     }
 
     return sections.join('\n');
@@ -1099,7 +1102,7 @@ function formatSlot17Message(
     replyMarkup: {
       inline_keyboard: [
         [{ text: '▶️ Watch EP.1', url: primaryUrl }],
-        [{ text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl }],
+        [{ text: '🎬 View All Dramas', url: miniAppHomeUrl }],
       ],
     },
   };
@@ -1119,11 +1122,11 @@ function formatSlot21Message(
   );
   const viewsLine =
     views > 0
-      ? `👁 ${escapeTelegramDigestHtml(views.toLocaleString('id-ID'))} ditonton minggu ini`
+      ? `👁 ${escapeTelegramDigestHtml(views.toLocaleString('en-US'))} watched this week`
       : null;
 
   const text = fitSingleSpotlightCaption({
-    headerLine: `🌙 Nonton malam ini: <a href="${escapeTelegramDigestHtml(url)}"><b>${escapeTelegramDigestHtml(item.title)}</b></a>`,
+    headerLine: `🌙 Watch tonight: <a href="${escapeTelegramDigestHtml(url)}"><b>${escapeTelegramDigestHtml(item.title)}</b></a>`,
     metaLine: formatMetaDetailsLine(item),
     viewsLine,
     rawSynopsis: item.description,
@@ -1134,10 +1137,10 @@ function formatSlot21Message(
       isNightHook: true,
     },
     footerLines: [
-      '🎁 Spin GRAM gratis di Mini App LayarDrama, menangkan sampai 100 GRAM!',
-      'Episode baru tiap hari, gratis sub Indo.',
+      '🎁 Free GRAM Spin in the LayarDrama Mini App — win up to 100 GRAM!',
+      'New episodes every day, free to watch.',
       '',
-      '#LayarDrama #DramaPendek #DramaAsia',
+      '#LayarDrama #ShortDrama #AsianDrama',
     ],
   });
 
@@ -1148,8 +1151,8 @@ function formatSlot21Message(
       inline_keyboard: [
         [{ text: '▶️ Watch EP.1', url }],
         [
-          { text: '🎬 Lihat Semua Drama', url: miniAppHomeUrl },
-          { text: '🎁 Spin GRAM Gratis', url: spinMiniAppUrl },
+          { text: '🎬 View All Dramas', url: miniAppHomeUrl },
+          { text: '🎁 Free GRAM Spin', url: spinMiniAppUrl },
         ],
       ],
     },
@@ -1164,7 +1167,7 @@ async function sendTelegramApiRequest(params: {
   photoFilename?: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ ok: boolean; messageId: number | null; error?: string }> {
-  const fetchFn = params.fetchImpl ?? globalThis.fetch;
+  const fetchFn = params.fetchImpl ?? telegramFetch;
   if (typeof fetchFn !== 'function') {
     return { ok: false, messageId: null, error: 'fetch_unavailable' };
   }

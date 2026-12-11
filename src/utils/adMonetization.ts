@@ -1,10 +1,18 @@
 export const MANDATORY_AD_URLS = [
-  'https://uplcm.com/4/12056282',
-  'https://uplcm.com/4/12095271',
-  'https://uplcm.com/4/12095259',
-  'https://affectionatestorage.com/wkWy65',
-  'https://affectionatestorage.com/wqsfSj',
-  'https://affectionatestorage.com/Lg2lSV',
+  'https://uplcm.com/4/12468744',
+  'https://uplcm.com/4/12468752',
+  'https://uplcm.com/4/12468757',
+  'https://affectionatestorage.com/eb1kNq',
+] as const;
+
+/** Step 1 of every 4-episode ad block always shows HilltopAds. */
+export const HILLTOP_AD_URL = 'https://affectionatestorage.com/eb1kNq';
+
+/** Step 2 of every ad block is picked at random from these Monetag URLs. */
+export const MONETAG_AD_URLS = [
+  'https://uplcm.com/4/12468744',
+  'https://uplcm.com/4/12468752',
+  'https://uplcm.com/4/12468757',
 ] as const;
 
 export const VIDEO_PLAYER_REDIRECT_URLS = MANDATORY_AD_URLS;
@@ -12,10 +20,12 @@ export const REQUIRED_ADS_PER_BLOCK = 2;
 
 const AD_ROTATION_STORAGE_KEY = 'ld_ad_rotation_idx';
 const AD_LAST_URL_STORAGE_KEY = 'ld_ad_last_url';
+const AD_LAST_MONETAG_URL_STORAGE_KEY = 'ld_ad_last_monetag_url';
 
 let memoryRotationIdx = -1;
 let memoryLastAdUrl = '';
 let memoryAdActorToken = '';
+let memoryLastMonetagUrl = '';
 
 export interface AdBlockProgressInfo {
   adsCompleted: 0 | 1 | 2;
@@ -23,18 +33,18 @@ export interface AdBlockProgressInfo {
 }
 
 /**
- * Returns the 5-episode block start for a given episode number:
+ * Returns the 4-episode block start for a given episode number:
  * - Episode 1 (and <2): 0 (no ad gate)
- * - Episodes 2..6: 2
- * - Episodes 7..11: 7
- * - Episodes 12..16: 12
+ * - Episodes 2..5: 2
+ * - Episodes 6..9: 6
+ * - Episodes 10..13: 10
  * ...
  */
 export function getEpisodeAdBlockStart(episodeNumber: number): number {
   if (!Number.isFinite(episodeNumber)) return 0;
   const ep = Math.floor(episodeNumber);
   if (ep < 2) return 0;
-  return Math.floor((ep - 2) / 5) * 5 + 2;
+  return Math.floor((ep - 2) / 4) * 4 + 2;
 }
 
 export function getEpisodeAdBlockRange(
@@ -45,7 +55,7 @@ export function getEpisodeAdBlockRange(
   if (start === 0) {
     return { start: 1, end: 1 };
   }
-  const rawEnd = start + 4;
+  const rawEnd = start + 3;
   const cappedEnd =
     totalEpisodes > 0 && totalEpisodes >= start
       ? Math.min(rawEnd, Math.floor(totalEpisodes))
@@ -56,7 +66,7 @@ export function getEpisodeAdBlockRange(
 export function isEpisodeGateTriggerPoint(episodeNumber: number): boolean {
   if (!Number.isFinite(episodeNumber)) return false;
   const ep = Math.floor(episodeNumber);
-  return ep >= 2 && (ep - 2) % 5 === 0;
+  return ep >= 2 && (ep - 2) % 4 === 0;
 }
 
 /**
@@ -108,7 +118,7 @@ function readStoredLastAdUrl(): string {
 }
 
 /**
- * Rotates across all 6 mandatory ad URLs without repeating consecutive URLs
+ * Rotates across all 4 mandatory ad URLs without repeating consecutive URLs
  * or any URL passed in `excludeUrls` (same-block Ad 1 or previous-block URL).
  */
 export function getNextAdUrl(excludeUrls: readonly string[] = []): string {
@@ -149,7 +159,7 @@ export function getNextAdUrl(excludeUrls: readonly string[] = []): string {
     }
   }
 
-  // Fallback if caller excluded all 6 URLs: still avoid direct duplicate with first excluded URL
+  // Fallback if caller excluded all 4 URLs: still avoid direct duplicate with first excluded URL
   if (chosenIdx < 0) {
     const primaryExclude = (excludeUrls[0] || lastAdUrl || '').trim();
     for (let offset = 0; offset < total; offset += 1) {
@@ -182,20 +192,104 @@ export function getNextAdUrl(excludeUrls: readonly string[] = []): string {
   return selectedUrl;
 }
 
+function readStoredLastMonetagUrl(): string {
+  if (memoryLastMonetagUrl) return memoryLastMonetagUrl;
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage?.getItem(AD_LAST_MONETAG_URL_STORAGE_KEY);
+      if (raw && (MONETAG_AD_URLS as readonly string[]).includes(raw)) {
+        memoryLastMonetagUrl = raw;
+        return raw;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return '';
+}
+
+function storeAdUrlSelection(url: string): void {
+  memoryLastAdUrl = url;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(AD_LAST_URL_STORAGE_KEY, url);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+/**
+ * Picks the ad URL for one step of a 4-episode ad block:
+ * - Step 1 is always HilltopAds.
+ * - Step 2 is a random Monetag URL, avoiding the Monetag shown as step 2
+ *   in the previous block (and any URL already used in this block) when
+ *   another Monetag remains, so consecutive blocks vary.
+ */
+export function getBlockStepAdUrl(
+  step: 1 | 2,
+  params: {
+    currentBlockAdUrls?: readonly string[];
+    previousBlockLastUrl?: string | null;
+  } = {}
+): string {
+  if (step === 1) {
+    storeAdUrlSelection(HILLTOP_AD_URL);
+    return HILLTOP_AD_URL;
+  }
+
+  const excludes = new Set<string>();
+  for (const url of params.currentBlockAdUrls ?? []) {
+    if (url) excludes.add(url.trim());
+  }
+  const prevLast = (params.previousBlockLastUrl || '').trim();
+  if (prevLast) excludes.add(prevLast);
+  const lastMonetag = readStoredLastMonetagUrl();
+  if (lastMonetag) excludes.add(lastMonetag);
+
+  let candidates = MONETAG_AD_URLS.filter((u) => !excludes.has(u));
+  if (candidates.length === 0) {
+    // Fall back to avoiding only the URLs already used in this block.
+    const blockExcludes = new Set(
+      (params.currentBlockAdUrls ?? []).map((u) => (u || '').trim()).filter(Boolean)
+    );
+    candidates = MONETAG_AD_URLS.filter((u) => !blockExcludes.has(u));
+  }
+  if (candidates.length === 0) {
+    candidates = [...MONETAG_AD_URLS];
+  }
+
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  memoryLastMonetagUrl = chosen;
+  storeAdUrlSelection(chosen);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(AD_LAST_MONETAG_URL_STORAGE_KEY, chosen);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return chosen;
+}
+
+/** Returns true when `url` is a valid ad URL for the given block step. */
+export function isAdUrlForBlockStep(url: string, step: 1 | 2): boolean {
+  const clean = (url || '').trim();
+  if (step === 1) return clean === HILLTOP_AD_URL;
+  return (MONETAG_AD_URLS as readonly string[]).includes(clean);
+}
+
 export function getNextAdUrlForBlockStep(params: {
   currentBlockAdUrls?: readonly string[];
   previousBlockLastUrl?: string | null;
+  step?: 1 | 2;
 }): string {
-  const excludes: string[] = [];
-  if (Array.isArray(params.currentBlockAdUrls)) {
-    for (const url of params.currentBlockAdUrls) {
-      if (url) excludes.push(url);
-    }
-  }
-  if (params.previousBlockLastUrl) {
-    excludes.push(params.previousBlockLastUrl);
-  }
-  return getNextAdUrl(excludes);
+  const step: 1 | 2 =
+    params.step ?? ((params.currentBlockAdUrls?.length ?? 0) >= 1 ? 2 : 1);
+  return getBlockStepAdUrl(step, {
+    currentBlockAdUrls: params.currentBlockAdUrls,
+    previousBlockLastUrl: params.previousBlockLastUrl,
+  });
 }
 
 export const getNextVideoRedirectUrl = getNextAdUrl;
@@ -204,6 +298,7 @@ export function _resetAdMonetizationStateForTest(): void {
   memoryRotationIdx = -1;
   memoryLastAdUrl = '';
   memoryAdActorToken = '';
+  memoryLastMonetagUrl = '';
 }
 
 export function _setAdActorTokenForTest(token: string): void {
@@ -227,6 +322,10 @@ export interface ServerAdUnlockStatusResponse {
   allowed: boolean;
   adUrls: string[];
   lastAdUrl?: string;
+  /** True when the signed-in user holds an active 24-hour Telegram free pass. */
+  freePassActive?: boolean;
+  /** ISO expiry of the active free pass, when freePassActive is true. */
+  freePassUntil?: string | null;
 }
 
 export async function fetchServerAdUnlockStatus(
@@ -242,7 +341,7 @@ export async function fetchServerAdUnlockStatus(
       mediaKey: '',
       unlockedBlocks: [],
       blockStart,
-      blockEnd: blockStart > 0 ? blockStart + 4 : 1,
+      blockEnd: blockStart > 0 ? blockStart + 3 : 1,
       adsCompleted: 0,
       allowed: blockStart === 0,
       adUrls: [],
@@ -270,12 +369,24 @@ export async function fetchServerAdUnlockStatus(
     if (typeof data.actorToken === 'string' && data.actorToken.includes('.')) {
       memoryAdActorToken = data.actorToken;
     }
-    const unlockedBlocks = Array.isArray(data.unlockedBlocks)
+    const freePassActive = Boolean(data.freePassActive);
+    const freePassUntil =
+      typeof data.freePassUntil === 'string' && data.freePassUntil
+        ? data.freePassUntil
+        : null;
+    let unlockedBlocks = Array.isArray(data.unlockedBlocks)
       ? data.unlockedBlocks.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 2)
       : [];
     const resolvedBlockStart = typeof data.blockStart === 'number' ? data.blockStart : blockStart;
-    const adsCompleted =
+    let adsCompleted =
       resolvedBlockStart === 0 ? 0 : clampAdsCompleted(data.adsCompleted);
+    if (freePassActive && resolvedBlockStart >= 2) {
+      // Free pass: the requested block counts as unlocked without any ads.
+      adsCompleted = 2;
+      if (!unlockedBlocks.includes(resolvedBlockStart)) {
+        unlockedBlocks = [...unlockedBlocks, resolvedBlockStart].sort((a, b) => a - b);
+      }
+    }
     const adUrls = Array.isArray(data.adUrls)
       ? data.adUrls.filter((u): u is string => typeof u === 'string' && u.length > 0)
       : [];
@@ -288,15 +399,19 @@ export async function fetchServerAdUnlockStatus(
         typeof data.blockEnd === 'number'
           ? data.blockEnd
           : resolvedBlockStart > 0
-            ? resolvedBlockStart + 4
+            ? resolvedBlockStart + 3
             : 1,
       adsCompleted,
       allowed:
         resolvedBlockStart === 0
           ? true
-          : Boolean(data.allowed) && adsCompleted === REQUIRED_ADS_PER_BLOCK,
+          : freePassActive
+            ? true
+            : Boolean(data.allowed) && adsCompleted === REQUIRED_ADS_PER_BLOCK,
       adUrls,
       ...(typeof data.lastAdUrl === 'string' && data.lastAdUrl ? { lastAdUrl: data.lastAdUrl } : {}),
+      freePassActive,
+      ...(freePassUntil ? { freePassUntil } : {}),
     };
   } catch {
     return {
@@ -304,7 +419,7 @@ export async function fetchServerAdUnlockStatus(
       mediaKey: cleanKey,
       unlockedBlocks: [],
       blockStart,
-      blockEnd: blockStart > 0 ? blockStart + 4 : 1,
+      blockEnd: blockStart > 0 ? blockStart + 3 : 1,
       adsCompleted: 0,
       allowed: blockStart === 0,
       adUrls: [],
@@ -340,7 +455,7 @@ export async function unlockServerAdEpisodeBlock(input: {
       ok: blockStart === 0,
       mediaKey: cleanKey,
       blockStart,
-      blockEnd: blockStart > 0 ? blockStart + 4 : 1,
+      blockEnd: blockStart > 0 ? blockStart + 3 : 1,
       adsCompleted: 0,
       allowed: blockStart === 0,
       adUrls: [],
@@ -385,7 +500,7 @@ export async function unlockServerAdEpisodeBlock(input: {
       reason: data.reason,
       mediaKey: cleanKey,
       blockStart: resolvedBlockStart,
-      blockEnd: typeof data.blockEnd === 'number' ? data.blockEnd : resolvedBlockStart + 4,
+      blockEnd: typeof data.blockEnd === 'number' ? data.blockEnd : resolvedBlockStart + 3,
       adsCompleted,
       allowed: Boolean(data.allowed) && adsCompleted === REQUIRED_ADS_PER_BLOCK,
       adUrls,
@@ -398,7 +513,7 @@ export async function unlockServerAdEpisodeBlock(input: {
       ok: false,
       mediaKey: cleanKey,
       blockStart,
-      blockEnd: blockStart + 4,
+      blockEnd: blockStart + 3,
       adsCompleted: 0,
       allowed: false,
       adUrls: [],

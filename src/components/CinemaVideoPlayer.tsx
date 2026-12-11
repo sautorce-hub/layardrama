@@ -61,8 +61,9 @@ import {
   fetchServerAdUnlockStatus,
   getEpisodeAdBlockRange,
   getEpisodeAdBlockStart,
-  getNextAdUrl,
+  HILLTOP_AD_URL,
   getNextAdUrlForBlockStep,
+  isAdUrlForBlockStep,
   shouldGateEpisodePlayback,
   unlockServerAdEpisodeBlock,
 } from '../utils/adMonetization';
@@ -352,7 +353,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
   >({});
   const [lastCompletedAdUrl, setLastCompletedAdUrl] = useState<string>('');
   const [adGateStatusLoadedKey, setAdGateStatusLoadedKey] = useState<string>('');
-  const [supportModalAdUrl, setSupportModalAdUrl] = useState<string>(() => getNextAdUrl());
+  const [supportModalAdUrl, setSupportModalAdUrl] = useState<string>(HILLTOP_AD_URL);
   const [supportModalAdStep, setSupportModalAdStep] = useState<1 | 2>(1);
   const [unlockingAdBlock, setUnlockingAdBlock] = useState(false);
   const [unlockAdError, setUnlockAdError] = useState<string | null>(null);
@@ -1251,8 +1252,9 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
         const serverStep: 1 | 2 = status.adsCompleted >= 1 ? 2 : 1;
         setSupportModalAdStep((cur) => (cur !== serverStep ? serverStep : cur));
         setSupportModalAdUrl((curUrl) => {
-          if (curUrl && !status.adUrls.includes(curUrl)) return curUrl;
+          if (curUrl && !status.adUrls.includes(curUrl) && isAdUrlForBlockStep(curUrl, serverStep)) return curUrl;
           return getNextAdUrlForBlockStep({
+            step: serverStep,
             currentBlockAdUrls: status.adUrls,
             previousBlockLastUrl: status.lastAdUrl,
           });
@@ -1279,6 +1281,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
     setSupportModalAdStep(step);
     setSupportModalAdUrl(
       getNextAdUrlForBlockStep({
+        step,
         currentBlockAdUrls: usedInBlock,
         previousBlockLastUrl: prevLast,
       })
@@ -1928,6 +1931,7 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
       setSupportModalAdStep(2);
       setSupportModalAdUrl(
         getNextAdUrlForBlockStep({
+          step: 2,
           currentBlockAdUrls: res.adUrls.length > 0 ? res.adUrls : [submittedUrl],
           previousBlockLastUrl: res.lastAdUrl || submittedUrl,
         })
@@ -2099,7 +2103,14 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
   const togglePlay = () => {
     if (adGateBlocksPlaybackRef.current) {
       setUnlockAdError(null);
-      setSupportModalAdUrl(getNextAdUrl());
+      setSupportModalAdUrl(
+        getNextAdUrlForBlockStep({
+          step: supportModalAdStep,
+          currentBlockAdUrls:
+            blockAdProgressMap[getEpisodeAdBlockStart(episodeNumber)]?.adUrls ?? [],
+          previousBlockLastUrl: lastCompletedAdUrl,
+        })
+      );
       setSupportModalTargetEp(episodeNumber);
       return;
     }
@@ -3445,11 +3456,11 @@ export const CinemaVideoPlayer: React.FC<CinemaVideoPlayerProps> = ({
                 <p className="text-xs text-violet-200/80 mt-1.5 max-w-xs leading-relaxed">
                   {language === 'id'
                     ? currentEpisodeAdStep === 2
-                      ? 'Kamu harus membuka 2 iklan untuk membuka 5 episode ini. Iklan 1 selesai, lanjut ke Iklan 2.'
-                      : 'Kamu harus membuka 2 iklan untuk membuka 5 episode ini.'
+                      ? 'Kamu harus membuka 2 iklan untuk membuka 4 episode ini. Iklan 1 selesai, lanjut ke Iklan 2.'
+                      : 'Kamu harus membuka 2 iklan untuk membuka 4 episode ini.'
                     : currentEpisodeAdStep === 2
-                      ? 'You must open 2 ads to unlock these 5 episodes. Ad 1 completed, continue to Ad 2.'
-                      : 'You must open 2 ads to unlock these 5 episodes.'}
+                      ? 'You must open 2 ads to unlock these 4 episodes. Ad 1 completed, continue to Ad 2.'
+                      : 'You must open 2 ads to unlock these 4 episodes.'}
                 </p>
 
                 <div className="mt-3 flex items-center gap-2 text-[11px] font-bold text-amber-200 tabular-nums">

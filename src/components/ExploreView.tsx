@@ -16,6 +16,7 @@ import { DramaCard } from './DramaCard';
 import { LazySection } from './LazySection';
 import { CarouselSkeleton, SkeletonCard } from './SkeletonCard';
 import { ProviderEndpointSection } from './ProviderEndpointSection';
+import { ProviderLogoIcon } from './ProviderBadge';
 import { useDramaContext } from '../context/DramaContext';
 import { DEFAULT_SITE_ORIGIN } from '../i18n/helpers';
 import { getProviderRouteSlug } from '../constants/providerLogos';
@@ -432,12 +433,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 aria-selected={active}
                 disabled={!prov.available}
                 onClick={() => prov.available && onSelectProvider(prov.id)}
-                className={`px-4 py-1.5 min-h-[38px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                className={`inline-flex items-center gap-1.5 px-4 py-1.5 min-h-[38px] rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
                   active
                     ? 'cd-accent-bg border-[var(--cd-accent)] text-white shadow-sm'
                     : 'bg-[var(--cd-surface)] border-[var(--cd-border)] text-[#E4E4E7] hover:border-white/30'
                 }`}
               >
+                {prov.id !== 'All' && <ProviderLogoIcon provider={prov.id} size="sm" />}
                 {providerLabel(prov.id)}
               </button>
             );
